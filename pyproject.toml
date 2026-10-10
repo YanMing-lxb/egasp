@@ -15,7 +15,7 @@ dependencies = [
     "rich-argparse>=1.7.2",
     "toml>=0.10.2",
     "packaging>=26.3",
-    "platformdirs>=4.11.12",
+    "platformdirs>=4.12.4",
     "numpy>=2.5.3",
 ]
 
@@ -30,6 +30,7 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Operating System :: OS Independent",
 ]
 
