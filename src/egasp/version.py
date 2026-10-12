@@ -16,7 +16,7 @@
  -----------------------------------------------------------------------
 Author       : 焱铭
 Date         : 2024-03-01 15:52:28 +0800
-LastEditTime : 2026-09-22 10:21:24 +0800
+LastEditTime : 2026-10-12 00:00:00 +0800
 Github       : https://github.com/YanMing-lxb/
 FilePath     : /egasp/src/egasp/version.py
 Description  :
@@ -25,6 +25,6 @@ Description  :
 # -*- coding: utf-8 -*-
 
 __project_name__ = "egasp"
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 __author__ = "焱铭"
 __url__ = "https://github.com/YanMing-lxb"

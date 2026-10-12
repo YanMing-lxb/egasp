@@ -44,6 +44,28 @@
 - 新增 CHANGELOG.md 文件，用于记录版本更新日志。
  -->
 
+## v0.3.2
+
+> 🌡️ 开尔文（K）温度查询支持 — 编译期烘焙偏移，热路径零额外开销
+
+### ✨ 新增功能
+
+- **`compile_mixture(concentration, temp_unit="C")`**：新增 `temp_unit` 参数，支持 `"C"`（摄氏度，默认）/ `"K"`（开尔文），大小写不敏感（亦接受 `"celsius"` / `"kelvin"`）。同一 `(concentration, temp_unit)` 组合命中独立 LRU 条目
+- **`CompiledEGMixture.temp_unit` / `t_offset`**：暴露查询单位与相对 °C 的偏移，便于求解器自检
+- **单位偏移编译期烘焙**：`K` 实例的索引原点为 `_T_MIN + 273.15`，`evaluate` / `evaluate_into` / `update_into` / `mu_into` / 单属性方法 / 导数方法的热路径**不引入任何逐元素换算**，性能与摄氏度路径一致（AC-14 性能回归验证）
+- **焓反解单位一致**：`temperature_from_h()` 返回温度与 `temp_unit` 一致
+- **温度类只读属性单位一致**：`Tmin` / `Tmax` / `freezing_point` / `boiling_point` 均以 `temp_unit` 表示
+- **`EGASP.prop(temp, conc, egp_key, temp_unit="C")`**：legacy 单属性查询新增 `temp_unit` 透传
+- **`validate.normalize_temp_unit()`**：温度单位规范化纯函数，非法单位 raise `InvalidInputError`
+
+### 🐛 修复
+
+- **`update_into()` / `make_workspace()` 热路径崩溃**：`_temp_index_into()` 中 `np.floor(z, out=int 数组)` 违反 ufunc `same_kind` 转换规则，触发 `UFuncTypeError`。改为借用 `w_out` 作 float 临时区后回写 `idx`，保持零分配语义。该缺陷在摄氏度路径同样存在，此前缺少覆盖测试
+
+### 🧹 代码质量
+
+- Ruff strict mode 全绿，新增 AC-11 ~ AC-14 开尔文回归测试（数值一致、有效域、焓反解、workspace/evaluate_into/mu_into、LRU 分离、性能），共 99 项 pytest 全部通过
+
 ## v0.3.1
 
 > ⚡ patch 级优化：单属性 fast path 语义收紧 + Workspace 零分配热路径

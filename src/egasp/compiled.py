@@ -3,7 +3,8 @@
 职责：一次沿浓度方向编译 (33, 9, 5) 数据表 → 固定浓度的 (5, 33) 表，
 并提供真正的 NumPy 批量 fused evaluator。
 
-本文件仅依赖 numpy + egasp.data + egasp.exceptions，不导入 core / __main__ / rich。
+本文件仅依赖 numpy + egasp.data + egasp.exceptions + egasp.validate（纯函数），
+不导入 core / __main__ / rich。
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from egasp.exceptions import (
     MissingPropertyDataError,
     PropertyOutOfRangeError,
 )
+from egasp.validate import normalize_temp_unit
 
 # ---------------------------------------------------------------------------
 # 模块级常量（避免硬编码）
@@ -34,6 +36,9 @@ from egasp.exceptions import (
 _T_MIN: Final[float] = float(TEMP_NODES[0])  # -35.0
 _T_MAX: Final[float] = float(TEMP_NODES[-1])  # 125.0
 _T_STEP: Final[float] = float(TEMP_NODES[1] - TEMP_NODES[0])  # 5.0
+
+# 开尔文 ↔ 摄氏度偏移。编译期一次性烘焙进索引原点，热路径零额外运算。
+_KELVIN_OFFSET: Final[float] = 273.15
 
 _PROP_IDX_RHO: Final[int] = 0
 _PROP_IDX_CP: Final[int] = 1
@@ -67,9 +72,15 @@ class CompiledEGMixture:
 
     使用 :func:`compile_mixture` 构造，重复调用相同浓度会命中 LRU cache。
     所有内部 ndarray 在构造完成后均设 writeable=False，防止外部修改污染缓存。
+
+    ``temp_unit`` 决定所有温度类输入/输出的单位："C"（摄氏度）或 "K"（开尔文）。
+    单位偏移在编译期一次性烘焙进索引原点 ``_T_MIN + t_offset``，因此 evaluate /
+    update_into / mu_into 等热路径不引入任何逐元素换算，性能与摄氏度路径完全一致。
     """
 
     conc: float
+    temp_unit: str  # 查询温度单位: "C"（摄氏度）/ "K"（开尔文）
+    t_offset: float  # 查询单位相对 °C 的偏移（C → 0.0，K → 273.15）
     table: np.ndarray  # (5, 33) 固定浓度下的五物性温度节点值
     dtable: np.ndarray  # (5, 33) 区间内导数（legacy-linear 下为常数）
     h_nodes: np.ndarray  # (33,) h 表，供 temperature_from_h() 反解
@@ -162,6 +173,7 @@ class CompiledEGMixture:
     def temperature_from_h(self, h: float | np.ndarray) -> float | np.ndarray:
         """固定浓度下 h→T 一次反解（线性插值区间 O(log n) 搜索）。
 
+        返回温度单位与 ``temp_unit`` 一致（"C" 或 "K"）。
         仅在编译阶段已识别的有效 h slice 上搜索；
         超出 [hmin, hmax]  raise PropertyOutOfRangeError；
         h 含 NaN/Inf raise InvalidInputError。
@@ -183,7 +195,7 @@ class CompiledEGMixture:
 
         # 用有效 h slice 做 searchsorted（要求单调，编译阶段已验证）
         h_valid_nodes = self.h_nodes[self.h_valid_idx]  # 已切到纯值段
-        T_valid_nodes = TEMP_NODES[self.h_valid_idx]
+        T_valid_nodes = TEMP_NODES[self.h_valid_idx] + self.t_offset
         idx = np.searchsorted(h_valid_nodes, h_vals) - 1
         idx = np.clip(idx, 0, len(h_valid_nodes) - 2)
         h_lo = h_valid_nodes[idx]
@@ -271,8 +283,12 @@ class CompiledEGMixture:
     # ------------------------------------------------------------------
 
     def _temp_index(self, T_arr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """T (N,) → (idx, w) (N,) — 零 bisect，零 list 依赖。"""
-        z = (T_arr - _T_MIN) * (1.0 / _T_STEP)
+        """T (N,) → (idx, w) (N,) — 零 bisect，零 list 依赖。
+
+        索引原点 = `_T_MIN + t_offset`（编译期烘焙），故查询单位（C/K）对热路径
+        只体现为一个标量常数，逐元素运算量不变。
+        """
+        z = (T_arr - (_T_MIN + self.t_offset)) * (1.0 / _T_STEP)
         idx = np.floor(z).astype(np.intp)
         idx = np.clip(idx, 0, len(TEMP_NODES) - 2)
         w = z - idx
@@ -282,8 +298,10 @@ class CompiledEGMixture:
         self, T_arr: np.ndarray, idx_out: np.ndarray, w_out: np.ndarray
     ) -> None:
         """T (N,) → idx (N,) intp, w (N,) float64 — 直接写入 out 数组，零分配。"""
-        z = (T_arr - _T_MIN) * (1.0 / _T_STEP)
-        np.floor(z, out=idx_out)
+        z = (T_arr - (_T_MIN + self.t_offset)) * (1.0 / _T_STEP)
+        # floor 不能直接写入 int 数组（same_kind 转换非法）— 借用 w_out 作 float 临时区
+        np.floor(z, out=w_out)
+        idx_out[...] = w_out
         np.clip(idx_out, 0, len(TEMP_NODES) - 2, out=idx_out)
         w_out[...] = z - idx_out
 
@@ -328,8 +346,8 @@ class CompiledEGMixture:
             return
         if not np.all(np.isfinite(T_arr)):
             raise InvalidInputError("温度包含 NaN 或 inf")
-        lo_node = TEMP_NODES[int(self.valid_start_idx[prop_idx])]
-        hi_node = TEMP_NODES[int(self.valid_end_idx[prop_idx])]
+        lo_node = TEMP_NODES[int(self.valid_start_idx[prop_idx])] + self.t_offset
+        hi_node = TEMP_NODES[int(self.valid_end_idx[prop_idx])] + self.t_offset
         lo_viol = np.min(T_arr) < lo_node
         hi_viol = np.max(T_arr) > hi_node
         if lo_viol or hi_viol:
@@ -369,13 +387,25 @@ _CONC_LO: Final[float] = float(CONC_NODES[0])
 _CONC_HI: Final[float] = float(CONC_NODES[-1])
 
 
-@lru_cache(maxsize=32)
-def compile_mixture(concentration: float) -> CompiledEGMixture:
+def compile_mixture(concentration: float, temp_unit: str = "C") -> CompiledEGMixture:
     """一次性沿浓度方向编译固定浓度的物性表，返回 CompiledEGMixture。
 
     concentration ∈ [0.1, 0.9]（体积浓度）。若 concentration 恰好是数据库节点
     （如 0.5）则直接取对应列，零浓度插值开销。
+
+    temp_unit 指定所有温度类输入/输出的单位："C"（摄氏度，默认）/ "K"（开尔文），
+    大小写不敏感（也接受 "celsius" / "kelvin"）。单位偏移在编译期一次性烘焙进索引
+    原点，热路径 evaluate / update_into / mu_into 无逐元素换算，性能与摄氏度一致。
+    相同 (concentration, temp_unit) 重复调用命中 LRU。
+
+    非法 temp_unit raise InvalidInputError；浓度越界 raise PropertyOutOfRangeError。
     """
+    return _compile_mixture_cached(float(concentration), normalize_temp_unit(temp_unit))
+
+
+@lru_cache(maxsize=64)
+def _compile_mixture_cached(concentration: float, temp_unit: str) -> CompiledEGMixture:
+    """compile_mixture 的 LRU 缓存实现 — 入参已规范化（temp_unit ∈ {"C", "K"}）。"""
     # ---- 校验 -----------------------------------------------------------
     if not np.isfinite(concentration):
         raise CompilationError(f"concentration 必须是有限浮点数，得到 {concentration}")
@@ -383,6 +413,9 @@ def compile_mixture(concentration: float) -> CompiledEGMixture:
         raise PropertyOutOfRangeError(
             float(concentration), _CONC_LO, _CONC_HI, param="浓度"
         )
+
+    # 温度单位偏移 — 编译期一次性确定，热路径只读取该标量
+    t_offset = _KELVIN_OFFSET if temp_unit == "K" else 0.0
 
     # ---- 沿浓度方向插值 → (5, 33) table ---------------------------------
     conc_idxs = np.round(np.abs(CONC_NODES - concentration), 6)
@@ -442,8 +475,9 @@ def compile_mixture(concentration: float) -> CompiledEGMixture:
     # ---- 公共有效域（五物性同时有效）-------------------------------------
     common_start = int(np.max(valid_start_idx))
     common_end = int(np.min(valid_end_idx))
-    Tmin = float(TEMP_NODES[common_start])
-    Tmax = float(TEMP_NODES[common_end])
+    # Tmin/Tmax 以查询单位表示（K 编译时已含 +273.15 偏移）
+    Tmin = float(TEMP_NODES[common_start]) + t_offset
+    Tmax = float(TEMP_NODES[common_end]) + t_offset
     # validity = 全部 33 节点均有效
     validity = bool(common_start == 0 and common_end == len(TEMP_NODES) - 1)
 
@@ -474,10 +508,18 @@ def compile_mixture(concentration: float) -> CompiledEGMixture:
     mass_fraction = _fb_interp(volume_fraction, axis=0)  # axis=0 = mass
     freezing_point = _fb_interp(volume_fraction, axis=2)
     boiling_point = _fb_interp(volume_fraction, axis=3)
+    # 冰点/沸点也是温度 — 以查询单位表示
+    if t_offset:
+        if freezing_point is not None:
+            freezing_point += t_offset
+        if boiling_point is not None:
+            boiling_point += t_offset
 
     # ---- 构造 + 设置所有数组为 readonly ----------------------------------
     result = CompiledEGMixture(
         conc=conc_used,
+        temp_unit=temp_unit,
+        t_offset=t_offset,
         table=table,
         dtable=dtable,
         h_nodes=h_nodes,

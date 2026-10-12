@@ -104,15 +104,17 @@ class EGASP:
         temp: float | np.ndarray,
         conc: float,
         egp_key: str,
+        temp_unit: str = "C",
     ) -> float | np.ndarray:
         """旧 API — 按指定属性名查询。
 
         完全委托 compiled.compile_mixture()，返回值为 float 或 ndarray。
+        temp_unit="C"（默认，摄氏度）/ "K"（开尔文）指定 temp 的单位。
         单位: mu 返回 Pa·s（与 compiled 内核一致）。
         超范围 raise PropertyOutOfRangeError；NaN/Inf raise InvalidInputError。
         """
         egp_key = validate_prop_key(egp_key)
-        cm = compile_mixture(float(conc))
+        cm = compile_mixture(float(conc), temp_unit)
         # compiled 的单属性方法已处理 scalar/array 自动分支
         return getattr(cm, _PROP_FN_MAP[egp_key])(temp)
 

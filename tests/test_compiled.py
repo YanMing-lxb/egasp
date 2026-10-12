@@ -27,7 +27,12 @@ from egasp.exceptions import (
     InvalidInputError,
     PropertyOutOfRangeError,
 )
-from egasp.validate import clamp_or_raise, normalize_query_type, validate_prop_key
+from egasp.validate import (
+    clamp_or_raise,
+    normalize_query_type,
+    normalize_temp_unit,
+    validate_prop_key,
+)
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -317,3 +322,111 @@ def test_clamp_or_raise() -> None:
         clamp_or_raise(0.05, 0.1, 0.9, param="c")
     with pytest.raises(PropertyOutOfRangeError):
         clamp_or_raise(250.0, -35.0, 125.0, param="T")
+
+
+# ===========================================================================
+# AC-11 ~ AC-14: 开尔文（K）单位支持 — 数值一致 + 热路径零额外开销
+# ===========================================================================
+
+_K_OFFSET = 273.15
+
+
+@pytest.fixture(scope="module")
+def cm50k() -> CompiledEGMixture:
+    return compile_mixture(0.5, "K")
+
+
+def test_ac11_kelvin_matches_celsius_values(
+    cm50: CompiledEGMixture, cm50k: CompiledEGMixture
+) -> None:
+    """同一物理温度下，K 实例与 C 实例应给出相同物性值。"""
+    T_c = np.array([-30.0, -10.0, 0.0, 25.0, 60.0, 100.0, 120.0])
+    v_c = cm50.evaluate(T_c)
+    v_k = cm50k.evaluate(T_c + _K_OFFSET)
+    np.testing.assert_allclose(v_k, v_c, rtol=1e-9, atol=0.0)
+
+
+def test_ac11_kelvin_single_prop(
+    cm50: CompiledEGMixture, cm50k: CompiledEGMixture
+) -> None:
+    T_c = 25.0
+    for prop in ("rho", "cp", "h", "k", "mu"):
+        c = getattr(cm50, prop)(T_c)
+        k = getattr(cm50k, prop)(T_c + _K_OFFSET)
+        assert abs(k - c) <= abs(c) * 1e-9 + 1e-12, prop
+
+
+def test_ac11_kelvin_bounds(cm50: CompiledEGMixture, cm50k: CompiledEGMixture) -> None:
+    assert cm50k.temp_unit == "K"
+    assert cm50.temp_unit == "C"
+    assert abs(cm50k.Tmin - (cm50.Tmin + _K_OFFSET)) < 1e-9
+    assert abs(cm50k.Tmax - (cm50.Tmax + _K_OFFSET)) < 1e-9
+
+
+def test_ac11_kelvin_range_raises(cm50k: CompiledEGMixture) -> None:
+    with pytest.raises(PropertyOutOfRangeError):
+        cm50k.evaluate(cm50k.Tmin - 1.0)
+    with pytest.raises(PropertyOutOfRangeError):
+        cm50k.evaluate(cm50k.Tmax + 1.0)
+
+
+def test_ac12_kelvin_temperature_from_h(cm50k: CompiledEGMixture) -> None:
+    """K 实例的焓反解应返回开尔文温度。"""
+    T_k = 25.0 + _K_OFFSET
+    h = cm50k.h(T_k)
+    T_back = cm50k.temperature_from_h(h)
+    assert abs(T_back - T_k) < 0.6
+
+
+def test_ac13_kelvin_evaluate_into_and_workspace(cm50k: CompiledEGMixture) -> None:
+    T_k = np.linspace(cm50k.Tmin + 1.0, cm50k.Tmax - 1.0, 256)
+
+    out = np.empty((5, T_k.size), dtype=np.float64)
+    cm50k.evaluate_into(T_k, out)
+    np.testing.assert_allclose(out, cm50k.evaluate(T_k), rtol=1e-12)
+
+    ws = cm50k.make_workspace(T_k.size)
+    cm50k.update_into(T_k, ws)
+    np.testing.assert_allclose(ws.rho, cm50k.rho(T_k), rtol=1e-12)
+    np.testing.assert_allclose(ws.mu, cm50k.mu(T_k), rtol=1e-12)
+
+    mu_out = np.empty(T_k.size, dtype=np.float64)
+    cm50k.mu_into(T_k, mu_out)
+    np.testing.assert_allclose(mu_out, cm50k.mu(T_k), rtol=1e-12)
+
+
+def test_ac13_kelvin_legacy_prop(eg: EGASP, cm50k: CompiledEGMixture) -> None:
+    T_k = 25.0 + _K_OFFSET
+    legacy = eg.prop(T_k, 0.5, "rho", temp_unit="K")
+    assert abs(legacy - cm50k.rho(T_k)) < 1e-12
+
+
+def test_ac14_normalize_temp_unit() -> None:
+    assert normalize_temp_unit("K") == "K"
+    assert normalize_temp_unit("kelvin") == "K"
+    assert normalize_temp_unit("k") == "K"
+    assert normalize_temp_unit("C") == "C"
+    assert normalize_temp_unit("celsius") == "C"
+    with pytest.raises(InvalidInputError):
+        normalize_temp_unit("fahrenheit")
+
+
+def test_ac14_kelvin_lru_separation() -> None:
+    c = compile_mixture(0.5)
+    k = compile_mixture(0.5, "K")
+    assert c is not k
+    assert compile_mixture(0.5, "K") is k
+    assert compile_mixture(0.5, "kelvin") is k
+
+
+def test_ac14_kelvin_performance() -> None:
+    """K 实例批量求值性能应不劣于摄氏度路径（同一阈值 0.38ms）。"""
+    cm = compile_mixture(0.5, "K")
+    temps = np.linspace(cm.Tmin + 1.0, cm.Tmax - 1.0, 5000)
+    cm.evaluate(temps)  # warm up
+    t0 = time.perf_counter()
+    for _ in range(100):
+        cm.evaluate(temps)
+    t1 = time.perf_counter()
+    avg_ms = (t1 - t0) / 100 * 1000
+    assert avg_ms < 0.38, f"kelvin avg={avg_ms:.3f}ms > 0.38ms"

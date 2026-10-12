@@ -1,6 +1,6 @@
 # EGASP API 参考
 
-> 版本 0.3.1 · 最后更新 2026-09-29
+> 版本 0.4.0 · 最后更新 2026-10-12
 
 本页是 EGASP 公开 API 的完整参考。库从 v0.3.0 起将 EGASP 分为两个并行层级：
 
@@ -21,13 +21,13 @@ uv add egasp
 
 ```python
 import egasp
-print(egasp.__version__)  # "0.3.1"
+print(egasp.__version__)  # "0.3.2"
 ```
 
 ### 可用属性
 
 ```python
-egasp.__version__                   # str: "0.3.1"
+egasp.__version__                   # str: "0.3.2"
 egasp.compile_mixture(c)            # LRU 入口
 egasp.CompiledEGMixture             # dataclass
 egasp.PropertyWorkspace            # 持久容器
@@ -48,7 +48,7 @@ egasp.EGASPError / PropertyOutOfRangeError / InvalidInputError / ...
 ```python
 from egasp import compile_mixture
 
-compile_mixture(concentration: float) -> CompiledEGMixture
+compile_mixture(concentration: float, temp_unit: str = "C") -> CompiledEGMixture
 ```
 
 ### 参数
@@ -56,25 +56,35 @@ compile_mixture(concentration: float) -> CompiledEGMixture
 | 参数 | 类型 | 范围 | 说明 |
 |---|---|---|---|
 | `concentration` | float | 0.1 ≤ c ≤ 0.9 | **体积浓度**（如 0.5 = 50%） |
+| `temp_unit` | str | `"C"` / `"K"` | 温度单位，默认 `"C"`（摄氏度）；`"K"` 为开尔文。大小写不敏感，亦接受 `"celsius"` / `"kelvin"` |
+
+> `temp_unit` 在**编译期**一次性烘焙进索引原点（`K` 实例的索引原点为 `-35 + 273.15`），
+> 因此 `evaluate` / `update_into` / `mu_into` 等热路径**无逐元素单位换算**，开尔文查询
+> 与摄氏度查询性能完全一致。不同 `temp_unit` 各自占用独立 LRU 条目。
 
 ### 返回
 
-`CompiledEGMixture` 实例（构造过程可能耗时 ~1-5 ms），**相同 concentration 重复调用命中 LRU**（@lru_cache maxsize=32）。
+`CompiledEGMixture` 实例（构造过程可能耗时 ~1-5 ms），**相同 (concentration, temp_unit) 重复调用命中 LRU**（@lru_cache maxsize=64）。
 
 ### 异常
 
 | 异常 | 条件 |
 |---|---|
 | `PropertyOutOfRangeError` | concentration 超出 [0.1, 0.9] |
+| `InvalidInputError` | temp_unit 非法（非 C/K 及其别名） |
 | `CompilationError` | 数据库节点间距为零 / 有效区间不连续 / h 非单调 |
 | `MissingPropertyDataError` | 指定浓度下某属性无有效数据 |
 
 ### 示例
 
 ```python
-cm050 = compile_mixture(0.5)          # 节点浓度，直接取列，零插值
-cm033 = compile_mixture(0.33)         # 非节点值，沿浓度双线性插值
+cm050 = compile_mixture(0.5)          # 节点浓度，直接取列，零插值（摄氏度）
+cm033 = compile_mixture(0.33)         # 非节点值，沿浓度方向双线性插值
 same  = compile_mixture(0.5) is cm050 # True — LRU 命中
+
+# 开尔文查询（数值求解器常用）
+cm_k = compile_mixture(0.5, "K")
+rho_k = cm_k.rho(298.15)              # 25 °C = 298.15 K
 ```
 
 ---
@@ -83,17 +93,22 @@ same  = compile_mixture(0.5) is cm050 # True — LRU 命中
 
 固定浓度乙二醇水溶液的预编译物性表 + 融合求值器。使用 `compile_mixture()` 构造。
 
+> **温度单位**：`temp_unit` 决定该实例所有温度类输入 / 输出的单位。`"C"` 为摄氏度，`"K"` 为开尔文；
+> `Tmin` / `Tmax` / `freezing_point` / `boiling_point` / `temperature_from_h()` 的返回均遵循该单位。
+
 ### 只读属性
 
 | 属性 | 类型 | 说明 |
 |---|---|---|
 | `conc` | float | 实际编译时使用的浓度（节点时 = 节点值，非节点时 = 插值值） |
+| `temp_unit` | str | 温度单位：`"C"` 或 `"K"` |
+| `t_offset` | float | 查询单位相对 °C 的偏移（`"C"` → 0.0，`"K"` → 273.15） |
 | `volume_fraction` | float | 体积浓度（与 `conc` 同义） |
 | `mass_fraction` | float \| None | 质量浓度，通过 fb 表插值得到 |
-| `freezing_point` | float \| None | 冰点 °C |
-| `boiling_point` | float \| None | 沸点 °C |
-| `Tmin` | float | 五属性**公共有效域**最低温度（节点值） |
-| `Tmax` | float | 五属性**公共有效域**最高温度（节点值） |
+| `freezing_point` | float \| None | 冰点（单位同 `temp_unit`） |
+| `boiling_point` | float \| None | 沸点（单位同 `temp_unit`） |
+| `Tmin` | float | 五属性**公共有效域**最低温度（节点值，单位同 `temp_unit`） |
+| `Tmax` | float | 五属性**公共有效域**最高温度（节点值，单位同 `temp_unit`） |
 | `validity` | bool | 整个 [Tmin, Tmax] 内五属性是否均无 NaN |
 | `hmin` | float | 焓值有效下界（J/kg） |
 | `hmax` | float | 焓值有效上界（J/kg） |
@@ -216,13 +231,18 @@ from egasp import EGASP
 eg = EGASP()
 ```
 
-### `prop(temp, conc, egp_key)` — 单属性查询
+### `prop(temp, conc, egp_key, temp_unit)` — 单属性查询
 
 ```python
-eg.prop(temp: float | np.ndarray, conc: float, egp_key: str) -> float | np.ndarray
+eg.prop(
+    temp: float | np.ndarray,
+    conc: float,
+    egp_key: str,
+    temp_unit: str = "C",      # "C"（摄氏度）/ "K"（开尔文）
+) -> float | np.ndarray
 ```
 
-**内部完全委托** `compile_mixture(conc)`。
+**内部完全委托** `compile_mixture(conc, temp_unit)`。`temp_unit` 指定 `temp` 的单位。
 
 | egp_key | 单位 | 说明 |
 |---|---|---|
@@ -321,6 +341,7 @@ Exception
 - 数据库节点：`[-35, -30, -25, ..., 125]`（步长 5°C，共 33 个节点）
 - 浓度 0.3：公共有效域 **0°C ~ 125°C**（rho 在低温端缺失）
 - 浓度 0.5：公共有效域 **-35°C ~ 125°C**（全属性覆盖）
+- 开尔文查询（`temp_unit="K"`）为同一物理区间的等价表示，例如浓度 0.5 的公共有效域为 **238.15 K ~ 398.15 K**
 
 ### 浓度
 

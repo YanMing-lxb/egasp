@@ -21,6 +21,13 @@ _PROP_KEY_MAP: Final[dict[str, str]] = {
     "mu": "mu",
 }
 
+_TEMP_UNIT_MAP: Final[dict[str, str]] = {
+    "c": "C",
+    "celsius": "C",
+    "k": "K",
+    "kelvin": "K",
+}
+
 
 def normalize_query_type(query_type: str, default: str = "volume") -> str:
     """将 CLI/用户输入的查询类型规范化为 'volume' / 'mass'。
@@ -42,6 +49,19 @@ def validate_prop_key(key: str) -> str:
     if key not in _PROP_KEY_MAP:
         raise InvalidInputError(f"无效物性参数 '{key}'，可选值: rho/cp/h/k/mu")
     return _PROP_KEY_MAP[key]
+
+
+def normalize_temp_unit(temp_unit: str) -> str:
+    """将温度单位规范化为 'C'（摄氏度）/ 'K'（开尔文）。
+
+    非法单位 raise InvalidInputError。大小写不敏感。
+    """
+    key = temp_unit.strip().lower()
+    if key not in _TEMP_UNIT_MAP:
+        raise InvalidInputError(
+            f"无效温度单位 '{temp_unit}'，支持的值: C/celsius/K/kelvin"
+        )
+    return _TEMP_UNIT_MAP[key]
 
 
 def clamp_or_raise(
