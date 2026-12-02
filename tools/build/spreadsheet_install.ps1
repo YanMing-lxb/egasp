@@ -2,6 +2,7 @@
     [Parameter(Mandatory)][ValidateSet('Install', 'Uninstall')][string]$Action,
     [Parameter(Mandatory)][string]$AppDirectory,
     [string]$Payload,
+    [string]$Version,
     [string]$LogFile
 )
 
@@ -17,7 +18,10 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
     exit $LASTEXITCODE
 }
 function Write-InstallLog($message) {
-    if ($LogFile) { Add-Content -LiteralPath $LogFile -Value $message -Encoding UTF8 }
+    if ($LogFile) {
+        $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($LogFile))
+        Add-Content -LiteralPath $LogFile -Value $message -Encoding UTF8
+    }
 }
 trap {
     Write-InstallLog $_.Exception.Message
@@ -27,6 +31,7 @@ $app = [IO.Path]::GetFullPath($AppDirectory)
 $target = Join-Path $app 'addin'
 $addin = Join-Path $target 'EGASP.xlam'
 $ownership = 'EGASP-LICENSE.txt'
+$inventoryName = '.egasp-install.json'
 $wpsMacroKey = 'Software\Kingsoft\Office\6.0\et\LoadMacros'
 
 function Get-CompatibleApplications {
@@ -131,10 +136,36 @@ function Remove-OwnedDirectory($directory) {
     if (-not (Test-Path -LiteralPath $directory)) { return }
     $info = Get-Item -LiteralPath $directory
     if ($info.Parent.FullName -ne $app -or $info.Attributes -band [IO.FileAttributes]::ReparsePoint -or
-        -not (Test-Path -LiteralPath (Join-Path $directory $ownership) -PathType Leaf)) {
+        $info.Name -notmatch '^egasp-(stage|backup)-[0-9a-f-]{36}$') {
         throw "Cannot verify ownership of $directory"
     }
     [IO.Directory]::Delete($info.FullName, $true)
+}
+
+function Get-TreeFiles([string]$root) {
+    $rootInfo = Get-Item -LiteralPath $root -Force
+    if (-not $rootInfo.PSIsContainer -or ($rootInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Invalid installation directory: $root"
+    }
+    foreach ($entry in Get-ChildItem -LiteralPath $root -Force) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Refusing to follow a reparse point: $($entry.FullName)"
+        }
+        if ($entry.PSIsContainer) { Get-TreeFiles $entry.FullName }
+        else { $entry.FullName }
+    }
+}
+
+function New-Stage([string]$directory, [string[]]$files, $inventory) {
+    $null = [IO.Directory]::CreateDirectory($directory)
+    foreach ($file in $files) {
+        $relative = $file.Substring($target.Length + 1)
+        if ($relative -eq $inventoryName -or $inventory.files -contains $relative) { continue }
+        $destination = Join-Path $directory $relative
+        if (Test-Path -LiteralPath $destination) { throw "An unmanaged file conflicts with the new package: $relative" }
+        $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
+        Copy-Item -LiteralPath $file -Destination $destination
+    }
 }
 
 function Restore-Registration($states) {
@@ -169,54 +200,83 @@ foreach ($process in (Get-Process EXCEL,et -ErrorAction SilentlyContinue)) {
     }
 }
 $states = [ordered]@{}
-
-if ($Action -eq 'Uninstall') {
-    if (-not (Test-Path -LiteralPath $target)) { exit 0 }
-    try {
-        foreach ($id in $ids) { $states[$id] = Set-Addin $id $false }
-        Remove-OwnedDirectory $target
-    } catch {
-        Restore-Registration $states
-        throw
-    }
-    exit 0
-}
-
-if ($ids.Count -eq 0) { throw 'No compatible Windows x64 Excel or WPS Spreadsheet installation was found.' }
-$staging = Join-Path $app ('egasp-stage-' + [guid]::NewGuid())
-$backup = Join-Path $app ('egasp-backup-' + [guid]::NewGuid())
-$movedOld = $false
-$movedNew = $false
-try {
+$installing = $Action -eq 'Install'
+if ($installing -and $ids.Count -eq 0) { throw 'No compatible Windows x64 Excel or WPS Spreadsheet installation was found.' }
+$stagedFiles = @()
+if ($installing) {
+    if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Missing package version.' }
     foreach ($name in 'EGASP.xlam', 'egasp_bridge.dll', 'python315.dll', $ownership) {
         if (-not (Test-Path -LiteralPath (Join-Path $Payload $name) -PathType Leaf)) {
             throw "Incomplete installation payload: $name"
         }
     }
-    $null = [IO.Directory]::CreateDirectory($staging)
-    $null = New-Item -Path (Join-Path $staging $ownership) -ItemType File
-    Get-ChildItem -LiteralPath $Payload -Force | Copy-Item -Destination $staging -Recurse -Force
-    if (Test-Path -LiteralPath $target) {
-        $info = Get-Item -LiteralPath $target
-        if ($info.Attributes -band [IO.FileAttributes]::ReparsePoint -or
-            -not (Test-Path -LiteralPath (Join-Path $target $ownership) -PathType Leaf)) {
-            throw "Cannot verify ownership of $target"
+    $Payload = (Get-Item -LiteralPath $Payload).FullName
+    $stagedFiles = @(Get-TreeFiles $Payload | ForEach-Object { $_.Substring($Payload.Length + 1) })
+    if ($stagedFiles -contains $inventoryName) { throw 'Package contains a reserved inventory name.' }
+}
+$existing = @()
+$inventory = @{ files = @(); hosts = @() }
+if (Test-Path -LiteralPath $target) {
+    $existing = @(Get-TreeFiles $target)
+    $oldInventory = Join-Path $target $inventoryName
+    if (Test-Path -LiteralPath $oldInventory -PathType Leaf) {
+        $inventory = Get-Content -LiteralPath $oldInventory -Raw | ConvertFrom-Json
+        if ($inventory.schema -ne 1 -or $inventory.files -notcontains $ownership) {
+            throw 'Installation inventory is invalid.'
         }
+    } elseif ($installing -and (Test-Path -LiteralPath (Join-Path $target $ownership) -PathType Leaf)) {
+        # 无清单旧版只接管新版也拥有的路径，其余文件保留。
+        $inventory.files = $stagedFiles
+    } elseif ($installing) {
+        # 卸载后可能仅剩用户文件。
+        $inventory.files = @()
+    } elseif (Test-Path -LiteralPath (Join-Path $target $ownership) -PathType Leaf) {
+        throw 'This older installation has no inventory. Upgrade before uninstalling it.'
+    } else {
+        exit 0
+    }
+} elseif (-not $installing) {
+    exit 0
+}
+$staging = Join-Path $app ('egasp-stage-' + [guid]::NewGuid())
+$backup = Join-Path $app ('egasp-backup-' + [guid]::NewGuid())
+$movedOld = $false
+$movedNew = $false
+try {
+    $null = [IO.Directory]::CreateDirectory($staging)
+    if ($installing) {
+        Get-ChildItem -LiteralPath $Payload -Force | Copy-Item -Destination $staging -Recurse -Force
+    }
+    New-Stage $staging $existing $inventory
+    if (-not $installing) {
+        foreach ($id in $inventory.hosts) {
+            if ($id -eq 'ket.Application' -or $ids -contains $id) { $states[$id] = Set-Addin $id $false }
+        }
+    }
+    if (Test-Path -LiteralPath $target) {
         Move-Item -LiteralPath $target -Destination $backup
         $movedOld = $true
     }
-    Move-Item -LiteralPath $staging -Destination $target
-    $movedNew = $true
-    foreach ($id in $ids) {
-        $states[$id] = Set-Addin $id $true
-        Write-InstallLog "$id registered"
+    if ($installing -or (Get-ChildItem -LiteralPath $staging -Force | Select-Object -First 1)) {
+        Move-Item -LiteralPath $staging -Destination $target
+        $movedNew = $true
+    }
+    if ($installing) {
+        foreach ($id in $ids) {
+            $states[$id] = Set-Addin $id $true
+            $label = if ($id -eq 'ket.Application') { 'WPS Spreadsheet' } else { 'Microsoft Excel' }
+            Write-InstallLog "$label (x64): registered; restart to load EGASP."
+        }
+        @{ schema = 1; version = $Version; files = $stagedFiles; hosts = $ids } |
+            ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $target $inventoryName) -Encoding UTF8
     }
 } catch {
-    Restore-Registration $states
-    if ($movedNew) { Remove-OwnedDirectory $target }
+    if ($movedNew) { Move-Item -LiteralPath $target -Destination $staging }
     if ($movedOld) { Move-Item -LiteralPath $backup -Destination $target }
+    Restore-Registration $states
+    Write-InstallLog 'Rollback: previous files restored; see registration warnings if any.'
     throw
 } finally {
-    if (Test-Path -LiteralPath (Join-Path $staging $ownership)) { Remove-OwnedDirectory $staging }
+    Remove-OwnedDirectory $staging
 }
 if ($movedOld) { Remove-OwnedDirectory $backup }
