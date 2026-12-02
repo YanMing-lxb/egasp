@@ -79,7 +79,7 @@ Failed:
     mError = Err.Description
 End Function
 
-Public Function EG_RHO(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
+Private Function QueryProperty(ByVal prop As Long, ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
     On Error GoTo Failed
     Dim number As Long
     Dim value As Double
@@ -87,27 +87,94 @@ Public Function EG_RHO(ByVal concType As String, ByVal concValue As Double, ByVa
         Case "", "v", "volume": number = 1
         Case "m", "mass": number = 2
         Case Else
-            EG_RHO = CVErr(xlErrValue)
+            QueryProperty = CVErr(xlErrValue)
             Exit Function
     End Select
     If Not EnsureBridge() Then GoTo Failed
-    Select Case egasp_eval(1, number, concValue, temp, value)
-        Case 1: EG_RHO = value
-        Case 3: EG_RHO = CVErr(xlErrNum)
-        Case 4: EG_RHO = CVErr(xlErrNA)
-        Case Else: EG_RHO = CVErr(xlErrValue)
+    Select Case egasp_eval(prop, number, concValue, temp, value)
+        Case 1: QueryProperty = value
+        Case 3: QueryProperty = CVErr(xlErrNum)
+        Case 4: QueryProperty = CVErr(xlErrNA)
+        Case Else: QueryProperty = CVErr(xlErrValue)
     End Select
     Exit Function
 Failed:
-    EG_RHO = CVErr(xlErrValue)
+    QueryProperty = CVErr(xlErrValue)
+End Function
+
+Public Function EG_PROPERTY(ByVal propType As String, ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
+    Dim prop As Long
+    Select Case LCase$(propType)
+        Case "rho", "density": prop = 1
+        Case "cp", "specific_heat": prop = 2
+        Case "h", "enthalpy": prop = 3
+        Case "k", "thermal_conductivity": prop = 4
+        Case "mu", "viscosity": prop = 5
+        Case "freezing", "freezing_point": prop = 6
+        Case "boiling", "boiling_point": prop = 7
+        Case "mass", "mass_concentration": prop = 8
+        Case "volume", "volume_concentration": prop = 9
+        Case Else
+            EG_PROPERTY = CVErr(xlErrValue)
+            Exit Function
+    End Select
+    EG_PROPERTY = QueryProperty(prop, concType, concValue, temp)
+End Function
+
+Public Function EG_RHO(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
+    EG_RHO = QueryProperty(1, concType, concValue, temp)
+End Function
+
+Public Function EG_CP(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
+    EG_CP = QueryProperty(2, concType, concValue, temp)
+End Function
+
+Public Function EG_K(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
+    EG_K = QueryProperty(4, concType, concValue, temp)
+End Function
+
+Public Function EG_MU(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
+    EG_MU = QueryProperty(5, concType, concValue, temp)
+End Function
+
+Public Function EG_TF(ByVal concType As String, ByVal concValue As Double) As Variant
+    EG_TF = QueryProperty(6, concType, concValue, 25)
+End Function
+
+Public Function EG_TB(ByVal concType As String, ByVal concValue As Double) As Variant
+    EG_TB = QueryProperty(7, concType, concValue, 25)
+End Function
+
+Public Function EG_MASS(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
+    EG_MASS = QueryProperty(8, concType, concValue, temp)
+End Function
+
+Public Function EG_VOL(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
+    EG_VOL = QueryProperty(9, concType, concValue, temp)
+End Function
+
+Public Function EG_CACHE_STATUS() As String
+    EG_CACHE_STATUS = "VBA result cache disabled (0 entries)"
+End Function
+
+Public Function EG_CLEAR_CACHE() As String
+    EG_CLEAR_CACHE = EG_CACHE_STATUS()
+End Function
+
+Public Function EG_TOGGLE_CACHE(ByVal enabled As Boolean) As String
+    EG_TOGGLE_CACHE = EG_CACHE_STATUS()
 End Function
 
 Public Function EG_INITIALIZE() As String
     Dim result As Variant
     result = EG_RHO("volume", 0.5, 25)
     If IsError(result) Then
-        EG_INITIALIZE = "EGASP: " & mError & " [" & mBridgePath & "]"
+        EG_INITIALIZE = "EGASP " & EGASP_BUILD_VERSION & ": " & mError & " [" & mBridgePath & "]"
     Else
-        EG_INITIALIZE = "EGASP ABI 1: " & result & " kg/m3 [" & mBridgePath & "]"
+        EG_INITIALIZE = "EGASP " & EGASP_BUILD_VERSION & " x64 / ABI 1 / CPython 3.15.2: " & result & " kg/m3 [" & mBridgePath & "]"
     End If
 End Function
+
+Public Sub EGASP_DiagnosticRibbon(ByVal control As Object)
+    MsgBox EG_INITIALIZE(), vbInformation, "EGASP"
+End Sub

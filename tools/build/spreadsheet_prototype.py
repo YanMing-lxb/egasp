@@ -26,7 +26,7 @@ int32_t egasp_eval(int32_t prop, int32_t conc_type, double fraction, double temp
 """
 INIT = """
 from _egasp_bridge import ffi
-from egasp.spreadsheet_bridge import ABI_VERSION, INTERNAL_ERROR, INVALID_ARGUMENT, SUCCESS, evaluate_density
+from egasp.spreadsheet_bridge import ABI_VERSION, INTERNAL_ERROR, INVALID_ARGUMENT, SUCCESS, evaluate_property
 
 @ffi.def_extern()
 def egasp_abi_version():
@@ -34,9 +34,9 @@ def egasp_abi_version():
 
 @ffi.def_extern(error=INTERNAL_ERROR)
 def egasp_eval(prop, conc_type, fraction, temp_c, out_value):
-    if prop != 1 or out_value == ffi.NULL:
+    if out_value == ffi.NULL:
         return INVALID_ARGUMENT
-    status, value = evaluate_density(conc_type, fraction, temp_c)
+    status, value = evaluate_property(prop, conc_type, fraction, temp_c)
     if status == SUCCESS:
         out_value[0] = value
     return status

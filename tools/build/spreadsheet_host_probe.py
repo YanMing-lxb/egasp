@@ -15,6 +15,18 @@ from win32com.client import DispatchEx
 HOSTS = {"excel": "Excel.Application", "wps": "ket.Application"}
 EXPECTED_DENSITY = 1071.11
 NUM_ERROR = -2146826252
+VALUE_ERROR = -2146826273
+FORMULAS = (
+    ('=EG_CP("v",0.5,25)', 3300),
+    ('=EG_PROPERTY("enthalpy","",0.5,25)', 191045),
+    ('=EG_K("volume",0.5,25)', 0.37),
+    ('=EG_MU("volume",0.5,25)', 0.00339),
+    ('=EG_TF("volume",0.5)', -37),
+    ('=EG_TB("volume",0.5)', 107.44),
+    ('=EG_MASS("volume",0.5,25)', 52.4),
+    ('=EG_VOL("mass",0.524,25)', 50),
+    ('=EG_PROPERTY("unknown","volume",0.5,25)', VALUE_ERROR),
+)
 
 
 def check_workbook(app, workbook, *, new: bool) -> dict:
@@ -22,11 +34,12 @@ def check_workbook(app, workbook, *, new: bool) -> dict:
     if new:
         start = perf_counter()
         sheet.Range("A1").Formula = '=EG_RHO("volume",0.5,25)'
-        sheet.Range("A1").Calculate()
+        # WPS 的 Range.Calculate 会丢失 VBA 函数的外部加载项引用。
+        app.CalculateFull()
         cold_ms = (perf_counter() - start) * 1000
     else:
         cold_ms = None
-    sheet.Range("A1").Calculate()
+        app.CalculateFull()
     value = sheet.Range("A1").Value2
     if not isinstance(value, (int, float)) or abs(value - EXPECTED_DENSITY) > 1e-10:
         raise RuntimeError(f"样例计算失败，A1={value!r}")
@@ -34,6 +47,8 @@ def check_workbook(app, workbook, *, new: bool) -> dict:
     if new:
         sheet.Range("A2").Formula = '=EG_RHO("volume",0.5,999)'
         sheet.Range("B1:B1000").FormulaR1C1 = '=EG_RHO("volume",0.5,25+(ROW()-1)/100)'
+        for index, (formula, _) in enumerate(FORMULAS, start=1):
+            sheet.Range(f"C{index}").Formula = formula
     elapsed = []
     for _ in range(5):
         start = perf_counter()
@@ -45,6 +60,10 @@ def check_workbook(app, workbook, *, new: bool) -> dict:
     results = sheet.Range("B1:B1000").Value2
     if len(results) != 1000 or any(not isinstance(row[0], (int, float)) or row[0] <= 0 for row in results):
         raise RuntimeError("性能工作表存在未计算的单元格")
+    for index, (formula, expected) in enumerate(FORMULAS, start=1):
+        value = sheet.Range(f"C{index}").Value2
+        if not isinstance(value, (int, float)) or abs(value - expected) > max(1e-12, abs(expected) * 1e-12):
+            raise RuntimeError(f"{formula}：预期 {expected!r}，实际为 {value!r}")
     return {"version": app.Version, "cold_ms": cold_ms, "median_recalc_ms": median(elapsed)}
 
 

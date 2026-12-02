@@ -1,0 +1,12 @@
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
+  <ribbon>
+    <tabs>
+      <tab id="EGASP_Tab" label="EGASP">
+        <group id="EGASP_Group" label="EGASP">
+          <button id="EGASP_Diagnostic" label="运行诊断" imageMso="RefreshStatus"
+                  onAction="EGASP_DiagnosticRibbon"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>
