@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 
@@ -19,3 +20,22 @@ def test_subprocess_json_query(run_cli, tmp_path) -> None:
     result = run_cli(tmp_path, "--format", "json", "25")
     assert result.returncode == 0, result.stderr
     assert '"rho"' in result.stdout
+
+
+def test_excel_invalid_single_request(run_cli, tmp_path) -> None:
+    result = run_cli(tmp_path, "--excel", "--single", "--temp=999", "--quiet")
+    assert result.returncode == 0, result.stderr
+    assert len(result.stdout.splitlines()) == 1
+    assert result.stdout.startswith("#ERROR:")
+    assert not result.stderr
+
+
+def test_excel_batch_retains_valid_rows_after_an_error(run_cli, tmp_path) -> None:
+    source = tmp_path / "requests.json"
+    source.write_text(json.dumps([{"prop": "unknown"}, {"temp": 25}]), encoding="utf-8")
+    result = run_cli(tmp_path, "--excel", "--batch", "--input", str(source))
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert (report["success_count"], report["error_count"]) == (1, 1)
+    assert report["results"][0]["error"]["code"] == 1005
+    assert report["results"][1]["density"]["value"] == 1071.11

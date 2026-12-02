@@ -92,15 +92,15 @@ class PropertyResult:
     success: bool
     error_code: ErrorCode
     error_message: str | None
-    mass_concentration: float | None
-    volume_concentration: float | None
-    freezing_point: float | None
-    boiling_point: float | None
-    density: float | None
-    specific_heat: float | None
-    enthalpy: float | None
-    thermal_conductivity: float | None
-    viscosity: float | None
+    mass_concentration: float | None = None
+    volume_concentration: float | None = None
+    freezing_point: float | None = None
+    boiling_point: float | None = None
+    density: float | None = None
+    specific_heat: float | None = None
+    enthalpy: float | None = None
+    thermal_conductivity: float | None = None
+    viscosity: float | None = None
     execution_time_ms: float = 0.0
 
 
@@ -560,9 +560,7 @@ def _handle_single_mode(integration: ExcelIntegration, args: argparse.Namespace)
                 unit = integration.UNIT_MAP.get(prop_key, "")
                 print(f"{value} {unit}".strip())
         else:
-            if args.quiet:
-                print(f"#ERROR: {result.error_message}")
-            else:
+            if not args.quiet:
                 print(
                     f"错误 [{result.error_code.value}]: {result.error_message}",
                     file=sys.stderr,
