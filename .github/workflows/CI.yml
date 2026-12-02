@@ -1,0 +1,53 @@
+# =============================================================================
+# egasp CI 工作流
+# -----------------------------------------------------------------------------
+# 触发：push 到 main / PR / 手动 dispatch。
+# 矩阵：ubuntu-latest + windows-latest，均在 CPython 3.15 上跑静态检查与测试。
+# 本工作流只做门禁（ruff + pytest），不打包二进制；分发包与二进制在 Release.yml。
+# =============================================================================
+
+name: CI Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint-and-test:
+    strategy:
+      # 单平台失败不再取消其余平台：避免一台机器挂掉后，另一台被连带取消。
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set Windows runner to UTF-8 codepage
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/set-utf8
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.15
+        # requires-python = ">=3.15"：显式钉住 3.15，避免解释器解析漂到更新的小版本
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          allow-prereleases: true   # 3.15 若仍是预发布版，setup-python 需要这一项才能装
+
+      - name: Install dependencies
+        run: uv sync --locked --dev
+
+      - name: Lint (ruff, target-version=py315)
+        run: uv run --with ruff ruff check src tools tests
+
+      - name: Run tests (pytest on 3.15)
+        # 失败回显全部警告：3.15 的 DeprecationWarning 是迁移哨兵
+        run: uv run pytest -q -W default

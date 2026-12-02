@@ -2,16 +2,15 @@
 __pycache__/
 *.py[cod]
 *$py.class
-venv_egasp/
 
 # C extensions
 *.so
 
 # Distribution / packaging
 .Python
-build/
+/build/
 develop-eggs/
-dist/
+/dist/
 downloads/
 eggs/
 .eggs/
@@ -33,6 +32,11 @@ MANIFEST
 *.manifest
 *.spec
 
+# 便携打包临时目录与根目录发布 zip（winget 安装源产物，不纳入版本控制）
+/staging_release/
+/egasp-*-windows-x64.zip
+/wingetcreate.exe
+
 # Installer logs
 pip-log.txt
 pip-delete-this-directory.txt
@@ -50,11 +54,13 @@ coverage.xml
 *.py,cover
 .hypothesis/
 .pytest_cache/
+.benchmarks/
 cover/
 
 # Translations
-*.mo
-*.pot
+# 译文 .po/.mo 与模板 .pot 纳入版本控制（与 PyTeXMK 一致），便于译者协作与复现。
+# *.mo
+# *.pot
 
 # Django stuff:
 *.log

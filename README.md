@@ -2,7 +2,7 @@
 
 # 乙二醇水溶液物性参数查询程序 | egasp (Ethylene Glycol Aqueous Solution Properties)
 
-[![GitHub](https://img.shields.io/badge/Github-EGASP-000000.svg)](https://github.com/YanMing-lxb/egasp) [![License](https://img.shields.io/badge/license-GPLv3-aff)](https://www.latex-project.org/lppl/) ![OS](https://img.shields.io/badge/OS-Linux%2C%20Win%2C%20Mac-pink.svg) [![GitHub release](https://img.shields.io/github/release/YanMing-lxb/egasp.svg?color=blueviolet&label=version&style=popout)](https://github.com/YanMing-lxb/egasp/releases/latest) [![Last Commit](https://img.shields.io/github/last-commit/YanMing-lxb/egasp)](https://github.com/YanMing-lxb/egasp/zipball/master) [![Issues](https://img.shields.io/github/issues/YanMing-lxb/egasp)](https://github.com/YanMing-lxb/egasp/issues) [![PyPI version](https://img.shields.io/pypi/v/egasp.svg)](https://pypi.python.org/pypi/egasp/) [![PyPI Downloads](https://img.shields.io/pypi/dm/egasp.svg?label=PyPI%20downloads)](https://pypi.org/project/egasp/) ![GitHub repo size](https://img.shields.io/github/repo-size/YanMing-lxb/egasp)
+[![GitHub](https://img.shields.io/badge/Github-EGASP-000000.svg)](https://github.com/YanMing-lxb/egasp) [![License](https://img.shields.io/badge/license-GPL-3.0-or-later-aff)](https://www.gnu.org/licenses/gpl-3.0.html) ![OS](https://img.shields.io/badge/OS-Linux%2C%20Win%2C%20Mac-pink.svg) [![GitHub release](https://img.shields.io/github/release/YanMing-lxb/egasp.svg?color=blueviolet&label=version&style=popout)](https://github.com/YanMing-lxb/egasp/releases/latest) [![Last Commit](https://img.shields.io/github/last-commit/YanMing-lxb/egasp)](https://github.com/YanMing-lxb/egasp/zipball/master) [![Issues](https://img.shields.io/github/issues/YanMing-lxb/egasp)](https://github.com/YanMing-lxb/egasp/issues) [![PyPI version](https://img.shields.io/pypi/v/egasp.svg)](https://pypi.python.org/pypi/egasp/) [![PyPI Downloads](https://img.shields.io/pypi/dm/egasp.svg?label=PyPI%20downloads)](https://pypi.org/project/egasp/) ![GitHub repo size](https://img.shields.io/github/repo-size/YanMing-lxb/egasp)
 
 ## 安装
 
@@ -12,6 +12,12 @@
 
 ```
 pip3 install egasp
+```
+
+Windows 用户也可通过 winget 安装便携版（PackageIdentifier `YanMing-lxb.EGASP`）：
+
+```
+winget install --id YanMing-lxb.EGASP
 ```
 
 ## v0.3.0 新 API 快速上手
@@ -102,22 +108,37 @@ egasp 25
 egasp -qt mass -qv 0.5 25
 ```
 
-#### 2. 多温度查询（新增）
+#### 2. 多温度查询
 
 ```bash
 # 一次性查询多个温度值
 egasp -qt volume -qv 0.5 20 30 40 50
 ```
 
-#### 3. 参数说明
+#### 3. 开尔文单位与机器可读输出
+
+```bash
+# 温度按开尔文输入（298.15 K = 25°C），冰点/沸点同步以 K 输出
+egasp -u K 25
+
+# JSON 结构化输出，便于脚本/管道解析
+egasp --format json 25
+```
+
+#### 4. 参数说明
 
 | 参数 | 说明 | 默认值 |
 |-----|------|--------|
-| `-qt`, `--query_type` | 浓度类型，支持 `volume`(体积) 或 `mass`(质量) | `volume` |
-| `-qv`, `--query_value` | 浓度值，范围 0.1-0.9 | `0.5` |
-| `query_temp` | 查询温度(°C)，范围 -35~125，支持多个温度值 | - |
+| `-qt`, `--query-type` | 浓度类型：`volume`/`v` 体积浓度（默认）/ `mass`/`m` 质量浓度 | `volume` |
+| `-qv`, `--query-value` | 浓度值（**小数分数** 0.1~0.9，0.5 即 50%） | `0.5` |
+| `-u`, `--unit` | 温度单位：`C` 摄氏度（默认）/ `K` 开尔文，大小写不敏感；冰点/沸点随单位切换 | `C` |
+| `--format` | 输出格式：`table` 终端表格 / `json` 结构化数据，便于脚本解析 | `table` |
+| `--verbose`, `-v` | 输出 DEBUG/INFO 详细日志 | 关闭 |
+| `--excel` | 转入 Excel/WPS 子进程旁路，旁路参数见该模式下 `-h` | 关闭 |
+| `--version`, `-V` | 打印版本号并退出 | - |
+| `query_temp` | 查询温度，可传多个；单温度出双栏表，多温度出多温度表（°C -35~125，K 模式 238.15~398.15） | - |
 
-#### 4. 交互式模式
+#### 5. 交互式模式
 
 不带参数直接运行可进入交互式输入模式：
 
@@ -125,87 +146,46 @@ egasp -qt volume -qv 0.5 20 30 40 50
 egasp
 ```
 
-#### 5. 查看帮助
+#### 6. 查看帮助
 
 ```bash
 egasp -h
 ```
 
-#### 6. 查看版本
+#### 7. 查看版本
 
 ```bash
-egasp --version
+egasp --version   # 或 egasp -V
 ```
 
-## 多平台支持
+## Excel/WPS 加载项（纯 VBA）
 
-EGASP 现在使用现代的 Excel Web Add-in，支持以下平台：
+egasp 附带一个纯 VBA 的 Excel/WPS 加载项（源码位于 `excel_addin/`），在单元格内通过
+`EG_*` 自定义函数调用本地 `egasp.exe` 查询物性；不依赖 Office.js / Web Add-in 运行时。
 
-### Windows 平台
-- 使用 Excel Web Add-in
-- 支持 Excel 2016 及以上版本
-- 无需 VBA 宏支持
+### 构建加载项与完整应用包
 
-### Web 平台
-- 使用 Office.js 构建的 Web Add-in
-- 支持 Excel for Web
-- 无需安装，直接加载
+1. 安装开发依赖：
 
-## 安装说明
-
-### 安装 Excel Web Add-in
-
-1. **构建应用**
    ```bash
-   python -m tools.app_builder
+   uv sync --locked --dev
    ```
 
-2. **运行配置脚本**
-   - 运行 `dist/egasp-v*/configure_egasp_env.bat` 配置环境变量
+2. 构建纯 VBA 加载项（复制 `.bas` / `.xml`；本机装有 Excel + pywin32 时可自动生成 `.xlam`）：
 
-3. **加载 Web Add-in**
-   - 在 Excel 中打开'插入'选项卡
-   - 点击'我的加载项' -> '管理我的加载项'
-   - 点击'上传我的加载项'，选择 `dist/egasp-v*/manifest.xml` 文件
-   - 加载项将出现在 Excel 功能区中
-
-### 开发环境设置
-
-1. **安装依赖**
    ```bash
-   cd web_addin
-   npm install
+   make excel-addin
    ```
 
-2. **构建 Web Add-in**
+3. 构建 onedir 二进制，再汇总打成完整应用 7z：
+
    ```bash
-   cd web_addin
-   npm run build
+   make build
+   make app-builder
    ```
 
-3. **启动开发服务器**
-   ```bash
-   cd web_addin
-   npm run dev-server
-   ```
-
-## 跨平台测试
-
-EGASP 提供了跨平台测试脚本，用于验证插件在不同平台上的功能：
-
-```bash
-# 运行跨平台测试
-python tools/test_cross_platform.py
-
-# 运行Windows平台测试
-python tools/test_windows_addin.py
-
-# 运行Mac平台测试
-python tools/test_mac_addin.py
-
-# 运行Web平台测试
-python tools/test_web_addin.py
-```
+4. 解压 `dist/egasp-v*/` 后运行 `configure_egasp_env.bat` 配置环境变量，再按
+   `excel_addin/README.md` 在 Excel/WPS 中按顺序导入 VBA 模块。
 
 
 ## 升级
@@ -214,7 +194,13 @@ python tools/test_web_addin.py
 pip3 install --upgrade egasp
 ```
 
-## Excel Web Add-in 使用说明
+winget 安装的便携版：
+
+```
+winget upgrade --id YanMing-lxb.EGASP
+```
+
+## Excel/WPS VBA 加载项使用说明
 
 ### 使用方法
 
@@ -222,10 +208,11 @@ pip3 install --upgrade egasp
 
 在 Excel 功能区中找到 `EGASP` 选项卡，包含以下功能：
 
-- **初始化 EGASP**：配置 EGASP 环境
-- **物性参数查询**：打开任务窗格进行参数计算
+- **初始化 EGASP**：配置 EGASP 环境与可执行文件路径
+- **物性参数查询 / 函数向导**：按提示填写浓度、温度与物性参数
 - **清除缓存**：清除计算缓存
 - **缓存状态**：查看缓存使用情况
+- **关于**：查看加载项版本信息
 
 #### 2. 使用自定义函数
 
@@ -241,17 +228,7 @@ pip3 install --upgrade egasp
 =EG_TB("volume", 0.3)  // 获取体积浓度 30% 时的沸点
 ```
 
-#### 3. 使用任务窗格
-
-1. 点击功能区中的 'EGASP' 按钮打开任务窗格
-2. 在任务窗格中输入以下参数：
-   - 浓度类型：体积浓度或质量浓度
-   - 浓度值：0.1-0.9
-   - 温度：-35~125°C
-   - 物性参数：密度、粘度、比热容、导热系数、冰点、沸点
-3. 点击 '计算' 按钮查看结果
-
-#### 4. 高级使用场景
+#### 3. 高级使用场景
 
 ##### 场景1：温度变化对物性的影响
 
@@ -348,45 +325,33 @@ pip3 install --upgrade egasp
 
 ## 构建指南
 
-### 构建完整应用
+### 本地开发环境
 
-1. **安装依赖**
-   ```bash
-   uv install
-   ```
+```bash
+uv sync --locked --dev    # 安装运行 + 开发依赖（uv 管理 CPython 3.15）
+```
 
-2. **生成可执行文件**
-   ```bash
-   make pack
-   ```
+### 二进制、加载项与完整应用包
 
-3. **构建完整应用包**
-   ```bash
-   python -m tools.app_builder
-   ```
+```bash
+make build        # PyInstaller onedir → dist/egasp/
+make excel-addin  # 纯 VBA 加载项 → dist/excel_addin/
+make app-builder  # 汇总打成 dist/egasp-v<version>.7z
+make zip          # 便携 winget zip → egasp-<version>-windows-x64.zip
+```
 
-### 构建 Excel Web Add-in
+### Python 分发包
 
-1. **安装 Web Add-in 依赖**
-   ```bash
-   cd web_addin
-   npm install
-   ```
+```bash
+make whl          # 清理后 uv build，产出 dist/*.whl 与 dist/*.tar.gz
+```
 
-2. **构建 Web Add-in**
-   ```bash
-   cd web_addin
-   npm run build
-   ```
+产物目录：
 
-3. **构建完整插件包**
-   ```bash
-   python -m tools.build_addin
-   ```
-
-4. **输出产物**
-   - `dist/egasp-vX.X.X/`：完整应用包
-   - `dist/excel_addin/`：Excel Web Add-in 构建结果
+- `dist/egasp/`：onedir 二进制目录
+- `dist/excel_addin/`：VBA 模块与 README（本机装有 Excel + pywin32 时含 `.xlam`）
+- `dist/egasp-v<version>.7z`：完整应用压缩包
+- `egasp-<version>-windows-x64.zip`：winget 便携安装源（顶层 `egasp/`，嵌套 `egasp/egasp.exe`）
 
 ## 性能优化
 
@@ -408,6 +373,7 @@ pip3 install --upgrade egasp
 |---|---|
 | [API 参考](docs/api_reference.md) | `compile_mixture()` / `CompiledEGMixture` / `EGASP` 完整公开 API 参考 |
 | [重构总结报告](docs/refactoring_report.md) | v0.3.0 单一内核重构 — 背景、方案、架构、性能、验收、踩坑 |
+| [打包瘦身经验](docs/packaging_slimming.md) | PyInstaller 体积排查方法、分组排除清单、不可移除大块与验收门禁 |
 | [CHANGELOG](CHANGELOG.md) | 版本更新日志 |
 
 ## 常见问题
@@ -415,7 +381,7 @@ pip3 install --upgrade egasp
 ### 1. EGASP 功能区不显示
 - 检查宏是否启用
 - 重启 Excel/WPS
-- 重新导入 `EGASP_Integration.bas` 文件
+- 按顺序重新导入 `EGASP_Cache.bas`、`EGASP_Module.bas`、`EGASP_Register.bas`、`EGASP_Ribbon.bas`
 
 ### 2. 函数返回 #NO_EXE_FOUND
 - 运行 `设置` 按钮配置 EGASP 可执行文件路径

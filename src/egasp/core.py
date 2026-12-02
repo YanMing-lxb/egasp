@@ -21,24 +21,23 @@ from egasp.exceptions import (
     MissingPropertyDataError,
     PropertyOutOfRangeError,
 )
-from egasp.validate import clamp_or_raise, normalize_query_type, validate_prop_key
-
-# ---------------------------------------------------------------------------
-# 模块级常量（logging 辅助仍用 — 仅供 _log_missing_data_warning 边界检查）
-# ---------------------------------------------------------------------------
-
-_TEMP_NODES_LIST: list[float] = list(range(-35, 126, 5))
-_CONC_NODES_LIST: list[float] = [round(0.1 + i * 0.1, 1) for i in range(9)]
-
+from egasp.validate import (
+    CONC_MAX,
+    CONC_MIN,
+    TEMP_MAX,
+    TEMP_MIN,
+    clamp_or_raise,
+    normalize_query_type,
+    normalize_temp_unit,
+    validate_prop_key,
+)
 
 # ---------------------------------------------------------------------------
 # 底层插值工具（fb_props / logging 辅助共用）
 # ---------------------------------------------------------------------------
 
 
-def _interpolate_linear_static(
-    x1: float, y1: float, x2: float, y2: float, x: float
-) -> float:
+def _interpolate_linear_static(x1: float, y1: float, x2: float, y2: float, x: float) -> float:
     """纯数学线性插值。"""
     if x1 == x2:
         raise EGASPError(f"插值节点间距为零 x1={x1}, x2={x2}")
@@ -92,9 +91,7 @@ class EGASP:
         """'volume'/'v'/'mass'/'m' → 中文标签。"""
         label = EGASP._TYPE_LABEL.get(concentration_type.lower())
         if label is None:
-            raise InvalidInputError(
-                f"不支持的浓度类型: {concentration_type}，支持的类型有: volume/v, mass/m"
-            )
+            raise InvalidInputError(f"不支持的浓度类型: {concentration_type}，支持的类型有: volume/v, mass/m")
         return label
 
     # -- prop（compiled 内核委托）--------------------------------------------
@@ -121,28 +118,41 @@ class EGASP:
     # -- props（compiled 内核委托，一次 evaluate）---------------------------
 
     def props(
-        self, query_temp: float, query_type: str = "volume", query_value: float = 0.5
+        self,
+        query_temp: float,
+        query_type: str = "volume",
+        query_value: float = 0.5,
+        temp_unit: str = "C",
     ) -> tuple[Any, ...]:
         """旧 API — 一次性返回所有属性。
 
         顺序: (mass, volume, freezing, boiling, rho, cp, k, mu, h) — legacy 兼容。
-        内部一次 cm.evaluate() 取五属性。
+        内部一次 cm.evaluate() 取五属性。``temp_unit`` 为 "C"（默认）/ "K"，
+        决定温度输入以及冰点 / 沸点的输出单位。
         """
         query_type = normalize_query_type(query_type)
-        query_value = clamp_or_raise(query_value, 0.1, 0.9, param="浓度")
-        query_temp = clamp_or_raise(query_temp, -35.0, 125.0, param="温度")
+        query_value = clamp_or_raise(query_value, CONC_MIN, CONC_MAX, param="浓度")
+        temp_unit = normalize_temp_unit(temp_unit)
+        # 有效域以 °C 为准；K 输入先折算回 °C 做边界检查，再保留原值交给内核
+        temp_offset = 273.15 if temp_unit == "K" else 0.0
+        celsius = round(query_temp - temp_offset, 6)
+        query_temp = clamp_or_raise(celsius, TEMP_MIN, TEMP_MAX, param="温度") + temp_offset
 
-        mass, volume, freezing, boiling = self.fb_props(
-            query_value, query_type=query_type
-        )
+        mass, volume, freezing, boiling = self.fb_props(query_value, query_type=query_type)
 
-        cm = compile_mixture(float(volume))
+        cm = compile_mixture(float(volume), temp_unit)
         result = cm.evaluate(float(query_temp))  # (5,)
         rho = float(result[0])
         cp = float(result[1])
         h = float(result[2])
         k = float(result[3])
         mu = float(result[4])
+
+        # fb_props 返回的冰点 / 沸点恒为 °C；K 模式下补偏移量
+        if temp_unit == "K":
+            offset = 273.15
+            freezing = None if freezing is None else freezing + offset
+            boiling = None if boiling is None else boiling + offset
 
         return (mass, volume, freezing, boiling, rho, cp, k, mu, h)
 
@@ -160,15 +170,11 @@ class EGASP:
 
         sort_key = 1 if query_type == "volume" else 0
         sorted_data = sorted(data, key=lambda row: row[sort_key])
-        sorted_values = np.array(
-            [row[sort_key] for row in sorted_data], dtype=np.float64
-        )
+        sorted_values = np.array([row[sort_key] for row in sorted_data], dtype=np.float64)
 
         if query < float(sorted_values[0]) or query > float(sorted_values[-1]):
             lo, hi = float(sorted_values[0]), float(sorted_values[-1])
-            raise PropertyOutOfRangeError(
-                float(query), lo, hi, param=f"浓度 ({query_type})"
-            )
+            raise PropertyOutOfRangeError(float(query), lo, hi, param=f"浓度 ({query_type})")
 
         idx = bisect.bisect_left(sorted_values, float(query))
         if idx == 0:
@@ -197,9 +203,7 @@ class EGASP:
 
     # -- 日志辅助 -----------------------------------------------------------
 
-    def _log_fb_missing_warnings(
-        self, lo_row: tuple[Any, ...], hi_row: tuple[Any, ...], query_type: str
-    ) -> None:
+    def _log_fb_missing_warnings(self, lo_row: tuple[Any, ...], hi_row: tuple[Any, ...], query_type: str) -> None:
         field_names = ["质量浓度", "体积浓度", "冰点", "沸点"]
         for col, name in enumerate(field_names):
             lo_v, hi_v = lo_row[col], hi_row[col]

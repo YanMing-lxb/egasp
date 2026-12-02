@@ -23,11 +23,11 @@ fb_props = _eg.fb_props
 concentration_type_to_chinese = EGASP.concentration_type_to_chinese
 
 
-def main() -> None:
+def main() -> int:
     """CLI 入口 — lazy import __main__，避免核心 import 路径携带 rich/argparse。"""
     from egasp.__main__ import main as _cli_main
 
-    _cli_main()
+    return _cli_main()
 
 
 __all__ = [

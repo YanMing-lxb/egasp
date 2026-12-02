@@ -210,9 +210,7 @@ def test_ac6_node_exact_hit(cm50: CompiledEGMixture, T: float) -> None:
 
 @pytest.mark.parametrize("conc", [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
 @pytest.mark.parametrize("prop_key", ["rho", "cp", "h", "k", "mu"])
-def test_ac7_legacy_prop_matches_compiled(
-    eg: EGASP, conc: float, prop_key: str
-) -> None:
+def test_ac7_legacy_prop_matches_compiled(eg: EGASP, conc: float, prop_key: str) -> None:
     cm = compile_mixture(conc)
     T_range = np.array([cm.Tmin + 0.5, 25.0, 50.0, cm.Tmax - 0.5])
     legacy = eg.prop(T_range, conc, prop_key)
@@ -336,9 +334,7 @@ def cm50k() -> CompiledEGMixture:
     return compile_mixture(0.5, "K")
 
 
-def test_ac11_kelvin_matches_celsius_values(
-    cm50: CompiledEGMixture, cm50k: CompiledEGMixture
-) -> None:
+def test_ac11_kelvin_matches_celsius_values(cm50: CompiledEGMixture, cm50k: CompiledEGMixture) -> None:
     """同一物理温度下，K 实例与 C 实例应给出相同物性值。"""
     T_c = np.array([-30.0, -10.0, 0.0, 25.0, 60.0, 100.0, 120.0])
     v_c = cm50.evaluate(T_c)
@@ -346,9 +342,7 @@ def test_ac11_kelvin_matches_celsius_values(
     np.testing.assert_allclose(v_k, v_c, rtol=1e-9, atol=0.0)
 
 
-def test_ac11_kelvin_single_prop(
-    cm50: CompiledEGMixture, cm50k: CompiledEGMixture
-) -> None:
+def test_ac11_kelvin_single_prop(cm50: CompiledEGMixture, cm50k: CompiledEGMixture) -> None:
     T_c = 25.0
     for prop in ("rho", "cp", "h", "k", "mu"):
         c = getattr(cm50, prop)(T_c)

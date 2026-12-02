@@ -23,6 +23,8 @@ Description  :
  -----------------------------------------------------------------------
 """
 
+import numpy as np
+
 # --------------------------------- 数据来源 ---------------------------------
 # Dow Chemical USA. 2001b. Engineering manual for DOWTHERM SR-1and DOWTHERM
 # 4000 inhibited ethylene glycol heat transfer fluids.Midland, MI.
@@ -288,8 +290,6 @@ EGP = {"rho": eg_rho, "cp": eg_cp, "h": eg_h, "k": eg_k, "mu": eg_mu, "fb": eg_f
 # ===========================================================================
 # 模块加载时预编译为 immutable NumPy 数组 — 供 compiled.py 直接复用
 # ===========================================================================
-
-import numpy as np
 
 # 节点（与 core.py 的 _TEMP_NODES_LIST / _CONC_NODES_LIST 一致，这里用 np 版本）
 TEMP_NODES: np.ndarray = np.arange(-35, 126, 5, dtype=np.float64)  # (33,)

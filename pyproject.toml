@@ -1,5 +1,13 @@
+# ==============================================================================
+# egasp 打包与工具链配置
+# ------------------------------------------------------------------------------
+# 只保留当前生效的事实：依赖下限、资源清单、静态检查与测试配置。
+# 版本沿革、历史取舍理由见 CHANGELOG.md 与 docs/，不在这里堆积。
+# ==============================================================================
+
 [build-system]
-requires = ["setuptools"]
+# license 用 PEP 639 的 SPDX 表达式，该写法要求 setuptools>=77。
+requires = ["setuptools>=84"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -11,57 +19,116 @@ authors = [
 description = "乙二醇水溶液属性查询程序 Ethylene Glycol Aqueous Solution Properties Program"
 keywords = ["Ethylene Glycol", "Properties"]
 dependencies = [
-    "rich>=14.0.0",
-    "rich-argparse>=1.7.2",
-    "toml>=0.10.2",
-    "packaging>=26.3",
-    "platformdirs>=4.12.4",
-    "numpy>=2.5.3",
+    "rich>=15.0.0",
+    "rich_argparse>=1.8.0",
+    "numpy>=2.5.5",
 ]
 
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.15"
 license = "GPL-3.0-or-later"
 classifiers = [
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
     "Intended Audience :: Education",
     "Intended Audience :: Science/Research",
-    "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
-    "Programming Language :: Python :: 3.15",
     "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.15",
 ]
 
-[project.optional-dependencies]
-excel = ["pywin32>=305; sys_platform == 'win32'"]
-
 [project.urls]
-"Homepage" = "https://github.com/YanMing-lxb/egasp"
+Homepage = "https://github.com/YanMing-lxb/egasp"
 "Bug Tracker" = "https://github.com/YanMing-lxb/egasp/issues"
-
-[[tool.uv.index]]
-url = "https://pypi.tuna.tsinghua.edu.cn/simple/"
-publish-url = "https://pypi.org/project/egasp"
-default = true
 
 [project.scripts]
 egasp = "egasp:main"
 
+# ------------------------------------------------------------------------------
+# 开发依赖必须写两处，且逐条一致（tests/unit/test_packaging.py 会校验）：
+#   · [project.optional-dependencies].dev → 给 `pip install egasp[dev]` 的下游；
+#   · [dependency-groups].dev → 给 `uv sync`（PEP 735，不写进 wheel 的 METADATA）。
+# ------------------------------------------------------------------------------
+[project.optional-dependencies]
+dev = [
+    "babel>=2.18.0",
+    "packaging>=26.4",
+    "pillow>=13.0.0",
+    "pyinstaller>=6.22.3",
+    "pytest>=9.2.0",
+    "pytest-benchmark>=5.3.1",
+    "setuptools>=84.2.1",
+]
+excel = ["pywin32>=305; sys_platform == 'win32'"]
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple/"
+default = true
+
 [tool.setuptools.dynamic]
-version = {attr = "egasp.version.__version__"}
+version = { attr = "egasp.version.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["egasp*"]
+namespaces = false
 
 [tool.setuptools.package-data]
-"egasp.data" = ["*.py"]
-egasp = ["locale/en/LC_MESSAGES/*.mo"]
+# 运行时需要的非 Python 资源：data 图标、locale 编译产物与模板。
+# 模式以包目录为根，"egasp" 一条即可覆盖 data 子包。
+"egasp" = [
+    "data/*.py",
+    "data/*.ico",
+    "locale/**/*.mo",
+    "locale/**/*.pot",
+]
 
 [dependency-groups]
 dev = [
+    "babel>=2.18.0",
+    "packaging>=26.4",
+    "pillow>=13.0.0",
     "pyinstaller>=6.22.3",
-    "pytest>=9.1.1",
-    "pytest-benchmark>=5.3.0",
-    "pyyaml>=6.0.3",
-    "setuptools>=84.0.0",
+    "pytest>=9.2.0",
+    "pytest-benchmark>=5.3.1",
+    "setuptools>=84.2.1",
 ]
-excel = ["pywin32>=305; sys_platform == 'win32'"]
+
+[tool.ruff]
+target-version = "py315"   # 按 3.15 判定废弃语法，不为旧版本保留兼容写法
+line-length = 120
+
+[tool.ruff.lint]
+# 只选迁移到 3.15 所必需的规则集：pycodestyle 子集 + pyflakes + pyupgrade
+# + isort + bugbear；刻意不引入 PL*（pylint 移植规则），避免风格告警淹没弃用点。
+select = ["E4", "E7", "E9", "F", "W", "I", "UP", "B"]
+ignore = ["E501"]          # 行宽由 formatter 负责，lint 不重复报
+fixable = ["ALL"]          # 允许 `ruff check --select … --fix` 直接修
+
+[tool.ruff.lint.isort]
+known-first-party = ["egasp"]
+known-third-party = ["rich", "rich_argparse", "numpy", "packaging"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.pytest.ini_options]
+minversion = "9.2.0"          # 与 dev 组的 pytest 下限保持一致
+testpaths = ["tests"]
+pythonpath = ["src"]          # 未安装包时也能直接 `pytest`
+addopts = "-ra --strict-config --strict-markers"
+markers = [
+    "unit: 纯函数/类测试，不启动子进程",
+    "cli: 命令行解析、分派与状态解析",
+    "integration: 真实子进程/完整 CLI 端到端",
+    "regression: 按轮次归档的跨模块回归清单",
+]
+filterwarnings = [
+    "error::DeprecationWarning:egasp.*",   # 自家代码的弃用告警一律视为失败
+    "error::SyntaxWarning",                  # `IS` 字面量、无效转义等隐性坑直接拦下
+]

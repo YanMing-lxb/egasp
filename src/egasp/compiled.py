@@ -130,9 +130,7 @@ class CompiledEGMixture:
         """
         T_arr = np.asarray(T, dtype=np.float64).ravel()
         if out.shape != (_N_PROPS, T_arr.size):
-            raise ValueError(
-                f"out shape 应为 ({_N_PROPS}, {T_arr.size})，实际 {out.shape}"
-            )
+            raise ValueError(f"out shape 应为 ({_N_PROPS}, {T_arr.size})，实际 {out.shape}")
         self._check_range_common(T_arr)
         out[...] = self._fused_eval(T_arr)
 
@@ -294,9 +292,7 @@ class CompiledEGMixture:
         w = z - idx
         return idx, w
 
-    def _temp_index_into(
-        self, T_arr: np.ndarray, idx_out: np.ndarray, w_out: np.ndarray
-    ) -> None:
+    def _temp_index_into(self, T_arr: np.ndarray, idx_out: np.ndarray, w_out: np.ndarray) -> None:
         """T (N,) → idx (N,) intp, w (N,) float64 — 直接写入 out 数组，零分配。"""
         z = (T_arr - (_T_MIN + self.t_offset)) * (1.0 / _T_STEP)
         # floor 不能直接写入 int 数组（same_kind 转换非法）— 借用 w_out 作 float 临时区
@@ -336,9 +332,7 @@ class CompiledEGMixture:
         hi_viol = np.max(T_arr) > self.Tmax
         if lo_viol or hi_viol:
             viol = np.min(T_arr) if lo_viol else np.max(T_arr)
-            raise PropertyOutOfRangeError(
-                float(viol), self.Tmin, self.Tmax, param="温度"
-            )
+            raise PropertyOutOfRangeError(float(viol), self.Tmin, self.Tmax, param="温度")
 
     def _check_range_prop(self, T_arr: np.ndarray, prop_idx: int) -> None:
         """单属性有效域 + NaN/Inf 检查。"""
@@ -410,9 +404,7 @@ def _compile_mixture_cached(concentration: float, temp_unit: str) -> CompiledEGM
     if not np.isfinite(concentration):
         raise CompilationError(f"concentration 必须是有限浮点数，得到 {concentration}")
     if not (_CONC_LO - 1e-9 <= concentration <= _CONC_HI + 1e-9):
-        raise PropertyOutOfRangeError(
-            float(concentration), _CONC_LO, _CONC_HI, param="浓度"
-        )
+        raise PropertyOutOfRangeError(float(concentration), _CONC_LO, _CONC_HI, param="浓度")
 
     # 温度单位偏移 — 编译期一次性确定，热路径只读取该标量
     t_offset = _KELVIN_OFFSET if temp_unit == "K" else 0.0
@@ -466,9 +458,7 @@ def _compile_mixture_cached(concentration: float, temp_unit: str) -> CompiledEGM
         last = int(len(row) - 1 - np.argmax(valid_mask[::-1]))
         # 验证中间无 NaN（数据表要求连续有效域）
         if not np.all(valid_mask[first : last + 1]):
-            raise CompilationError(
-                f"浓度 {conc_used} 属性 {p} 的有效温度区间不连续（中间存在 NaN）"
-            )
+            raise CompilationError(f"浓度 {conc_used} 属性 {p} 的有效温度区间不连续（中间存在 NaN）")
         valid_start_idx[p] = first
         valid_end_idx[p] = last
 

@@ -21,13 +21,13 @@ uv add egasp
 
 ```python
 import egasp
-print(egasp.__version__)  # "0.3.2"
+print(egasp.__version__)  # "0.3.3"
 ```
 
 ### 可用属性
 
 ```python
-egasp.__version__                   # str: "0.3.2"
+egasp.__version__                   # str: "0.3.3"
 egasp.compile_mixture(c)            # LRU 入口
 egasp.CompiledEGMixture             # dataclass
 egasp.PropertyWorkspace            # 持久容器
@@ -252,13 +252,14 @@ eg.prop(
 | `"k"` / `"thermal_conductivity"` | W/m·K | 导热系数 |
 | `"mu"` / `"viscosity"` | **Pa·s** | 动力粘度 |
 
-### `props(query_temp, query_type, query_value)` — 全属性查询
+### `props(query_temp, query_type, query_value, temp_unit="C")` — 全属性查询
 
 ```python
 eg.props(
     query_temp: float,
     query_type: str = "volume",      # "volume"/"v" 或 "mass"/"m"
     query_value: float = 0.5,
+    temp_unit: str = "C",           # "C"（摄氏度，默认）/ "K"（开尔文）
 ) -> tuple[Any, ...]
 ```
 
@@ -272,8 +273,8 @@ eg.props(
 |---|---|---|---|
 | 0 | mass | float \| None | 质量浓度 |
 | 1 | volume | float \| None | 体积浓度 |
-| 2 | freezing | float \| None | 冰点 °C |
-| 3 | boiling | float \| None | 沸点 °C |
+| 2 | freezing | float \| None | 冰点（单位同 `temp_unit`） |
+| 3 | boiling | float \| None | 沸点（单位同 `temp_unit`） |
 | 4 | rho | float | kg/m³ |
 | 5 | cp | float | J/kg·K |
 | 6 | k | float | W/m·K |

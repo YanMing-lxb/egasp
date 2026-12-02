@@ -44,6 +44,29 @@
 - 新增 CHANGELOG.md 文件，用于记录版本更新日志。
  -->
 
+## v0.3.3
+
+> 🔧 工程化收尾：Python 3.15 基线、工具链子包化、Babel i18n、双工作流 CI/CD、winget 发布链路与 PyInstaller 打包瘦身
+
+### 🔧 工程化与工具链
+
+- **Python 基线升级到 CPython 3.15.2**：`requires-python = ">=3.15"`，classifiers 仅保留 3.15，Ruff `target-version = "py315"`；移除第三方 `toml`，运行时依赖保持精简
+- **依赖下限钉死并双写一致**：`[project.optional-dependencies].dev`（PEP 621）与 `[dependency-groups].dev`（PEP 735）逐条对齐；新增打包护栏测试 `tests/unit/test_packaging.py`，守护 Python 基线、依赖下限、PEP 639 许可证表达式与 Ruff/pytest 目标
+- **tools 全面子包化**：拆为 `shared / build / i18n / release` 四个子包；旧扁平脚本 `config.py / utils.py / lang_tool.py / make.py / pack.py / app_builder.py / build_addin.py / test_addin.py` 移除
+- **tests 分层**：`unit / cli / integration / regressions` 目录，`conftest.py` 按目录自动打分层标记，并提供 `repo_root` fixture 与真实 CLI 子进程启动器
+- **i18n 迁移到 Babel**：`tools/i18n/babel.py` 封装 `pybabel` 四命令（pot / add-lang / update / mo），根目录补 `babel.cfg` 与 `locale/templates/` 骨架；旧 GNU gettext 外部脚本链弃用
+- **CI/CD 双工作流**：`CI.yml` 在 Ubuntu + Windows 矩阵跑 Ruff 与 pytest；`Release.yml` 支持 tag 触发与手动 dry-run，含 build-package / build-windows / OIDC 发 PyPI / GitHub Release 四个 job；旧 `Publish.yml` 退役
+- **winget 发布链路**：`Release.yml` 新增 `release-gate` 前置预检（token 存在性、仓库访问、winget-pkgs fork 与上游对齐）与 `publish-to-winget` job（内联官方 wingetcreate `update` 提交 PR）；便携 zip 由 `tools/build/pack_zip.py` 产出 `egasp-<ver>-windows-x64.zip`；流程与排查见 `docs/winget_publish.md`
+- **工具链补强**：`tools/build/generate_icon.py` 从母版重生成多尺寸 Windows ICO（Pillow 列为 dev 依赖，两处一致）；`tools/release/ci_dryrun.py` 打 tag 前触发远端 dry_run；`upload.py` 标签守卫拒绝覆盖已存在且不指向当前 HEAD 的标签；`run_command` 支持环境变量注入、超时终止进程树与失败输出回填；PyInstaller 打包 `--exclude-module PIL`，源码不引用 Pillow，避免把图标工具依赖收进二进制 `_internal`
+- **移除内置启动更新检查**：CLI 不再后台请求 GitHub Release 比对版本，删除 `src/egasp/check_version.py` 与 `--no-update-check` 参数；`platformdirs` 随之从依赖移除，`packaging` 降为 dev 依赖（仅供打包护栏测试）
+- **PyInstaller 打包瘦身**：分组排除源码未使用的 numpy 子模块（f2py/tests/testing/ma/polynomial/fft/random/doc）、开发期包（setuptools/babel/pytest/pywin32 等）与 rich 可选惰性依赖（pygments/markdown-it/mdurl）；剔除未使用的标准库扩展（ssl/hashlib/multiprocessing/pyexpat/bz2/lzma/socket/select/decimal/zstd）及源码陈旧字节码；便携 zip 由 24.71 MB 降至 16.70 MB，exe 由 7.80 MB 降至 3.99 MB；排查方法、排除清单与回退记录沉淀至 `docs/packaging_slimming.md`
+- **清理过期包管理器草稿**：移除 `package_managers/` 下许可证误写 MIT、SHA256 占位、版本 0.4.0 的 winget/scoop 草稿；权威清单由 wingetcreate 在 winget-pkgs 生成
+- **文档收尾**：新增 `AGENTS.md`（环境事实、硬约束、常用入口与验证命令）；README 清理 Web Add-in、`web_addin` npm、不存在的跨平台测试脚本等失效引用，命令对齐新 Makefile 目标
+
+### 🧹 代码质量
+
+- 源码补全类型标注与 `future annotations`，退出码收口到 `__main__.py`；Ruff 全绿，120 项 pytest 通过
+
 ## v0.3.2
 
 > 🌡️ 开尔文（K）温度查询支持 — 编译期烘焙偏移，热路径零额外开销

@@ -16,9 +16,7 @@ class EGASPError(Exception):
 class PropertyOutOfRangeError(EGASPError):
     """温度 / 浓度等输入超出数据库有效范围。"""
 
-    def __init__(
-        self, value: float, lo: float, hi: float, *, param: str = "value"
-    ) -> None:
+    def __init__(self, value: float, lo: float, hi: float, *, param: str = "value") -> None:
         self.value = value
         self.lo = lo
         self.hi = hi
