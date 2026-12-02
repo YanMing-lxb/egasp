@@ -347,6 +347,12 @@ def cli_main(args: argparse.Namespace) -> int:
         raise InvalidInputError("请提供至少一个查询温度（见 egasp -h）")
 
     _validate_temps(args.query_temp, unit)
+    results = [_query_one(temp, args.query_type, args.query_value, unit) for temp in args.query_temp]
+
+    if args.format == "json":
+        payload = _build_payload(results, args.query_type, args.query_value, args.query_temp, unit)
+        print(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False))
+        return 0
 
     console = Console(width=59)
     console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
@@ -356,12 +362,7 @@ def cli_main(args: argparse.Namespace) -> int:
     console.print(f"查询温度: {args.query_temp} {_TEMP_UNIT_SUFFIX[unit]}")
     console.print("-----+--------------------------------------------+-----")
 
-    results = [_query_one(temp, args.query_type, args.query_value, unit) for temp in args.query_temp]
-
-    if args.format == "json":
-        payload = _build_payload(results, args.query_type, args.query_value, args.query_temp, unit)
-        Console().print_json(json.dumps(payload, ensure_ascii=False, indent=2))
-    elif len(results) > 1:
+    if len(results) > 1:
         print_multi_temp_table(results, args.query_type, unit)
     else:
         print_single_table(results[0], unit)

@@ -108,7 +108,7 @@ class PropertyResult:
 class BatchRequest:
     """批量请求。"""
 
-    requests: list[PropertyRequest]
+    requests: list[PropertyRequest | PropertyResult]
     return_full_data: bool = False
 
 
@@ -331,7 +331,7 @@ class ExcelIntegration:
         error_count = 0
 
         for request in batch_request.requests:
-            result = self.calculate_single(request)
+            result = request if isinstance(request, PropertyResult) else self.calculate_single(request)
             results.append(result)
             if result.success:
                 success_count += 1
@@ -607,6 +607,24 @@ def _handle_full_mode(integration: ExcelIntegration, args: argparse.Namespace) -
     return 0
 
 
+def _parse_batch_row(item: Any) -> PropertyRequest | PropertyResult:
+    try:
+        if not isinstance(item, dict):
+            raise TypeError("每行必须是 JSON 对象")
+        kind = item.get("type", "volume")
+        name = item.get("prop", "rho")
+        concentration = item.get("value", 0.5)
+        temperature = item.get("temp", 25.0)
+        if not isinstance(kind, str) or not isinstance(name, str):
+            raise TypeError("type 和 prop 必须是字符串")
+        if isinstance(concentration, bool) or isinstance(temperature, bool):
+            raise TypeError("浓度和温度必须是数值")
+        return PropertyRequest(kind, float(concentration), float(temperature), name)
+    except (TypeError, ValueError, OverflowError) as exc:
+        code = ErrorCode.INVALID_PARAMETER
+        return PropertyResult(success=False, error_code=code, error_message=get_error_message(code, str(exc)))
+
+
 def _handle_batch_mode(integration: ExcelIntegration, args: argparse.Namespace) -> int:
     """处理批量查询模式；返回退出码。"""
     if not args.input:
@@ -614,21 +632,18 @@ def _handle_batch_mode(integration: ExcelIntegration, args: argparse.Namespace) 
         return 1
 
     # 读取输入
-    with open(args.input, encoding="utf-8") as f:
-        input_data = json.load(f)
+    try:
+        with open(args.input, encoding="utf-8") as f:
+            input_data = json.load(f)
+    except (json.JSONDecodeError, UnicodeError) as exc:
+        print(f"错误: 无法解析批量请求文件：{exc}", file=sys.stderr)
+        return 1
+    if not isinstance(input_data, list):
+        print("错误: 批量请求必须是 JSON 数组", file=sys.stderr)
+        return 1
 
     # 构建批量请求
-    requests: list[PropertyRequest] = []
-    for item in input_data:
-        req = PropertyRequest(
-            concentration_type=item.get("type", "volume"),
-            concentration_value=float(item.get("value", 0.5)),
-            temperature=float(item.get("temp", 25.0)),
-            property_name=item.get("prop", "rho"),
-        )
-        requests.append(req)
-
-    batch_request = BatchRequest(requests=requests, return_full_data=True)
+    batch_request = BatchRequest(requests=[_parse_batch_row(item) for item in input_data], return_full_data=True)
     batch_result = integration.calculate_batch(batch_request)
 
     # 构建输出

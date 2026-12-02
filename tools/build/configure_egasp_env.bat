@@ -61,7 +61,7 @@ echo.
 echo Available commands:
 echo   - egasp: Run EGASP main program
 echo   - To install Excel/WPS add-in:
-echo     Double-click "%CURRENT_DIR%EGASP_Addin.xlam"
+echo     See "%CURRENT_DIR%excel_addin\README.md"
 echo.
 echo Note: If egasp command is not available, please reopen command prompt or add environment variable manually
 pause

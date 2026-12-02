@@ -44,6 +44,13 @@
 - 新增 CHANGELOG.md 文件，用于记录版本更新日志。
  -->
 
+## v0.3.4
+
+- Windows x64 Excel 与 WPS 加载项直接调用 CFFI DLL，复用 Python 数值内核。
+- 表格安装器支持按当前用户注册、覆盖升级、故障回退及按清单卸载。
+- 表格版、CLI 和 Python 包使用同一版本的候选资产与发布门槛。
+- 修复普通 CLI 的 JSON 输出和表格批量请求的单行错误处理。
+
 ## v0.3.3
 
 > 🔧 工程化收尾：Python 3.15 基线、工具链子包化、Babel i18n、双工作流 CI/CD、winget 发布链路与 PyInstaller 打包瘦身

@@ -14,7 +14,7 @@
 
 # 这些目标是命令而非同名文件/目录；尤其 `build` 与 PyInstaller 的 build/ 目录同名，
 # 不声明 .PHONY 时 `make build` 可能被目录时间戳误判为“已是最新”。
-.PHONY: help build icon whl inswhl clean pot add-lang update mo excel-addin app-builder zip release-build actions dryrun upload
+.PHONY: help build icon whl inswhl clean pot add-lang update mo excel-addin spreadsheet app-builder zip release-build actions dryrun upload
 
 # 当前 dist 下的 wheel；inswhl 直接交给外层 uv，避免 uv run 嵌套 uv tool 时的锁冲突
 WHL = $(wildcard dist/*.whl)
@@ -38,10 +38,11 @@ help:
 	@echo   add-lang    交互式新增语言代码并初始化全部 .po 文件
 	@echo   update      重新提取 POT，合并更新到所有已有语言的 .po 文件
 	@echo   mo          将所有语言的 .po 文件编译为二进制 .mo 文件
-	@echo   excel-addin 构建纯 VBA Excel/WPS 加载项
+	@echo   excel-addin 构建旧版 VBA 加载项
+	@echo   spreadsheet 构建表格安装包（ARGS 指定载荷目录和 Python 嵌入包）
 	@echo   app-builder 汇总二进制、加载项与脚本，打完整应用 7z 包
 	@echo   zip         把 onedir 产物打成 winget 便携 zip
-	@echo   release-build 完整发布构建（whl + 二进制 + 加载项 + 应用包 + 便携 zip）
+	@echo   release-build 构建 Python、CLI 与旧版迁移资产
 	@echo   dryrun      触发 GitHub Actions 打包 dry_run（只构建不发布，默认跟踪结果）
 	@echo   actions     检查 CI 引用的 action 是否有新版本（ARGS=--apply 可更新）
 	@echo   upload      打版本标签并推送至远程仓库
@@ -99,8 +100,11 @@ mo:
 # ------------------------------------------------------------------------------
 
 excel-addin:
-	@echo "Building Excel/WPS integration add-in..."
+	@echo "Building legacy VBA add-in..."
 	@uv run python ./tools/build/pack_addin.py
+
+spreadsheet:
+	@powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/spreadsheet.ps1 $(ARGS)
 
 app-builder:
 	@echo "Building full application package..."
@@ -110,9 +114,9 @@ app-builder:
 zip:
 	@uv run python ./tools/build/pack_zip.py windows --arch x64
 
-# 完整发布构建（包括 wheel、二进制、加载项、完整应用包与便携 zip）
+# Python、CLI 与旧版迁移资产
 release-build: whl build excel-addin app-builder zip
-	@echo "Release build complete! Ready for publishing."
+	@echo "Python, CLI and legacy build complete."
 
 # ------------------------------------------------------------------------------
 # 发布相关目标
@@ -133,6 +137,6 @@ dryrun:
 actions:
 	@uv run --no-project python ./tools/release/check_actions.py $(ARGS)
 
-# 打版本标签并推送（PyPI / GitHub Release 由远端 Release 工作流接管）
+# 打版本标签并推送，由远端 Release 工作流生成候选草稿
 upload:
 	@uv run python ./tools/release/upload.py

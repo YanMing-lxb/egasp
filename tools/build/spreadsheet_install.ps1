@@ -36,8 +36,12 @@ $wpsMacroKey = 'Software\Kingsoft\Office\6.0\et\LoadMacros'
 
 function Get-CompatibleApplications {
     foreach ($id in 'Excel.Application', 'ket.Application') {
+        $label = if ($id -eq 'ket.Application') { 'WPS Spreadsheet' } else { 'Microsoft Excel' }
         $class = Get-Item -LiteralPath ("Registry::HKEY_CLASSES_ROOT\$id\CLSID") -ErrorAction SilentlyContinue
-        if (-not $class) { continue }
+        if (-not $class) {
+            Write-InstallLog "${label}: not detected."
+            continue
+        }
         $server = Get-Item -LiteralPath ("Registry::HKEY_CLASSES_ROOT\CLSID\$($class.GetValue(''))\LocalServer32") -ErrorAction SilentlyContinue
         if (-not $server) { continue }
         $command = $server.GetValue('')
@@ -50,6 +54,8 @@ function Get-CompatibleApplications {
             $file.Position = $reader.ReadInt32()
             if ($reader.ReadUInt32() -eq 0x4550 -and $reader.ReadUInt16() -eq 0x8664) {
                 $id
+            } else {
+                Write-InstallLog "${label}: detected, but requires an x64 installation."
             }
         } finally {
             $reader.Dispose()
@@ -156,10 +162,10 @@ function Get-TreeFiles([string]$root) {
     }
 }
 
-function New-Stage([string]$directory, [string[]]$files, $inventory) {
+function Copy-UnmanagedFiles([string]$directory, [string]$previous, $inventory) {
     $null = [IO.Directory]::CreateDirectory($directory)
-    foreach ($file in $files) {
-        $relative = $file.Substring($target.Length + 1)
+    foreach ($file in (Get-TreeFiles $previous)) {
+        $relative = $file.Substring($previous.Length + 1)
         if ($relative -eq $inventoryName -or $inventory.files -contains $relative) { continue }
         $destination = Join-Path $directory $relative
         if (Test-Path -LiteralPath $destination) { throw "An unmanaged file conflicts with the new package: $relative" }
@@ -214,10 +220,12 @@ if ($installing) {
     $stagedFiles = @(Get-TreeFiles $Payload | ForEach-Object { $_.Substring($Payload.Length + 1) })
     if ($stagedFiles -contains $inventoryName) { throw 'Package contains a reserved inventory name.' }
 }
-$existing = @()
 $inventory = @{ files = @(); hosts = @() }
 if (Test-Path -LiteralPath $target) {
-    $existing = @(Get-TreeFiles $target)
+    $existing = Get-Item -LiteralPath $target -Force
+    if (-not $existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Invalid installation directory: $target"
+    }
     $oldInventory = Join-Path $target $inventoryName
     if (Test-Path -LiteralPath $oldInventory -PathType Leaf) {
         $inventory = Get-Content -LiteralPath $oldInventory -Raw | ConvertFrom-Json
@@ -247,7 +255,6 @@ try {
     if ($installing) {
         Get-ChildItem -LiteralPath $Payload -Force | Copy-Item -Destination $staging -Recurse -Force
     }
-    New-Stage $staging $existing $inventory
     if (-not $installing) {
         foreach ($id in $inventory.hosts) {
             if ($id -eq 'ket.Application' -or $ids -contains $id) { $states[$id] = Set-Addin $id $false }
@@ -256,6 +263,7 @@ try {
     if (Test-Path -LiteralPath $target) {
         Move-Item -LiteralPath $target -Destination $backup
         $movedOld = $true
+        Copy-UnmanagedFiles $staging $backup $inventory
     }
     if ($installing -or (Get-ChildItem -LiteralPath $staging -Force | Select-Object -First 1)) {
         Move-Item -LiteralPath $staging -Destination $target

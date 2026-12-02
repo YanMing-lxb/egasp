@@ -13,25 +13,26 @@ SolidCompression=yes
 WizardStyle=modern
 
 [Files]
-Source: "{#Payload}\*"; DestDir: "{tmp}\egasp-payload"; Excludes: "build\*,__pycache__\*,*.pyc"; Flags: recursesubdirs deleteafterinstall
+Source: "{#Payload}\*"; DestDir: "{tmp}\egasp-payload"; Excludes: "build\*,__pycache__\*,*.pyc"; Flags: recursesubdirs dontcopy
+Source: "spreadsheet_install.ps1"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "spreadsheet_install.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Code]
 var
-  PayloadFailed: Boolean;
   InstallSummary: String;
 
-procedure ApplyPayload(Action: String);
+function ApplyPayload(Action, ScriptPath: String): String;
 var
   ResultCode, I: Integer;
   Args, ReportPath: String;
   Report: TArrayOfString;
   Started: Boolean;
 begin
+  Result := '';
   ReportPath := ExpandConstant('{localappdata}\EGASP\Logs\spreadsheet-') + Action + '-' +
     GetDateTimeString('yyyymmdd-hhnnss', '-', ':') + '.log';
   Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
-    ExpandConstant('{app}\spreadsheet_install.ps1') + '" -Action ' + Action +
+    ScriptPath + '" -Action ' + Action +
     ' -AppDirectory "' + ExpandConstant('{app}') + '" -LogFile "' + ReportPath + '"';
   if Action = 'Install' then
     Args := Args + ' -Version "{#EGASPVersion}" -Payload "' + ExpandConstant('{tmp}\egasp-payload') + '"';
@@ -43,15 +44,13 @@ begin
       InstallSummary := InstallSummary + Report[I] + #13#10;
     Log(InstallSummary);
   end;
-  if (not Started) or (ResultCode <> 0) then begin
-    PayloadFailed := True;
-    RaiseException('EGASP ' + Action + ' failed.' + #13#10 + InstallSummary + #13#10 + 'Log: ' + ReportPath);
-  end;
+  if (not Started) or (ResultCode <> 0) then
+    Result := 'EGASP ' + Action + ' failed.' + #13#10 + InstallSummary + #13#10 + 'Log: ' + ReportPath;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if (CurPageID = wpFinished) and not PayloadFailed then begin
+  if CurPageID = wpFinished then begin
     WizardForm.FinishedLabel.Height := ScaleY(145);
     WizardForm.FinishedLabel.Caption := InstallSummary + #13#10 +
       'Restart Excel or WPS, then enter =EG_RHO("volume",50%,25) in a cell.' + #13#10 +
@@ -59,21 +58,20 @@ begin
   end;
 end;
 
-function GetCustomSetupExitCode(): Integer;
+function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  Result := 0;
-  if PayloadFailed then
-    Result := 1;
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if CurStep = ssPostInstall then
-    ApplyPayload('Install');
+  ExtractTemporaryFiles('{tmp}\egasp-payload\*');
+  ExtractTemporaryFile('spreadsheet_install.ps1');
+  Result := ApplyPayload('Install', ExpandConstant('{tmp}\spreadsheet_install.ps1'));
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Failure: String;
 begin
-  if CurUninstallStep = usUninstall then
-    ApplyPayload('Uninstall');
+  if CurUninstallStep = usUninstall then begin
+    Failure := ApplyPayload('Uninstall', ExpandConstant('{app}\spreadsheet_install.ps1'));
+    if Failure <> '' then
+      RaiseException(Failure);
+  end;
 end;

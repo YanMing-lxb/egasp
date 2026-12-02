@@ -265,6 +265,4 @@ The forked repository could not be synced with the upstream commits. Sync your f
 3. 确认 fork 的 `master` 与上游一致后，重新运行失败的 `Publish to WinGet` job；
 4. **不要**执行 `wingetcreate new`。包已入库时只需重跑 `update --submit`。
 
-`Release.yml` 的 `release-gate` 会在发布前检查并尝试 fast-forward
-同步该 fork；如果 fork 有本地提交导致无法快进，会直接阻断发布，避免
-GitHub Release / PyPI 已经发布后才发现 winget 失败。
+正式发布先统一验证候选资产。GitHub Release 公开后，WinGet 提交可独立重试。若 fork 状态阻止提交，先按上面的步骤同步，再重跑失败的 WinGet job。

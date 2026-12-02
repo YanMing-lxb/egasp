@@ -1,5 +1,7 @@
 """对正式发布的产物一致性门槛做离线演练。"""
 
+import io
+import json
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
@@ -57,3 +59,16 @@ def test_release_rejects_incomplete_or_mismatched_candidate(staged, mutation):
     manifest.write_json(directory / "office-acceptance.json", report)
     with pytest.raises((ValueError, FileNotFoundError)):
         manifest.verify_release(directory, IDENTITY)
+
+
+def test_pypi_retry_only_uploads_missing_files(staged, monkeypatch):
+    directory, _, _ = staged
+    wheel = directory / "egasp-0.3.4-py3-none-any.whl"
+    data = {"urls": [{"filename": wheel.name, "digests": {"sha256": manifest.digest(wheel)}}]}
+    monkeypatch.setattr(manifest, "urlopen", lambda *_, **__: io.StringIO(json.dumps(data)))
+    pending = directory / "pending"
+    manifest.check_pypi(directory, "0.3.4", pending)
+    assert [path.name for path in pending.iterdir()] == ["egasp-0.3.4.tar.gz"]
+    wheel.write_bytes(b"mismatched build")
+    with pytest.raises(ValueError, match="PyPI"):
+        manifest.check_pypi(directory, "0.3.4", pending)

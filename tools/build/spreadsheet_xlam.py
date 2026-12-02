@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pywin32>=305; sys_platform == 'win32'"]
 # ///
-"""在受控 Excel 环境生成表格桥接原型。"""
+"""在受控 Excel 环境生成 EGASP 表格加载项。"""
 
 import argparse
 import runpy
@@ -14,7 +14,7 @@ from pywintypes import com_error
 from win32com.client import DispatchEx
 
 ROOT = Path(__file__).resolve().parents[2]
-ADDIN_SOURCE = ROOT / "excel_addin/prototype"
+ADDIN_SOURCE = ROOT / "excel_addin/native"
 REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 RIBBON_PART = "customUI/customUI14.xml"
@@ -64,8 +64,8 @@ def build_xlam(output: Path) -> None:
         workbook = excel.Workbooks.Add()
         try:
             component = workbook.VBProject.VBComponents.Add(1)
-            component.Name = "EGASP_Prototype"
-            source = ADDIN_SOURCE / "EGASP_Prototype.bas"
+            component.Name = "EGASP_Native"
+            source = ADDIN_SOURCE / "EGASP_Native.bas"
             code = source.read_text(encoding="ascii").replace(
                 "Option Explicit\n", f'Option Explicit\nPrivate Const EGASP_BUILD_VERSION As String = "{version}"\n', 1,
             )
@@ -93,7 +93,7 @@ def main() -> None:
     args = parser.parse_args()
     output = args.output.resolve()
     if output.name != "EGASP.xlam" or output.exists() or not output.parent.is_dir():
-        parser.error("请在原型目录中指定尚不存在的 EGASP.xlam")
+        parser.error("请在载荷目录中指定尚不存在的 EGASP.xlam")
     try:
         build_xlam(output)
     except (com_error, OSError, ValueError) as exc:

@@ -71,6 +71,7 @@ def zip_release(platform: str, arch: str = "x64") -> bool:
 
     console.print("正在复制文件...", style="status")
     shutil.copytree(dist_dir, staging_app_dir, dirs_exist_ok=True)
+    shutil.copy2(ROOT_DIR / "LICENSE", staging_app_dir)
     console.print("✓ 文件复制完成", style="success")
 
     console.print("正在创建压缩包...", style="status")

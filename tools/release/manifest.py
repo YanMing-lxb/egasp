@@ -133,6 +133,8 @@ def main() -> int:
         if args.mode == "candidate":
             make_candidate(args.directory, expected, args.native)
         elif args.mode in {"verify-native", "office-template"}:
+            if subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", "HEAD", "--"], check=False).returncode:
+                raise ValueError("专机验收须检出无未提交修改的候选提交")
             candidate = read_json(args.directory / "candidate.json")
             check_identity(candidate, expected)
             if args.native is None or digest(args.native) != candidate.get("native_sha256"):

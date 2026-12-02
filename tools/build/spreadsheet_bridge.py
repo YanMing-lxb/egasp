@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["cffi>=2.1.1", "setuptools>=84.2.1"]
 # ///
-"""构建 Windows x64 表格桥接原型。"""
+"""构建并验证 Windows x64 表格桥接 DLL 及私有运行时。"""
 
 import argparse
 import hashlib

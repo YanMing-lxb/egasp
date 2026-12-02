@@ -15,12 +15,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.config import (  # noqa: E402
     BAT_PATH,
-    EXCEL_ADDIN_DIR,
     PROJECT_NAME,
     ROOT_DIR,
     __version__,
 )
 from shared.utils import PerformanceTracker, console  # noqa: E402
+
+from build.pack_addin import ExcelVBABuilder  # noqa: E402
 
 
 def _print_step(text: str) -> None:
@@ -117,16 +118,15 @@ class BuildManager:
             return False
 
         _print_step("3. 复制Excel VBA加载项文件")
-        try:
-            vba_file = EXCEL_ADDIN_DIR / "EGASP.bas"
-            if vba_file.exists():
-                shutil.copy2(vba_file, full_app_dir / "EGASP.bas")
-                _print_success("VBA模块复制完成")
-            else:
-                _print_warning(f"未找到 VBA 模块: {vba_file}")
-        except OSError as exc:
-            _print_error(f"复制Excel VBA加载项文件失败: {exc}")
+        addin_dir = full_app_dir / "excel_addin"
+        addin_dir.mkdir()
+        legacy = ExcelVBABuilder(addin_dir)
+        if not legacy.check_dependencies() or not legacy.copy_vba_files():
             return False
+        legacy_workbook = self.dist_dir / "excel_addin" / "EGASP Addin.xlam"
+        if legacy_workbook.is_file():
+            shutil.copy2(legacy_workbook, addin_dir)
+        shutil.copy2(ROOT_DIR / "LICENSE", full_app_dir)
 
         _print_step("5. 复制环境变量配置脚本")
         try:
@@ -155,19 +155,18 @@ class BuildManager:
         console.print(f"  1. 解压 {zip_path}")
         console.print("  2. 运行 configure_egasp_env.bat 配置EGASP环境变量")
         console.print("  3. 运行 egasp.exe 启动主程序")
-        console.print("  4. 在Excel中按照README.md中的说明安装纯VBA Excel加载项")
+        console.print("  4. 旧版 VBA 加载项安装说明见 excel_addin/README.md")
         return True
 
     def _compose_readme(self, full_app_dir: Path) -> None:
-        root_readme = ROOT_DIR / "README.md"
-        excel_readme = EXCEL_ADDIN_DIR / "README.md"
-
-        combined = root_readme.read_text(encoding="utf-8") if root_readme.exists() else ""
-        if excel_readme.exists():
-            combined += "\n\n## Excel/WPS 插件使用说明\n\n"
-            combined += excel_readme.read_text(encoding="utf-8")
-
-        (full_app_dir / "README.md").write_text(combined, encoding="utf-8")
+        (full_app_dir / "README.md").write_text(
+            "# EGASP 旧版迁移包\n\n"
+            "- 用 `egasp.exe --version` 验证 CLI。\n"
+            "- 旧版 VBA 的安装说明见 [excel_addin/README.md](excel_addin/README.md)。\n"
+            "- 当前表格安装包见 [EGASP Releases](https://github.com/YanMing-lxb/egasp/releases)。\n"
+            "- 许可证见 [LICENSE](LICENSE)。\n",
+            encoding="utf-8",
+        )
         _print_success("README文件整合完成")
 
     def _check_7zip_availability(self) -> bool:

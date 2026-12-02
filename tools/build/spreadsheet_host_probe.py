@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pywin32>=305; sys_platform == 'win32'"]
 # ///
-"""在 Excel 和 WPS 中检查原型公式、重算和工作簿互通。"""
+"""在 Excel 和 WPS 中检查加载项公式、重算和工作簿互通。"""
 
 import argparse
 import json

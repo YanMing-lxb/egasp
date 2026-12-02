@@ -22,11 +22,11 @@ $expected = @{
     both = @('Excel.Application', 'ket.Application')
 }
 
-function Invoke-Setup($binary, $step, $arguments) {
+function Invoke-Setup($binary, $step, $arguments, [int]$expectedExit = 0) {
     $log = Join-Path $out "$step.log"
     $options = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$log`" $arguments"
     $process = Start-Process -FilePath $binary -ArgumentList $options -Wait -PassThru -WindowStyle Hidden
-    if ($process.ExitCode) { throw "$step exited $($process.ExitCode); see $log" }
+    if ($process.ExitCode -ne $expectedExit) { throw "$step exited $($process.ExitCode); expected $expectedExit. See $log" }
 }
 
 try {
@@ -39,6 +39,24 @@ try {
     Set-Content -LiteralPath $userFile -Value 'preserve this file'
     Invoke-Setup $setup 'upgrade' $target
     if ((Get-Content -LiteralPath $userFile) -ne 'preserve this file') { throw 'Upgrade changed user data.' }
+    if ($Profile -eq 'both') {
+        $wps = 'HKCU:\Software\Kingsoft\Office\6.0\et\LoadMacros'
+        $conflict = Join-Path $out 'rollback-conflict\EGASP.xlam'
+        $addin = Join-Path $root 'addin\EGASP.xlam'
+        $before = (Get-FileHash -LiteralPath $addin).Hash
+        $beforeInventory = (Get-FileHash -LiteralPath $manifest).Hash
+        New-ItemProperty -LiteralPath $wps -Name $conflict -Value '1' -PropertyType String | Out-Null
+        try {
+            Invoke-Setup $setup 'rollback' $target 7
+        } finally {
+            Remove-ItemProperty -LiteralPath $wps -Name $conflict
+        }
+        if ((Get-FileHash -LiteralPath $addin).Hash -ne $before -or
+            (Get-FileHash -LiteralPath $manifest).Hash -ne $beforeInventory -or
+            (Get-Content -LiteralPath $userFile) -ne 'preserve this file') {
+            throw 'Rollback did not restore the installed files and user data.'
+        }
+    }
     Invoke-Setup $uninstaller 'uninstall' ''
     if ((Test-Path -LiteralPath $manifest) -or (Get-Content -LiteralPath $userFile) -ne 'preserve this file') {
         throw 'Uninstall did not preserve only user data.'
