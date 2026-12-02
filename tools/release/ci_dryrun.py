@@ -125,6 +125,7 @@ def main() -> int:
     parser.add_argument("--ref", default="", help="分支名（默认当前分支）")
     parser.add_argument("--check", action="store_true", help="只校验 token 与目标，不触发")
     parser.add_argument("--no-watch", action="store_true", help="触发后立即返回，不跟踪结果")
+    parser.add_argument("--spreadsheet", action=argparse.BooleanOptionalAction, default=True, help="构建表格 DLL 载荷")
     parser.add_argument("--interval", type=int, default=20, help="跟踪时的轮询间隔秒数（默认 20）")
     args = parser.parse_args()
 
@@ -133,7 +134,7 @@ def main() -> int:
 
     if args.check:
         resolve_token()
-        print(f"[OK] 前置检查通过：将触发 {slug} 的 {args.workflow}（ref={ref}，dry_run=true）")
+        print(f"[OK] 前置检查通过：{slug} / {args.workflow}（ref={ref}，spreadsheet={args.spreadsheet}）")
         return 0
 
     token = resolve_token()
@@ -148,7 +149,8 @@ def main() -> int:
 
     since = datetime.now(UTC).replace(microsecond=0)
     print(f"[>] 触发 {slug} 的 {args.workflow}（ref={ref}，dry_run=true，只构建不发布）")
-    api("POST", f"/repos/{slug}/actions/workflows/{args.workflow}/dispatches", token, {"ref": ref, "inputs": {"dry_run": "true"}})
+    inputs = {"dry_run": "true", "spreadsheet": str(args.spreadsheet).lower()}
+    api("POST", f"/repos/{slug}/actions/workflows/{args.workflow}/dispatches", token, {"ref": ref, "inputs": inputs})
 
     run = wait_for_run(slug, args.workflow, ref, token, since)
     print(f"运行地址: {run['html_url']}")

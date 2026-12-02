@@ -1,0 +1,10 @@
+name: Build the spreadsheet native runtime
+description: Build and probe the CFFI bridge without Office
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $archive = Join-Path $env:RUNNER_TEMP 'python-3.15.2-embed-amd64.zip'
+        Invoke-WebRequest 'https://www.python.org/ftp/python/3.15.2/python-3.15.2-embed-amd64.zip' -OutFile $archive
+        & ./tools/build/spreadsheet.ps1 -Mode Bridge -Payload dist/spreadsheet-release -Archive $archive
