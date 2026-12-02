@@ -32,6 +32,10 @@ on:
         description: "Dry run mode (build only, NO publishing to PyPI/GitHub Release)"
         type: boolean
         default: true
+      spreadsheet:
+        description: "Build and test the spreadsheet candidate on the controlled Office runner"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -44,6 +48,79 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build-spreadsheet-bridge:
+    if: inputs.dry_run && inputs.spreadsheet
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15.2"
+      - name: Build the private runtime and validate the exported ABI
+        shell: pwsh
+        run: |
+          uv sync --locked --dev
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $archive = Join-Path $env:RUNNER_TEMP 'python-3.15.2-embed-amd64.zip'
+          Invoke-WebRequest 'https://www.python.org/ftp/python/3.15.2/python-3.15.2-embed-amd64.zip' -OutFile $archive
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC x64 build tools are missing' }
+          $build = Join-Path $env:RUNNER_TEMP 'egasp-bridge.cmd'
+          @"
+          @call "$vs\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          @if errorlevel 1 exit /b %errorlevel%
+          @uv --no-config run --locked --python 3.15.2 --script tools\build\spreadsheet_prototype.py --output dist\spreadsheet-release --runtime-archive "$archive"
+          "@ | Set-Content -LiteralPath $build -Encoding ascii
+          cmd.exe /d /c $build
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: spreadsheet-native
+          path: |
+            dist/spreadsheet-release/**
+            !dist/spreadsheet-release/build/**
+            !dist/spreadsheet-release/**/__pycache__/**
+          if-no-files-found: error
+
+  build-spreadsheet-candidate:
+    if: inputs.dry_run && inputs.spreadsheet
+    needs: build-spreadsheet-bridge
+    runs-on: [self-hosted, Windows, X64, egasp-spreadsheet]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/download-artifact@v8
+        with:
+          name: spreadsheet-native
+          path: dist/spreadsheet-release
+      - name: Generate the add-in and test both desktop hosts
+        shell: pwsh
+        run: |
+          uv --no-config run --locked --python 3.15.2 --script tools/build/spreadsheet_xlam.py --output dist/spreadsheet-release/EGASP.xlam
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv --no-config run --locked --python 3.15.2 --script tools/build/spreadsheet_host_probe.py --addin dist/spreadsheet-release/EGASP.xlam --output dist/spreadsheet-host-test | Tee-Object -FilePath dist/spreadsheet-host-results.jsonl
+          exit $LASTEXITCODE
+      - name: Build the unsigned installation candidate
+        shell: pwsh
+        run: |
+          uv run --locked --python 3.15.2 python tools/build/spreadsheet_candidate.py --payload dist/spreadsheet-release --output dist/spreadsheet-candidate
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: spreadsheet-installation-candidate
+          path: |
+            dist/spreadsheet-candidate/*
+            dist/spreadsheet-host-results.jsonl
+          if-no-files-found: error
+
   # ---------------------------------------------------------------------------
   # JOB: build-package —— 构建 pip 发行包（sdist + wheel）
   # 产物: dist/*.whl + dist/*.tar.gz。喂给 PyPI 发布与 GitHub Release 源码附赠。

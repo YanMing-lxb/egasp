@@ -18,7 +18,6 @@ ADDIN_SOURCE = ROOT / "excel_addin/prototype"
 REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 RIBBON_PART = "customUI/customUI14.xml"
-CORE_NS = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
 OPEN_EVENT = """Option Explicit
 
 Private Sub Workbook_Open()
@@ -29,7 +28,7 @@ End Sub
 """
 
 
-def add_ribbon(output: Path, version: str) -> None:
+def add_ribbon(output: Path) -> None:
     temp = output.with_suffix(".zip")
     try:
         with ZipFile(output) as source, ZipFile(temp, "w") as destination:
@@ -49,13 +48,6 @@ def add_ribbon(output: Path, version: str) -> None:
                         root, f"{{{TYPES_NS}}}Override",
                         PartName=f"/{RIBBON_PART}", ContentType="application/xml",
                     )
-                    data = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
-                elif item.filename == "docProps/core.xml":
-                    root = ET.fromstring(data)
-                    version_node = root.find(f"{{{CORE_NS}}}version")
-                    if version_node is None:
-                        version_node = ET.SubElement(root, f"{{{CORE_NS}}}version")
-                    version_node.text = version
                     data = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
                 destination.writestr(item, data)
             destination.write(ADDIN_SOURCE / "customUI.xml", RIBBON_PART)
@@ -80,6 +72,7 @@ def build_xlam(output: Path) -> None:
             component.CodeModule.AddFromString(code)
             document = workbook.VBProject.VBComponents.Item(workbook.CodeName)
             document.CodeModule.AddFromString(OPEN_EVENT)
+            workbook.BuiltinDocumentProperties("Comments").Value = f"EGASP build {version}"
             workbook.IsAddin = True
             workbook.SaveAs(str(output), FileFormat=55)
         finally:
@@ -87,7 +80,7 @@ def build_xlam(output: Path) -> None:
     finally:
         excel.Quit()
 
-    add_ribbon(output, version)
+    add_ribbon(output)
     with ZipFile(output) as package:
         if package.getinfo("xl/vbaProject.bin").file_size == 0:
             raise ValueError("加载项的 VBA 项目为空")

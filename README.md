@@ -158,7 +158,11 @@ egasp -h
 egasp --version   # 或 egasp -V
 ```
 
-## Excel/WPS 加载项（纯 VBA）
+## Excel/WPS 加载项
+
+Windows x64 表格安装包采用 VBA 加载项和 CFFI 桥接 DLL，与 Python API 共用数值内核。装好后可在工作簿中使用 `=EG_RHO("volume",50%,25)`。构建方法、实测宿主范围和发布验收见 [Excel / WPS 加载项构建与验收](docs/spreadsheet_prototype.md)。
+
+### 旧版 VBA 加载项
 
 egasp 附带一个纯 VBA 的 Excel/WPS 加载项（源码位于 `excel_addin/`），在单元格内通过
 `EG_*` 自定义函数调用本地 `egasp.exe` 查询物性；不依赖 Office.js / Web Add-in 运行时。
