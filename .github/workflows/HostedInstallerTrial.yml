@@ -83,12 +83,12 @@ jobs:
           uv run --locked python tools/build/spreadsheet_candidate.py --payload dist/payload --output dist/installer
       - name: Record build metadata
         run: |
-          $compiler = Get-Command ISCC.exe
+          $compiler = Get-Item "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           $installer = Get-Item dist/installer/egasp-*-windows-x64.exe
           [ordered]@{
             commit = $env:GITHUB_SHA
             method = $env:BUILD_METHOD
-            compiler_version = (Get-Item $compiler.Source).VersionInfo.ProductVersion
+            compiler_version = $compiler.VersionInfo.ProductVersion
             office_platform = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue).Platform
             office_version = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue).VersionToReport
             pyopenvba_version = if ($env:BUILD_METHOD -eq 'pyopenvba') { '6.6.0' }

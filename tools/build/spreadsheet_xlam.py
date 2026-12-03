@@ -16,6 +16,7 @@ REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 RIBBON_PART = "customUI/customUI14.xml"
 DC_NS = "http://purl.org/dc/elements/1.1/"
+DCTERMS_NS = "http://purl.org/dc/terms/"
 OPEN_EVENT = """Option Explicit
 
 Private Sub Workbook_Open()
@@ -53,6 +54,8 @@ def add_ribbon(output: Path, version: str | None = None) -> None:
                     if description is None:
                         description = ET.SubElement(root, f"{{{DC_NS}}}description")
                     description.text = f"EGASP build {version}"
+                    # xsi:type="dcterms:W3CDTF" 引用的前缀必须与 XML 声明一致。
+                    ET.register_namespace("dcterms", DCTERMS_NS)
                     data = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
                 destination.writestr(item, data)
             destination.write(ADDIN_SOURCE / "customUI.xml", RIBBON_PART)
