@@ -17,15 +17,21 @@ EXPECTED_DENSITY = 1071.11
 NUM_ERROR = -2146826252
 VALUE_ERROR = -2146826273
 FORMULAS = (
-    ('=EG_CP("v",0.5,25)', 3300),
-    ('=EG_PROPERTY("enthalpy","",0.5,25)', 191045),
-    ('=EG_K("volume",0.5,25)', 0.37),
-    ('=EG_MU("volume",0.5,25)', 0.00339),
-    ('=EG_TF("volume",0.5)', -37),
-    ('=EG_TB("volume",0.5)', 107.44),
-    ('=EG_MASS("volume",0.5,25)', 52.4),
-    ('=EG_VOL("mass",0.524,25)', 50),
-    ('=EG_PROPERTY("unknown","volume",0.5,25)', VALUE_ERROR),
+    ('=EGASP("CP","v",0.5,25)', 3300),
+    ('=EGASP("enthalpy",,0.5,25)', 191045),
+    ('=EGASP("k","volume",0.5,25)', 0.37),
+    ('=EGASP("mu","vf",0.5,25)', 0.00339),
+    ('=EGASP("tf","vf",0.5)', -37),
+    ('=EGASP("tb","vf",0.5,,"K")', 380.59),
+    ('=EGASP("mf","vf",0.5)', 0.524),
+    ('=EGASP("phi","MF",0.524)', 0.5),
+    ('=EGASP("density","vf",0.5,298.15,"K")', EXPECTED_DENSITY),
+    ('=EGASP("rho",F1,F2,F3)', EXPECTED_DENSITY),
+    ('=EGASP("rho","vf",,25)', VALUE_ERROR),
+    ('=EGASP("rho","vf",0.5)', VALUE_ERROR),
+    ('=EGASP("rho","",0.5,25)', VALUE_ERROR),
+    ('=EGASP("rho","vf",0.5,25,"celsius")', VALUE_ERROR),
+    ('=EGASP("unknown","vf",0.5,25)', VALUE_ERROR),
 )
 
 
@@ -33,7 +39,7 @@ def check_workbook(app, workbook, *, new: bool) -> dict:
     sheet = workbook.Worksheets.Item(1)
     if new:
         start = perf_counter()
-        sheet.Range("A1").Formula = '=EG_RHO("volume",0.5,25)'
+        sheet.Range("A1").Formula = '=EGASP("rho","vf",0.5,25)'
         # WPS 的 Range.Calculate 会丢失 VBA 函数的外部加载项引用。
         app.CalculateFull()
         cold_ms = (perf_counter() - start) * 1000
@@ -45,8 +51,9 @@ def check_workbook(app, workbook, *, new: bool) -> dict:
         raise RuntimeError(f"样例计算失败，A1={value!r}")
 
     if new:
-        sheet.Range("A2").Formula = '=EG_RHO("volume",0.5,999)'
-        sheet.Range("B1:B1000").FormulaR1C1 = '=EG_RHO("volume",0.5,25+(ROW()-1)/100)'
+        sheet.Range("A2").Formula = '=EGASP("rho","vf",0.5,999)'
+        sheet.Range("B1:B1000").FormulaR1C1 = '=EGASP("rho","vf",0.5,25+(ROW()-1)/100)'
+        sheet.Range("F1:F3").Value2 = (("vf",), (0.5,), (25,))
         for index, (formula, _) in enumerate(FORMULAS, start=1):
             sheet.Range(f"C{index}").Formula = formula
     elapsed = []

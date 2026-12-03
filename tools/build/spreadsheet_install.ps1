@@ -76,36 +76,64 @@ function Find-CliPath($entries) {
     return -1
 }
 
-function Get-CompatibleApplications {
-    foreach ($id in 'Excel.Application', 'ket.Application') {
-        $label = if ($id -eq 'ket.Application') { 'WPS Spreadsheet' } else { 'Microsoft Excel' }
-        $class = Get-Item -LiteralPath ("Registry::HKEY_CLASSES_ROOT\$id\CLSID") -ErrorAction SilentlyContinue
-        if (-not $class) {
-            Write-InstallLog "${label}: not detected."
-            continue
+function Get-RegistryDefault([Microsoft.Win32.RegistryKey]$root, [string]$path) {
+    $key = $root.OpenSubKey($path)
+    if ($null -eq $key) { return }
+    try { $key.GetValue('') } finally { $key.Dispose() }
+}
+
+function Get-ComExecutable([string]$id, [Microsoft.Win32.RegistryView]$view) {
+    $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey('ClassesRoot', $view)
+    try {
+        $class = Get-RegistryDefault $root "$id\CLSID"
+        if (-not $class) { return }
+        $command = Get-RegistryDefault $root "CLSID\$class\LocalServer32"
+        if ($command -match '^\s*"([^"]+)"|^\s*(.+?\.exe)(?:\s|$)') {
+            if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
         }
-        $server = Get-Item -LiteralPath ("Registry::HKEY_CLASSES_ROOT\CLSID\$($class.GetValue(''))\LocalServer32") -ErrorAction SilentlyContinue
-        if (-not $server) { continue }
-        $command = $server.GetValue('')
-        if ($command -notmatch '^"([^"]+)"|^(.+?\.exe)(?:\s|$)') { continue }
-        $executable = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
+    } finally { $root.Dispose() }
+}
+
+function Get-ExecutableMachine([string]$executable) {
+    try {
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($executable))
         try {
-            $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($executable))
-            try {
-                $reader.BaseStream.Position = 60
-                $reader.BaseStream.Position = $reader.ReadInt32()
-                if ($reader.ReadUInt32() -eq 0x4550 -and $reader.ReadUInt16() -eq 0x8664) {
-                    $productVersion = (Get-Item -LiteralPath $executable).VersionInfo
-                    [pscustomobject]@{ Id = $id; OfficeVersion = "$($productVersion.ProductMajorPart).$($productVersion.ProductMinorPart)" }
-                } else {
-                    Write-InstallLog "${label}: detected, but requires an x64 installation."
-                }
-            } finally {
-                $reader.Dispose()
-            }
-        } catch {
-            Write-InstallLog "${label}: could not inspect the registered executable ($($_.Exception.Message))."
+            if ($reader.ReadUInt16() -ne 0x5A4D) { return }
+            $reader.BaseStream.Position = 60
+            $reader.BaseStream.Position = $reader.ReadInt32()
+            if ($reader.ReadUInt32() -eq 0x4550) { $reader.ReadUInt16() }
+        } finally { $reader.Dispose() }
+    } catch {
+        Write-InstallLog "Could not inspect registered executable '$executable' ($($_.Exception.Message))."
+    }
+}
+
+function Get-SpreadsheetApplications {
+    foreach ($id in 'Excel.Application', 'ket.Application') {
+        $exeName = if ($id -eq 'ket.Application') { 'et.exe' } else { 'excel.exe' }
+        $native = Get-ComExecutable $id Registry64
+        $nativeMachine = if ($native) { Get-ExecutableMachine $native }
+        $officeVersion = if ($nativeMachine -eq 0x8664) {
+            $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($native)
+            "$($info.ProductMajorPart).$($info.ProductMinorPart)"
         }
+
+        $wow = Get-ComExecutable $id Registry32
+        $wowMachine = if ($wow -and $wow -ne $native) { Get-ExecutableMachine $wow }
+        $has32Bit = $nativeMachine -in @(0x014C, 0x01C4) -or $wowMachine -in @(0x014C, 0x01C4)
+        if (-not ($nativeMachine -or $wowMachine)) {
+            # 无 VBA 的宿主也可能通过 App Paths 登记启动程序。
+            $appPath = "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$exeName"
+            foreach ($root in [Microsoft.Win32.Registry]::CurrentUser, [Microsoft.Win32.Registry]::LocalMachine) {
+                $path = Get-RegistryDefault $root $appPath
+                if (-not $path) { continue }
+                $machine = Get-ExecutableMachine $path.Trim('"')
+                if (-not $machine) { continue }
+                $has32Bit = $machine -in @(0x014C, 0x01C4)
+                break
+            }
+        }
+        [pscustomobject]@{ Id = $id; OfficeVersion = $officeVersion; Has32Bit = $has32Bit }
     }
 }
 
@@ -274,9 +302,14 @@ function Restore-Registration($states) {
     }
 }
 
-$applications = @(Get-CompatibleApplications)
+$detected = @(Get-SpreadsheetApplications)
+$applications = @($detected | Where-Object OfficeVersion)
 $ids = @($applications | ForEach-Object { $_.Id })
 Write-InstallLog "PowerShell x64=$([Environment]::Is64BitProcess); hosts=$($ids -join ', ')"
+if ($Action -eq 'Install') {
+    $hosts32Bit = @($detected | Where-Object Has32Bit | ForEach-Object { $_.Id })
+    Write-InstallLog "EGASP-32BIT-HOSTS:$($hosts32Bit -join ',')"
+}
 $requested = @(
     if ($HostSelection -in @('both', 'excel')) { 'Excel.Application' }
     if ($HostSelection -in @('both', 'wps')) { 'ket.Application' }
@@ -288,7 +321,7 @@ $installing = $Action -eq 'Install'
 $stagedFiles = @()
 if ($installing) {
     if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Missing package version.' }
-    foreach ($name in 'egasp.exe', 'EGASP.xlam', 'egasp_bridge.dll', 'python315.dll', $ownership) {
+    foreach ($name in 'egasp.exe', 'EGASP.xlam', 'egasp_bridge.dll', 'python315.dll', 'EGASP-Spreadsheet-Help.html', $ownership) {
         if (-not (Test-Path -LiteralPath (Join-Path $Payload $name) -PathType Leaf)) {
             throw "Incomplete installation payload: $name"
         }

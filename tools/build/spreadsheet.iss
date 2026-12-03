@@ -59,6 +59,10 @@ english.ExtractPayload=Extracting the bundled Python runtime and tools...
 chinesesimplified.ExtractPayload=正在解压内置 Python 运行时和工具……
 english.RegisterHosts=Installing files and applying the selected integrations...
 chinesesimplified.RegisterHosts=正在部署文件并配置选定的集成……
+english.Unsupported32Bit=EGASP detected the 32-bit spreadsheet applications listed below. The EGASP add-in requires an x64 edition. Installation can continue for the command-line tool and any compatible spreadsheet application.
+chinesesimplified.Unsupported32Bit=检测到下列 32 位表格软件。EGASP 加载项仅支持 x64 版本。你仍可继续安装命令行工具，并在兼容的表格软件中使用加载项。
+english.Unsupported32BitStatus=32-bit edition detected. Add-in unavailable.
+chinesesimplified.Unsupported32BitStatus=检测到 32 位版本，无法启用加载项。
 
 english.CloseHosts=Save your work and close the selected hosts and any host already using EGASP before continuing.
 chinesesimplified.CloseHosts=继续前，请先保存工作并关闭选中的表格软件，以及已经使用 EGASP 的宿主。
@@ -96,7 +100,7 @@ Source: "..\..\docs\windows-first-run.txt"; DestDir: "{app}"; DestName: "EGASP-F
 
 [Code]
 var
-  RegisteredHosts, AvailableHosts: String;
+  RegisteredHosts, AvailableHosts, Hosts32Bit: String;
   CliOnPath: Boolean;
   WorkPage: TOutputMarqueeProgressWizardPage;
   GuideButton: TNewButton;
@@ -173,6 +177,7 @@ begin
     ScriptPath + '" -Action ' + Action +
     ' -AppDirectory "' + ExpandConstant('{app}') + '" -LogFile "' + ReportPath + '"';
   if Action = 'Install' then begin
+    Hosts32Bit := '';
     HostSelection := 'none';
     if WizardIsTaskSelected('excel') then
       HostSelection := 'excel';
@@ -199,6 +204,8 @@ begin
         RegisteredHosts := Copy(Report[I], 13, Length(Report[I]));
       if Pos('EGASP-AVAILABLE-HOSTS:', Report[I]) = 1 then
         AvailableHosts := Copy(Report[I], 23, Length(Report[I]));
+      if Pos('EGASP-32BIT-HOSTS:', Report[I]) = 1 then
+        Hosts32Bit := Copy(Report[I], Length('EGASP-32BIT-HOSTS:') + 1, Length(Report[I]));
       if Report[I] = 'EGASP-CLI-PATH:True' then
         CliOnPath := True;
     end;
@@ -219,6 +226,8 @@ begin
     Result := Host + ': 已注册，需重启 / Registered, restart required'
   else if not WizardIsTaskSelected(Task) then
     Result := Host + ': 未选 / Skipped'
+  else if (Pos(ClassName, AvailableHosts) = 0) and (Pos(ClassName, Hosts32Bit) > 0) then
+    Result := Host + ': ' + CustomMessage('Unsupported32BitStatus')
   else if Pos(ClassName, AvailableHosts) = 0 then
     Result := Host + ': 未检测到兼容版本 / No compatible host found'
   else
@@ -241,7 +250,7 @@ begin
     HostStatus('wps', 'ket.Application', 'WPS');
   if RegisteredHosts <> '' then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10 +
-      '试算 / Test: =EG_RHO("volume",50%,25) → 1071.11';
+      '试算 / Test: =EGASP("rho","vf",50%,25) → 1071.11';
   WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
     CustomMessage('FindGuide');
   WizardForm.AdjustLabelHeight(WizardForm.FinishedLabel);
@@ -250,6 +259,8 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  UnsupportedHosts: String;
 begin
   SetupGuidance(#13#10, True);
   if not WizardSilent then begin
@@ -266,6 +277,14 @@ begin
   finally
     if not WizardSilent then
       WorkPage.Hide;
+  end;
+  if not WizardSilent and (Hosts32Bit <> '') then begin
+    UnsupportedHosts := '';
+    if Pos('Excel.Application', Hosts32Bit) > 0 then
+      UnsupportedHosts := UnsupportedHosts + #13#10 + 'Microsoft Excel';
+    if Pos('ket.Application', Hosts32Bit) > 0 then
+      UnsupportedHosts := UnsupportedHosts + #13#10 + 'WPS Office';
+    MsgBox(CustomMessage('Unsupported32Bit') + #13#10 + UnsupportedHosts, mbInformation, MB_OK);
   end;
 end;
 

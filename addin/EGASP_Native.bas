@@ -3,13 +3,13 @@ Option Explicit
 Private Declare PtrSafe Function LoadLibraryExW Lib "kernel32" (ByVal name As LongPtr, ByVal reserved As LongPtr, ByVal flags As Long) As LongPtr
 Private Declare PtrSafe Function GetModuleHandleW Lib "kernel32" (ByVal name As LongPtr) As LongPtr
 Private Declare PtrSafe Function GetModuleFileNameW Lib "kernel32" (ByVal handle As LongPtr, ByVal name As LongPtr, ByVal capacity As Long) As Long
+Private Declare PtrSafe Function ShellExecuteW Lib "shell32" (ByVal window As LongPtr, ByVal operation As LongPtr, ByVal file As LongPtr, ByVal parameters As LongPtr, ByVal directory As LongPtr, ByVal showWindow As Long) As LongPtr
 Private Declare PtrSafe Function egasp_abi_version Lib "egasp_bridge.dll" () As Long
-Private Declare PtrSafe Function egasp_eval Lib "egasp_bridge.dll" (ByVal prop As Long, ByVal concType As Long, ByVal fraction As Double, ByVal tempC As Double, ByRef result As Double) As Long
+Private Declare PtrSafe Function egasp_query Lib "egasp_bridge.dll" (ByVal prop As Long, ByVal basis As Long, ByVal fraction As Double, ByVal temperature As Double, ByVal unit As Long, ByRef result As Double) As Long
 
 Private Const LOAD_FLAGS As Long = &H900
+Private Const BRIDGE_ABI As Long = 2
 Private mReady As Boolean
-Private mBridgePath As String
-Private mError As String
 
 Private Function ModuleMatches(ByVal handle As LongPtr, ByVal expected As String) As Boolean
     Dim path As String
@@ -28,141 +28,92 @@ Private Function EnsureBridge() As Boolean
         Exit Function
     End If
 #If Win64 Then
+    Dim bridgePath As String
     Dim pythonName As String
     Dim pythonPath As String
     Dim handle As LongPtr
-    Dim status As Long
 
-    mBridgePath = ThisWorkbook.Path & "\egasp_bridge.dll"
+    bridgePath = ThisWorkbook.Path & "\egasp_bridge.dll"
     pythonName = "python315.dll"
     pythonPath = ThisWorkbook.Path & "\" & pythonName
     handle = GetModuleHandleW(StrPtr(pythonName))
     If handle <> 0 Then
-        If Not ModuleMatches(handle, pythonPath) Then
-            mError = "A different python315.dll is already loaded"
-            Exit Function
-        End If
+        If Not ModuleMatches(handle, pythonPath) Then Exit Function
     End If
 
     handle = GetModuleHandleW(StrPtr("egasp_bridge.dll"))
-    If handle = 0 Then handle = LoadLibraryExW(StrPtr(mBridgePath), 0, LOAD_FLAGS)
-    If handle = 0 Then
-        status = Err.LastDllError
-        mError = "Cannot load bridge or its dependencies (Windows error " & status & ")"
-        Exit Function
-    End If
-    If Not ModuleMatches(handle, mBridgePath) Then
-        mError = "A different egasp_bridge.dll is already loaded"
-        Exit Function
-    End If
-    If egasp_abi_version() <> 1 Then
-        mError = "Python initialization failed or ABI version is incompatible"
-        Exit Function
-    End If
+    If handle = 0 Then handle = LoadLibraryExW(StrPtr(bridgePath), 0, LOAD_FLAGS)
+    If handle = 0 Then Exit Function
+    If Not ModuleMatches(handle, bridgePath) Then Exit Function
+    If egasp_abi_version() <> BRIDGE_ABI Then Exit Function
     handle = GetModuleHandleW(StrPtr(pythonName))
-    If handle = 0 Then
-        mError = "Cannot identify the Python runtime"
-        Exit Function
-    End If
-    If Not ModuleMatches(handle, pythonPath) Then
-        mError = "Bridge loaded Python from another directory"
-        Exit Function
-    End If
-    mError = vbNullString
+    If handle = 0 Then Exit Function
+    If Not ModuleMatches(handle, pythonPath) Then Exit Function
     mReady = True
     EnsureBridge = True
-#Else
-    mError = "EGASP requires an x64 spreadsheet host"
 #End If
     Exit Function
 Failed:
-    mError = Err.Description
+    EnsureBridge = False
 End Function
 
-Private Function QueryProperty(ByVal prop As Long, ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
+Public Function EGASP(ByVal hOut As String, Optional ByVal basis As Variant, Optional ByVal conc As Variant, Optional ByVal temp As Variant, Optional ByVal unit As String = "C") As Variant
     On Error GoTo Failed
-    Dim number As Long
-    Dim value As Double
-    Select Case LCase$(concType)
-        Case "", "v", "volume": number = 1
-        Case "m", "mass": number = 2
-        Case Else
-            QueryProperty = CVErr(xlErrValue)
-            Exit Function
-    End Select
-    If Not EnsureBridge() Then GoTo Failed
-    Select Case egasp_eval(prop, number, concValue, temp, value)
-        Case 1: QueryProperty = value
-        Case 3: QueryProperty = CVErr(xlErrNum)
-        Case 4: QueryProperty = CVErr(xlErrNA)
-        Case Else: QueryProperty = CVErr(xlErrValue)
-    End Select
-    Exit Function
-Failed:
-    QueryProperty = CVErr(xlErrValue)
-End Function
-
-Public Function EG_PROPERTY(ByVal propType As String, ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
     Dim prop As Long
-    Select Case LCase$(propType)
+    Dim basisCode As Long
+    Dim unitCode As Long
+    Dim temperature As Double
+    Dim value As Double
+    Select Case LCase$(hOut)
         Case "rho", "density": prop = 1
         Case "cp", "specific_heat": prop = 2
         Case "h", "enthalpy": prop = 3
         Case "k", "thermal_conductivity": prop = 4
         Case "mu", "viscosity": prop = 5
-        Case "freezing", "freezing_point": prop = 6
-        Case "boiling", "boiling_point": prop = 7
-        Case "mass", "mass_concentration": prop = 8
-        Case "volume", "volume_concentration": prop = 9
-        Case Else
-            EG_PROPERTY = CVErr(xlErrValue)
-            Exit Function
+        Case "tf", "freezing", "freezing_point": prop = 6
+        Case "tb", "boiling", "boiling_point": prop = 7
+        Case "mf", "wm", "mass", "mass_fraction", "mass_concentration": prop = 8
+        Case "vf", "vol", "phi", "volume", "volume_fraction", "volume_concentration": prop = 9
+        Case Else: GoTo Failed
     End Select
-    EG_PROPERTY = QueryProperty(prop, concType, concValue, temp)
-End Function
-
-Public Function EG_RHO(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
-    EG_RHO = QueryProperty(1, concType, concValue, temp)
-End Function
-
-Public Function EG_CP(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
-    EG_CP = QueryProperty(2, concType, concValue, temp)
-End Function
-
-Public Function EG_K(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
-    EG_K = QueryProperty(4, concType, concValue, temp)
-End Function
-
-Public Function EG_MU(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
-    EG_MU = QueryProperty(5, concType, concValue, temp)
-End Function
-
-Public Function EG_TF(ByVal concType As String, ByVal concValue As Double) As Variant
-    EG_TF = QueryProperty(6, concType, concValue, 25)
-End Function
-
-Public Function EG_TB(ByVal concType As String, ByVal concValue As Double) As Variant
-    EG_TB = QueryProperty(7, concType, concValue, 25)
-End Function
-
-Public Function EG_MASS(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
-    EG_MASS = QueryProperty(8, concType, concValue, temp)
-End Function
-
-Public Function EG_VOL(ByVal concType As String, ByVal concValue As Double, ByVal temp As Double) As Variant
-    EG_VOL = QueryProperty(9, concType, concValue, temp)
-End Function
-
-Public Function EG_INITIALIZE() As String
-    Dim result As Variant
-    result = EG_RHO("volume", 0.5, 25)
-    If IsError(result) Then
-        EG_INITIALIZE = "EGASP " & EGASP_BUILD_VERSION & ": " & mError & " [" & mBridgePath & "]"
+    If IsMissing(basis) Or IsEmpty(basis) Then
+        basisCode = 1
     Else
-        EG_INITIALIZE = "EGASP " & EGASP_BUILD_VERSION & " x64 / ABI 1 / CPython 3.15.2: " & result & " kg/m3 [" & mBridgePath & "]"
+        Select Case LCase$(CStr(basis))
+            Case "vf", "volume", "v": basisCode = 1
+            Case "mf", "mass", "m": basisCode = 2
+            Case Else: GoTo Failed
+        End Select
     End If
+    Select Case UCase$(unit)
+        Case "C": unitCode = 1
+        Case "K": unitCode = 2
+        Case Else: GoTo Failed
+    End Select
+    If IsMissing(conc) Or IsEmpty(conc) Then GoTo Failed
+    If IsMissing(temp) Or IsEmpty(temp) Then
+        If prop < 6 Then GoTo Failed
+        temperature = 25
+        If unitCode = 2 Then temperature = 298.15
+    Else
+        temperature = CDbl(temp)
+    End If
+    If Not EnsureBridge() Then GoTo Failed
+    Select Case egasp_query(prop, basisCode, CDbl(conc), temperature, unitCode, value)
+        Case 1: EGASP = value
+        Case 3: EGASP = CVErr(xlErrNum)
+        Case 4: EGASP = CVErr(xlErrNA)
+        Case Else: GoTo Failed
+    End Select
+    Exit Function
+Failed:
+    EGASP = CVErr(xlErrValue)
 End Function
 
-Public Sub EGASP_DiagnosticRibbon(ByVal control As Object)
-    MsgBox EG_INITIALIZE(), vbInformation, "EGASP"
+Public Sub EGASP_HelpRibbon(ByVal control As Object)
+    Dim helpPath As String
+    helpPath = ThisWorkbook.Path & "\EGASP-Spreadsheet-Help.html"
+    If ShellExecuteW(0, StrPtr("open"), StrPtr(helpPath), 0, 0, 1) <= 32 Then
+        MsgBox "Could not open the EGASP spreadsheet help:" & vbCrLf & helpPath, vbExclamation, "EGASP"
+    End If
 End Sub

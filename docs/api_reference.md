@@ -1,373 +1,108 @@
-# EGASP API 参考
+# Python API 参考
 
-> 版本 0.3.4 · 最后更新 2026-12-02
+本页适用于通过 `import egasp` 调用物性的 Python 程序。Excel / WPS 的 `EGASP(...)` 是工作表公式，参数和返回值见[表格公式参考](spreadsheet_functions.md)。命令行用法见[快速入门](quickstart.md)。
 
-本页是 EGASP 公开 API 的完整参考。库分为两个并行层级：
+## 选择入口
 
-- **高性能内核层** — `compile_mixture()` + `CompiledEGMixture`，面向热网络求解器 / 批量计算。
-- **legacy 兼容层** — `EGASP` 类 / `prop()` / `props()` / `fb_props()`，面向 CLI / 表格加载项 / 既有脚本。
+| 需要计算什么 | 使用 |
+|---|---|
+| 固定体积分数下的密度、比热容、焓、导热系数、动力黏度 | `compile_mixture(volume_fraction)` 后调用单项方法或 `evaluate(T)` |
+| 给定温度与质量分数或体积分数，一次查询全部结果 | `props(query_temp, query_type, query_value)` |
+| 只查冰点、沸点，或换算质量分数与体积分数 | `fb_props(query, query_type)` |
+| 已知固定浓度溶液的焓，需要反查温度 | `mixture.temperature_from_h(h)` |
 
-两个层级数值严格一致（max rel diff ≤ 4.5e-16）。
+浓度参数用小数分数。例如 `0.5` 表示 50%，`50` 会越界。五项温度相关物性按体积分数 0.10–0.90 查表，温度表覆盖 −35 至 125 °C。各物性的实际温区随浓度变化。冰点、沸点和浓度换算使用另一张表，输入基准对应的浓度范围约为 0–0.95。
 
----
+## 固定浓度求值
 
-## 1. 安装与导入
-
-```bash
-pip install egasp
-# 或通过 uv（推荐）
-uv add egasp
-```
+`compile_mixture(concentration, temp_unit="C")` 返回一个 `CompiledEGMixture`。第一个参数是**体积分数**。温度单位可用 `"C"` 或 `"K"`，也接受大小写不敏感的 `"celsius"` 和 `"kelvin"`。相同体积分数和单位的编译结果会缓存。
 
 ```python
-import egasp
+import numpy as np
+from egasp import compile_mixture
 
-print(egasp.__version__)
+mixture = compile_mixture(0.5)
+rho = mixture.rho(25.0)                    # 1071.11 kg/m³
+temps = np.array([20.0, 25.0, 30.0])
+rho, cp, h, k, mu = mixture.evaluate(temps) # 每项是长度为 3 的数组
+temperature = mixture.temperature_from_h(mixture.h(25.0))  # 约 25 °C
+
+mixture_k = compile_mixture(0.5, "K")
+rho_k = mixture_k.rho(298.15)              # 同一工况的密度
 ```
 
-### 可用导出
+| 方法 | 输入与返回 |
+|---|---|
+| `rho(T)`、`cp(T)`、`h(T)`、`k(T)`、`mu(T)` | 标量返回 `float`，一维数组返回同长度的数组。按各属性自己的有效温区检查。 |
+| `evaluate(T)` | 标量返回形状 `(5,)` 的数组，一维数组返回 `(5, N)`。行顺序为 **rho、cp、h、k、mu**，使用五项物性的公共温区。 |
+| `temperature_from_h(h)` | 按焓反查温度，支持标量和一维数组，返回编译时所选的温度单位。输入焓须在 `hmin` 至 `hmax` 内。 |
+| `drho_dT(T)`、`dcp_dT(T)`、`dh_dT(T)`、`dk_dT(T)`、`dmu_dT(T)` | 返回查询温度所在插值区间的斜率，支持标量和一维数组。单位为相应物性的单位每 K。 |
 
-```python
-egasp.__version__                    # str: 版本号
-egasp.compile_mixture(c)             # LRU 编译入口
-egasp.CompiledEGMixture              # 编译后物性表 dataclass
-egasp.PropertyWorkspace              # 持久属性容器
-egasp.EGASP                         # legacy 主类
-egasp.prop(T, c, key)               # legacy 单属性快捷
-egasp.props(T, type, value)          # legacy 全属性快捷
-egasp.fb_props(value, type)          # 冰点 / 沸点查询
-egasp.main()                        # CLI 入口（lazy import rich）
-# 异常
-egasp.EGASPError / PropertyOutOfRangeError / InvalidInputError / MissingPropertyDataError / CompilationError
-```
+`Tmin`、`Tmax` 是该混合物五项物性的公共温区。它们和 `freezing_point`、`boiling_point` 均采用 `mixture.temp_unit`。浓度可以通过 `volume_fraction` 和 `mass_fraction` 读取，数据表中的缺值可能返回 `None`。
 
----
+| 物性代码 | 物性 | 单位 |
+|---|---|---|
+| `rho` | 密度 | kg/m³ |
+| `cp` | 比热容 | J/(kg·K) |
+| `h` | 焓，相对于物性表参考点 | J/kg |
+| `k` | 导热系数 | W/(m·K) |
+| `mu` | 动力黏度 | Pa·s |
 
-## 2. `compile_mixture()` — 编译入口
+### 重复批量计算
+
+`evaluate_into(T, out)` 将五项结果写入预分配的 `(5, N)` 数组。`mu_into(T, out)` 只写入黏度，输出数组长度为 `N`。同一规模反复计算时也可以复用 `PropertyWorkspace`，并通过 `workspace.rho` 等属性分别读出结果。
 
 ```python
 from egasp import compile_mixture
+import numpy as np
 
-compile_mixture(concentration: float, temp_unit: str = "C") -> CompiledEGMixture
+mixture = compile_mixture(0.5)
+temps = np.linspace(20.0, 40.0, 100)
+out = np.empty((5, temps.size), dtype=np.float64)
+mixture.evaluate_into(temps, out)
+
+workspace = mixture.make_workspace(temps.size)
+mixture.update_into(temps, workspace)
+# workspace.update(mixture, temps) 等效
 ```
 
-### 参数
+## 质量分数、冰点和沸点
 
-| 参数 | 类型 | 范围 | 说明 |
-|---|---|---|---|
-| `concentration` | float | 0.1 ≤ c ≤ 0.9 | **体积浓度**（如 0.5 = 50%） |
-| `temp_unit` | str | `"C"` / `"K"` | 温度单位，默认 `"C"`（摄氏度）；`"K"` 为开尔文。大小写不敏感，亦接受 `"celsius"` / `"kelvin"` |
+这三个函数可以从 `egasp` 直接导入，也可以通过 `EGASP()` 实例调用。
 
-> `temp_unit` 在**编译期**一次性烘焙进索引原点（`K` 实例的索引原点为 `-35 + 273.15`），
-> 因此 `evaluate` / `update_into` / `mu_into` 等热路径**无逐元素单位换算**，开尔文查询
-> 与摄氏度查询性能完全一致。不同 `temp_unit` 各自占用独立 LRU 条目。
-
-### 返回
-
-`CompiledEGMixture` 实例（构造过程可能耗时 ~2–5 ms）；相同 `(concentration, temp_unit)` 重复调用命中 LRU（`@lru_cache(maxsize=64)`）。
-
-### 异常
-
-| 异常 | 条件 |
+| 调用 | 返回 |
 |---|---|
-| `PropertyOutOfRangeError` | concentration 超出 [0.1, 0.9] |
-| `InvalidInputError` | temp_unit 非法（非 C/K 及其别名） |
-| `CompilationError` | 数据库节点间距为零 / 有效区间不连续 / h 非单调 |
-| `MissingPropertyDataError` | 指定浓度下某属性无有效数据 |
+| `prop(temp, conc, egp_key, temp_unit="C")` | 给定**体积分数**与物性代码，返回一项物性。支持标量或一维温度数组。 |
+| `props(query_temp, query_type="volume", query_value=0.5, temp_unit="C")` | 给定一个温度及浓度，返回九元组 **`(mass, volume, freezing, boiling, rho, cp, k, mu, h)`**。冰点、沸点与输入温度采用同一单位。 |
+| `fb_props(query, query_type="volume")` | 返回 **`(mass, volume, freezing, boiling)`**。只需要浓度，冰点与沸点固定返回摄氏度。 |
 
-### 示例
-
-```python
-cm050 = compile_mixture(0.5)          # 节点浓度，直接取列，零插值（摄氏度）
-cm033 = compile_mixture(0.33)         # 非节点值，沿浓度方向双线性插值
-same  = compile_mixture(0.5) is cm050 # True — LRU 命中
-
-# 开尔文查询（数值求解器常用）
-cm_k = compile_mixture(0.5, "K")
-rho_k = cm_k.rho(298.15)              # 25 °C = 298.15 K
-```
-
----
-
-## 3. `CompiledEGMixture` — 物性内核
-
-固定浓度乙二醇水溶液的预编译物性表 + 融合求值器。使用 `compile_mixture()` 构造。
-
-> **温度单位**：`temp_unit` 决定该实例所有温度类输入 / 输出的单位。`"C"` 为摄氏度，`"K"` 为开尔文；
-> `Tmin` / `Tmax` / `freezing_point` / `boiling_point` / `temperature_from_h()` 的返回均遵循该单位。
-
-### 只读属性
-
-| 属性 | 类型 | 说明 |
-|---|---|---|
-| `conc` | float | 实际编译时使用的浓度（节点时 = 节点值，非节点时 = 插值值） |
-| `temp_unit` | str | 温度单位：`"C"` 或 `"K"` |
-| `t_offset` | float | 查询单位相对 °C 的偏移（`"C"` → 0.0，`"K"` → 273.15） |
-| `volume_fraction` | float | 体积浓度（与 `conc` 同义） |
-| `mass_fraction` | float \| None | 质量浓度，通过 fb 表插值得到 |
-| `freezing_point` | float \| None | 冰点（单位同 `temp_unit`） |
-| `boiling_point` | float \| None | 沸点（单位同 `temp_unit`） |
-| `Tmin` | float | 五属性**公共有效域**最低温度（节点值，单位同 `temp_unit`） |
-| `Tmax` | float | 五属性**公共有效域**最高温度（节点值，单位同 `temp_unit`） |
-| `hmin` | float | 焓值有效下界（J/kg） |
-| `hmax` | float | 焓值有效上界（J/kg） |
-| `table` | ndarray | **只读**，形状 `(5, 33)`，五属性温度节点值 |
-| `dtable` | ndarray | **只读**，形状 `(5, 33)`，区间内常数导数 |
-| `h_nodes` | ndarray | **只读**，形状 `(33,)`，焓值节点表 |
-| `valid_start_idx` | ndarray | 形状 `(5,)`，每属性第一个有效温度节点索引 |
-| `valid_end_idx` | ndarray | 形状 `(5,)`，每属性最后一个有效温度节点索引 |
-| `h_valid_idx` | ndarray | 焓值有效切片索引（供反解使用） |
-
-### `evaluate(T)` — 融合批量求值
+`query_type` 接受 `"volume"` / `"v"` 和 `"mass"` / `"m"`。使用 `props()` 时，质量分数先换算为体积分数，再检查五项物性的体积分数范围。缺失的冰点或沸点可能返回 `None`，`fb_props()` 的浓度换算结果也可能缺值。
 
 ```python
-evaluate(T: float | np.ndarray) -> np.ndarray
+from egasp import fb_props, props
+
+mass, volume, freezing, boiling = fb_props(0.3, "mass")  # volume 约 0.277
+mass, volume, freezing, boiling, rho, cp, k, mu, h = props(
+    298.15, "mass", 0.3, temp_unit="K"
+)
 ```
 
-同时返回五属性，**顺序固定 `[rho, cp, h, k, mu]`**。
+## 异常
 
-| 输入 T | 返回形状 | 说明 |
-|---|---|---|
-| scalar float | `(5,)` | 1D ndarray |
-| 1D ndarray of shape `(N,)` | `(5, N)` | 2D ndarray |
+所有库异常都继承 `EGASPError`。如果只关心越界，可以捕获 `PropertyOutOfRangeError` 并读取其 `value`、`lo`、`hi` 和 `param`。
 
-**公共有效域检查**：T 必须在 `[Tmin, Tmax]` 内，否则 raise `PropertyOutOfRangeError`。
-**NaN/Inf 拒绝**：T 含 NaN/inf raise `InvalidInputError`。
-
-#### 示例
+| 异常 | 常见原因 |
+|---|---|
+| `PropertyOutOfRangeError` | 浓度、温度或焓超出有效范围。 |
+| `InvalidInputError` | 输入温度或焓含 NaN / Inf，或单位、浓度基准、物性代码无效。 |
+| `MissingPropertyDataError` | 所求物性缺少可用数据，或整张冰点、沸点数据表缺失。 |
+| `CompilationError` | 编译浓度为非有限值，或物性表未通过编译检查。 |
 
 ```python
-cm = compile_mixture(0.5)
+from egasp import PropertyOutOfRangeError, compile_mixture
 
-# 标量
-v = cm.evaluate(25.0)
-# array([1071.11, 3300.00, 191045.00, 0.37, 0.00339])
-#        rho     cp       h           k     mu
-
-# 批量
-temps = np.array([0.0, 25.0, 50.0, 100.0])
-V = cm.evaluate(temps)      # shape (5, 4)
-rho, cp, h, k, mu = V[0], V[1], V[2], V[3], V[4]
+try:
+    compile_mixture(0.5).rho(150)
+except PropertyOutOfRangeError as exc:
+    print(f"{exc.param} {exc.value} 超出 {exc.lo}–{exc.hi}")
 ```
-
-### `evaluate_into(T, out)` — 原地写入
-
-```python
-evaluate_into(T: np.ndarray, out: np.ndarray) -> None
-```
-
-预分配输出 ndarray `out.shape == (5, N)`，适合固定网络规模（如 PHEx / MS-FHTN）迭代时重复调用以避免每轮新建数组。
-
-```python
-out = np.empty((5, 5000), dtype=np.float64)
-for iteration in range(10000):
-    cm.evaluate_into(temps, out)  # 零堆分配
-```
-
-### 单属性快捷方法
-
-| 方法 | 签名 | 返回 |
-|---|---|---|
-| `rho(T)` | `T: float \| ndarray` | float 或 ndarray — 密度 kg/m³ |
-| `cp(T)` | 同上 | 比热容 J/kg·K |
-| `h(T)` | 同上 | 焓 J/kg（相对值，各浓度最低温度为 0） |
-| `k(T)` | 同上 | 导热系数 W/m·K |
-| `mu(T)` | 同上 | 动力粘度 **Pa·s** |
-
-单属性方法检查**该属性自身独立有效域**（可能比公共域更广）。
-
-### `mu_into(T, out)` — 壁面粘度 fast path
-
-```python
-mu_into(T: np.ndarray, out: np.ndarray) -> None
-```
-
-仅计算 mu 的原地写入，跳过其他四属性的 gather。壁面粘度计算专用。
-
-### 焓反解 `temperature_from_h(h)`
-
-```python
-temperature_from_h(h: float | np.ndarray) -> float | np.ndarray
-```
-
-固定浓度下 `h → T` 安全反解。
-
-- h 在 `[hmin, hmax]` 外 → `PropertyOutOfRangeError`
-- h 含 NaN/Inf → `InvalidInputError`
-- 编译阶段已验证 h 严格单调 → O(log n) searchsorted + 线性插值
-
-```python
-T = cm.temperature_from_h(191045.0)   # ≈ 25.0 °C，精确回解
-```
-
-### 导数方法
-
-签名统一为 `dxx_dT(T: float | np.ndarray) -> float | np.ndarray`，返回形状与 `T` 一致；
-legacy-linear 模式下区间 `[T_i, T_{i+1}]` 内导数为常数 `(P_{i+1} - P_i) / 5 °C`，末列重复前一列导数。
-
-| 方法 | 含义 | 单位 |
-|---|---|---|
-| `drho_dT(T)` | dρ/dT — 密度对温度的常数导数（区间内） | kg/(m³·K) |
-| `dcp_dT(T)` | dcp/dT | J/(kg·K²) |
-| `dh_dT(T)` | dh/dT（区间内 = 平均 cp） | J/(kg·K) |
-| `dk_dT(T)` | dk/dT | W/(m·K²) |
-| `dmu_dT(T)` | dμ/dT | Pa·s/K |
-
-`dtable` 为只读 `(5, 33)` ndarray，行顺序 `[rho, cp, h, k, mu]`，列对应温度节点；上述方法即按查询温度取对应区间的常数导数。
-
-### `PropertyWorkspace` 容器
-
-```python
-ws = cm.make_workspace(n_edges=5000)   # 预分配
-cm.update_into(T, ws)                  # 原地更新所有字段
-# ws.rho, ws.cp, ws.h, ws.k, ws.mu  ← 同步更新
-# ws.T, ws.idx, ws.w                ← 中间状态可复用
-```
-
-等价 API：`ws.update(cm, T)`。
-
----
-
-## 4. `EGASP` — legacy 兼容主类
-
-```python
-from egasp import EGASP
-eg = EGASP()
-```
-
-### `prop(temp, conc, egp_key, temp_unit)` — 单属性查询
-
-```python
-eg.prop(
-    temp: float | np.ndarray,
-    conc: float,
-    egp_key: str,
-    temp_unit: str = "C",      # "C"（摄氏度）/ "K"（开尔文）
-) -> float | np.ndarray
-```
-
-**内部完全委托** `compile_mixture(conc, temp_unit)`。`temp_unit` 指定 `temp` 的单位。
-
-| egp_key | 单位 | 说明 |
-|---|---|---|
-| `"rho"` | kg/m³ | 密度 |
-| `"cp"` | J/kg·K | 比热容 |
-| `"h"` | J/kg | 焓（相对值） |
-| `"k"` | W/m·K | 导热系数 |
-| `"mu"` | **Pa·s** | 动力粘度 |
-
-### `props(query_temp, query_type, query_value, temp_unit="C")` — 全属性查询
-
-```python
-eg.props(
-    query_temp: float,
-    query_type: str = "volume",      # "volume"/"v" 或 "mass"/"m"
-    query_value: float = 0.5,
-    temp_unit: str = "C",           # "C"（摄氏度，默认）/ "K"（开尔文）
-) -> tuple[Any, ...]
-```
-
-返回 9 元组：
-
-```
-(mass, volume, freezing, boiling, rho, cp, k, mu, h)
-```
-
-| 位置 | 字段 | 类型 | 说明 |
-|---|---|---|---|
-| 0 | mass | float \| None | 质量浓度 |
-| 1 | volume | float \| None | 体积浓度 |
-| 2 | freezing | float \| None | 冰点（单位同 `temp_unit`） |
-| 3 | boiling | float \| None | 沸点（单位同 `temp_unit`） |
-| 4 | rho | float | kg/m³ |
-| 5 | cp | float | J/kg·K |
-| 6 | k | float | W/m·K |
-| 7 | mu | float | **Pa·s** |
-| 8 | h | float | J/kg |
-
-### `fb_props(query, query_type)` — 冰点沸点查询
-
-```python
-eg.fb_props(query: float, query_type: str = "volume") \
-    -> tuple[float | None, float | None, float | None, float | None]
-# 返回 (mass, volume, freezing, boiling)
-```
-
-**保持 legacy 插值路径**（冰点沸点数据存在非单调性，不走 compiled 内核）。内部 bisect + 线性插值，exact hit 优先。
-
----
-
-## 5. 异常体系
-
-```
-Exception
- └── EGASPError
-      ├── PropertyOutOfRangeError(value, lo, hi, *, param="value")
-      ├── InvalidInputError(message, *, value=None)
-      ├── MissingPropertyDataError(*, temperature, concentration, prop_key, message)
-      └── CompilationError(message)
-```
-
-### `PropertyOutOfRangeError`
-
-**属性**：`value: float`（越界输入值）、`lo: float`、`hi: float`、`param: str`（如 `"温度"` / `"浓度"` / `"焓"`）。
-
-**典型场景**：
-
-- `evaluate(T)` 时 T < Tmin 或 T > Tmax
-- `compile_mixture(c)` 时 c < 0.1 或 c > 0.9
-- `temperature_from_h(h)` 时 h < hmin 或 h > hmax
-
-### `InvalidInputError`
-
-输入含 NaN / inf / -inf / 非法浓度类型 / 非法属性 key。
-
-### `MissingPropertyDataError`
-
-数据库在查询区域存在 NaN / None，插值无法进行。可通过关键字参数 `temperature` / `concentration` / `prop_key` 标注缺失位置，`message` 给出说明。
-
-### `CompilationError`
-
-编译阶段致命错误（浓度节点零间距、h 非单调、有效区间不连续）。正常数据不会触发。
-
----
-
-## 6. 数据边界
-
-### 温度
-
-- 数据库节点：`[-35, -30, -25, ..., 125]`（步长 5 °C，共 33 个节点）
-- 浓度 0.3：公共有效域 **0 °C ~ 125 °C**（rho 在低温端缺失）
-- 浓度 0.5：公共有效域 **-35 °C ~ 125 °C**（全属性覆盖）
-- 开尔文查询（`temp_unit="K"`）为同一物理区间的等价表示，例如浓度 0.5 的公共有效域为 **238.15 K ~ 398.15 K**
-
-### 浓度
-
-- 节点：`[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]`
-- 非节点值：双线性插值
-- 超出 raise `PropertyOutOfRangeError`
-
-### 属性表轴
-
-```
-_PROPERTY_TABLE shape = (33, 9, 5)
-        axis=0 → 温度节点索引 0..32
-        axis=1 → 浓度节点索引 0..8
-        axis=2 → 属性 [rho, cp, h, k, mu] 索引 0..4
-```
-
-### 单位
-
-| 属性 | 单位 | 备注 |
-|---|---|---|
-| rho | kg/m³ | — |
-| cp | J/kg·K | — |
-| h | J/kg | 相对值，各浓度最低有效温度处为 0 |
-| k | W/m·K | — |
-| mu | **Pa·s** | 数据库原始 mPa·s 在入库时已 /1000 |
-
----
-
-## 使用示例
-
-Python 与 CLI 的使用示例及性能参考见 [快速入门](quickstart.md)。表格公式见 [Excel / WPS 公式参考](spreadsheet_functions.md)。

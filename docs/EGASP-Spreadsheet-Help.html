@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EGASP 表格帮助 · Spreadsheet Help</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f4f7f3;
+      --white: #fff;
+      --ink: #142a28;
+      --muted: #4a625b;
+      --pine: #133d35;
+      --teal: #176a57;
+      --mint: #dceee4;
+      --line: #d6e3da;
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--paper); line-height: 1.65; }
+    a { color: var(--teal); text-underline-offset: .22em; }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+    .wrap { width: min(1080px, 100% - 40px); margin-inline: auto; }
+    .masthead { position: sticky; top: 0; z-index: 1; background: var(--white); border-bottom: 1px solid var(--line); }
+    .masthead .wrap { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-block: 16px; }
+    .brand { color: var(--pine); font-size: 1.02rem; font-weight: 800; letter-spacing: .14em; }
+    .languages { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 9px; background: var(--paper); }
+    .toggle {
+      appearance: none;
+      padding: 7px 12px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--pine);
+      font: inherit;
+      font-size: .9rem;
+      font-weight: 650;
+      line-height: 1.25;
+      cursor: pointer;
+    }
+    .toggle:hover { border-color: var(--teal); }
+    .toggle:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    .toggle[aria-pressed="true"] { background: var(--pine); color: var(--white); }
+    [hidden] { display: none !important; }
+    .language { padding-block: 32px 50px; }
+    .language:not([hidden]) + .language:not([hidden]) { border-top: 1px solid var(--line); }
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
+      gap: 28px;
+      align-items: end;
+      padding: clamp(24px, 5vw, 54px);
+      border-radius: 20px;
+      background: var(--pine);
+      color: #fff;
+    }
+    .hero h1, .hero h2 { margin: 6px 0 10px; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.12; letter-spacing: -.035em; }
+    .hero p { margin: 0; color: #d6ede4; }
+    .platform { font-weight: 650; font-size: .83rem; letter-spacing: .08em; }
+    .example { padding: 17px 20px; border-radius: 12px; background: #e9f4ec; color: var(--ink); }
+    .example p { color: var(--muted); font-size: .9rem; }
+    .example pre { margin: .45rem 0; padding: 0; background: transparent; }
+    .result { color: var(--pine); font-variant-numeric: tabular-nums; font-weight: 750; }
+    .sections { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 18px 28px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .sections .toggle { border-color: var(--line); background: var(--white); }
+    .sections .toggle:hover { border-color: var(--teal); }
+    .sections .toggle[aria-pressed="true"] { border-color: var(--pine); background: var(--pine); }
+    .language, section[id] { scroll-margin-top: 70px; }
+    .content { margin-bottom: 28px; padding: clamp(18px, 3.4vw, 34px); border: 1px solid var(--line); border-radius: 14px; background: var(--white); }
+    .content h2 { margin: 0 0 15px; font-size: 1.55rem; line-height: 1.25; }
+    .content h3 { margin: 0 0 7px; font-size: 1.05rem; }
+    .content p { margin: 10px 0; }
+    .note { padding: 12px 16px; border-inline-start: 3px solid var(--teal); background: var(--paper); }
+    code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: .92em; }
+    code { color: #164b3f; }
+    pre { overflow-wrap: anywhere; white-space: pre-wrap; margin: 8px 0; padding: 11px 14px; border-radius: 7px; background: var(--paper); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: start; }
+    th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+    th { background: var(--mint); color: var(--pine); }
+    td:first-child { white-space: nowrap; }
+    .aliases { overflow-wrap: anywhere; }
+    .patterns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .pattern { padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+    .pattern p { font-size: .94rem; color: var(--muted); }
+    .pattern > :last-child { margin-bottom: 0; }
+    @media (max-width: 700px) {
+      .wrap { width: calc(100% - 26px); }
+      .hero, .patterns { grid-template-columns: minmax(0, 1fr); }
+      .language { padding-top: 18px; }
+      th, td { padding-inline: 7px; }
+    }
+    @media print {
+      body { background: #fff; }
+      .wrap { width: 100%; }
+      .masthead, .sections { display: none; }
+      .hero { border: 1px solid var(--line); background: #fff; color: var(--ink); }
+      .hero p { color: var(--muted); }
+      .content { break-inside: avoid; }
+      .language:not([hidden]) + .language:not([hidden]) { break-before: page; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap">
+      <span class="brand">EGASP</span>
+      <div class="languages" role="group" aria-label="语言 / Language" hidden>
+        <button class="toggle" type="button" lang="zh-CN" aria-controls="zh" aria-pressed="true">简体中文</button>
+        <button class="toggle" type="button" lang="en" aria-controls="en" aria-pressed="false">English</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <article id="zh" class="wrap language" lang="zh-CN" aria-labelledby="zh-title">
+      <header class="hero">
+        <div>
+          <p class="platform">EXCEL / WPS 表格</p>
+          <h1 id="zh-title">表格帮助</h1>
+          <p>在工作表中查询乙二醇水溶液的物性、冰点和沸点，或换算质量分数与体积分数。</p>
+        </div>
+        <div class="example">
+          <p>第一条公式</p>
+          <pre><code>=EGASP("rho","vf",0.5,25)</code></pre>
+          <p>50% 体积分数，25 °C · <span class="result">1071.11 kg/m³</span></p>
+        </div>
+      </header>
+      <div class="sections" role="group" aria-label="帮助栏目" hidden>
+        <button class="toggle" type="button" data-topic="arguments" aria-controls="zh-arguments" aria-pressed="true">公式参数</button>
+        <button class="toggle" type="button" data-topic="properties" aria-controls="zh-properties" aria-pressed="false">物性代码</button>
+        <button class="toggle" type="button" data-topic="patterns" aria-controls="zh-patterns" aria-pressed="false">常用公式</button>
+        <button class="toggle" type="button" data-topic="errors" aria-controls="zh-errors" aria-pressed="false">错误与范围</button>
+      </div>
+      <section id="zh-arguments" class="content">
+        <h2>公式参数</h2>
+        <pre><code>EGASP(hOut, basis, conc, [temp], [unit])</code></pre>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">参数</th><th scope="col">如何填写</th></tr></thead>
+          <tbody>
+            <tr><td><code>hOut</code></td><td>要查询的物性代码，例如密度 <code>"rho"</code>。代码和别名均不区分大小写。</td></tr>
+            <tr><td><code>basis</code></td><td><code>"vf"</code> 表示体积分数（默认，别名 <code>volume</code>、<code>v</code>），<code>"mf"</code> 表示质量分数（别名 <code>mass</code>、<code>m</code>）。</td></tr>
+            <tr><td><code>conc</code></td><td>输入小数分数。单元格里的 <code>0.5</code> 和 <code>50%</code> 等价。</td></tr>
+            <tr><td><code>temp</code></td><td>密度、比热容、焓、导热系数和黏度需要温度。查询 <code>tf</code>、<code>tb</code>、<code>mf</code> 或 <code>vf</code> 时可省略。</td></tr>
+            <tr><td><code>unit</code></td><td><code>"C"</code>（默认）或 <code>"K"</code>。此参数决定输入温度和冰点、沸点的输出单位。</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note">省略中间参数时保留它两侧的分隔符。<code>=EGASP("tb","vf",0.5,,"K")</code> 中的 <code>,,</code> 略过温度，返回 <strong>380.59 K</strong>。如果软件使用分号分隔参数，写成 <code>=EGASP("tb";"vf";0.5;;"K")</code>，数值的小数点按软件的区域设置输入。</p>
+      </section>
+      <section id="zh-properties" class="content">
+        <h2>物性代码</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">代码</th><th scope="col">物性</th><th scope="col">单位</th><th scope="col">别名</th></tr></thead>
+          <tbody>
+            <tr><td><code>rho</code></td><td>密度</td><td>kg/m³</td><td class="aliases"><code>density</code></td></tr>
+            <tr><td><code>cp</code></td><td>比热容</td><td>J/(kg·K)</td><td class="aliases"><code>specific_heat</code></td></tr>
+            <tr><td><code>h</code></td><td>焓</td><td>J/kg</td><td class="aliases"><code>enthalpy</code></td></tr>
+            <tr><td><code>k</code></td><td>导热系数</td><td>W/(m·K)</td><td class="aliases"><code>thermal_conductivity</code></td></tr>
+            <tr><td><code>mu</code></td><td>动力黏度</td><td>Pa·s</td><td class="aliases"><code>viscosity</code></td></tr>
+            <tr><td><code>tf</code></td><td>冰点</td><td>°C / K</td><td class="aliases"><code>freezing</code>、<code>freezing_point</code></td></tr>
+            <tr><td><code>tb</code></td><td>沸点</td><td>°C / K</td><td class="aliases"><code>boiling</code>、<code>boiling_point</code></td></tr>
+            <tr><td><code>mf</code></td><td>质量分数</td><td>0–1</td><td class="aliases"><code>wm</code>、<code>mass</code>、<code>mass_fraction</code>、<code>mass_concentration</code></td></tr>
+            <tr><td><code>vf</code></td><td>体积分数</td><td>0–1</td><td class="aliases"><code>vol</code>、<code>phi</code>、<code>volume</code>、<code>volume_fraction</code>、<code>volume_concentration</code></td></tr>
+          </tbody>
+        </table></div>
+        <p>焓相对于同浓度物性表的参考点。分数结果可直接参与下一条公式，也可用单元格百分比格式显示。</p>
+      </section>
+      <section id="zh-patterns" class="content">
+        <h2>常用公式</h2>
+        <div class="patterns">
+          <div class="pattern"><h3>查询冰点</h3><pre><code>=EGASP("tf","vf",0.5)</code></pre><p>50% 体积分数的冰点为 <strong>−37 °C</strong>。</p></div>
+          <div class="pattern"><h3>换算浓度</h3><pre><code>=EGASP("vf","mf",0.3)</code></pre><p>30% 质量分数对应体积分数 <strong>0.277</strong>。设置为百分比格式可显示 27.7%。</p></div>
+          <div class="pattern"><h3>引用参数单元格</h3><pre><code>=EGASP("rho",$B$1,$B$2,A5)</code></pre><p>B1 填 <code>mf</code>，B2 填 <code>30%</code>，A 列填各行温度。向下填充即可逐行计算。</p></div>
+          <div class="pattern"><h3>横向计算多项物性</h3><pre><code>=EGASP(C$4,$B$1,$B$2,$A5)</code></pre><p>C4、D4 分别填 <code>cp</code>、<code>h</code>。从 C5 向右、向下填充。</p></div>
+        </div>
+      </section>
+      <section id="zh-errors" class="content">
+        <h2>错误与范围</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">错误</th><th scope="col">先检查什么</th></tr></thead>
+          <tbody>
+            <tr><td><code>#NAME?</code></td><td>核对函数名，确认已启用 <code>EGASP.xlam</code> 且宿主允许加载项的 VBA 运行。加载项需要 x64 Excel 或支持 VBA 的 x64 WPS 表格。</td></tr>
+            <tr><td><code>#VALUE!</code></td><td>核对物性代码、浓度基准、温度单位、必填参数和单元格值。</td></tr>
+            <tr><td><code>#NUM!</code></td><td>浓度或温度超出相应物性的数据范围。50% 应输入 <code>0.5</code> 或 <code>50%</code>。</td></tr>
+            <tr><td><code>#N/A</code></td><td>数据表中缺少该工况的值。</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note">温度输入范围为 −35 至 125 °C（238.15 至 398.15 K）。密度、比热容、焓、导热系数和黏度使用体积分数 10% 至 90% 的表，实际可用温区随物性和浓度变化。冰点、沸点和浓度换算的表覆盖 0% 至 95%。</p>
+      </section>
+    </article>
+    <article id="en" class="wrap language" lang="en" aria-labelledby="en-title">
+      <header class="hero">
+        <div>
+          <p class="platform">EXCEL / WPS SPREADSHEET</p>
+          <h2 id="en-title">Spreadsheet Help</h2>
+          <p>Look up ethylene glycol solution properties, freezing and boiling points, and convert between mass and volume fractions.</p>
+        </div>
+        <div class="example">
+          <p>Your first formula</p>
+          <pre><code>=EGASP("rho","vf",0.5,25)</code></pre>
+          <p>50% by volume at 25 °C · <span class="result">1071.11 kg/m³</span></p>
+        </div>
+      </header>
+      <div class="sections" role="group" aria-label="Help topics" hidden>
+        <button class="toggle" type="button" data-topic="arguments" aria-controls="en-arguments" aria-pressed="true">Arguments</button>
+        <button class="toggle" type="button" data-topic="properties" aria-controls="en-properties" aria-pressed="false">Property codes</button>
+        <button class="toggle" type="button" data-topic="patterns" aria-controls="en-patterns" aria-pressed="false">Common formulas</button>
+        <button class="toggle" type="button" data-topic="errors" aria-controls="en-errors" aria-pressed="false">Errors and limits</button>
+      </div>
+      <section id="en-arguments" class="content">
+        <h2>Arguments</h2>
+        <pre><code>EGASP(hOut, basis, conc, [temp], [unit])</code></pre>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Argument</th><th scope="col">What to enter</th></tr></thead>
+          <tbody>
+            <tr><td><code>hOut</code></td><td>The output property code, such as <code>"rho"</code> for density. Codes and aliases are case-insensitive.</td></tr>
+            <tr><td><code>basis</code></td><td><code>"vf"</code> for volume fraction (default; aliases <code>volume</code>, <code>v</code>) or <code>"mf"</code> for mass fraction (aliases <code>mass</code>, <code>m</code>).</td></tr>
+            <tr><td><code>conc</code></td><td>A fractional concentration. Enter <code>0.5</code> or <code>50%</code> for the same value.</td></tr>
+            <tr><td><code>temp</code></td><td>Required for density, specific heat, enthalpy, thermal conductivity, and viscosity. Optional for <code>tf</code>, <code>tb</code>, <code>mf</code>, and <code>vf</code>.</td></tr>
+            <tr><td><code>unit</code></td><td><code>"C"</code> (default) or <code>"K"</code>, for the input temperature and for freezing and boiling point results.</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note">Keep both separators when skipping a middle argument. In <code>=EGASP("tb","vf",0.5,,"K")</code>, <code>,,</code> skips the temperature argument and the result is <strong>380.59 K</strong>. If your app uses semicolons, use <code>=EGASP("tb";"vf";0.5;;"K")</code> and enter numbers with your locale’s decimal mark.</p>
+      </section>
+      <section id="en-properties" class="content">
+        <h2>Property codes</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Code</th><th scope="col">Property</th><th scope="col">Unit</th><th scope="col">Aliases</th></tr></thead>
+          <tbody>
+            <tr><td><code>rho</code></td><td>Density</td><td>kg/m³</td><td class="aliases"><code>density</code></td></tr>
+            <tr><td><code>cp</code></td><td>Specific heat</td><td>J/(kg·K)</td><td class="aliases"><code>specific_heat</code></td></tr>
+            <tr><td><code>h</code></td><td>Enthalpy</td><td>J/kg</td><td class="aliases"><code>enthalpy</code></td></tr>
+            <tr><td><code>k</code></td><td>Thermal conductivity</td><td>W/(m·K)</td><td class="aliases"><code>thermal_conductivity</code></td></tr>
+            <tr><td><code>mu</code></td><td>Dynamic viscosity</td><td>Pa·s</td><td class="aliases"><code>viscosity</code></td></tr>
+            <tr><td><code>tf</code></td><td>Freezing point</td><td>°C / K</td><td class="aliases"><code>freezing</code>, <code>freezing_point</code></td></tr>
+            <tr><td><code>tb</code></td><td>Boiling point</td><td>°C / K</td><td class="aliases"><code>boiling</code>, <code>boiling_point</code></td></tr>
+            <tr><td><code>mf</code></td><td>Mass fraction</td><td>0–1</td><td class="aliases"><code>wm</code>, <code>mass</code>, <code>mass_fraction</code>, <code>mass_concentration</code></td></tr>
+            <tr><td><code>vf</code></td><td>Volume fraction</td><td>0–1</td><td class="aliases"><code>vol</code>, <code>phi</code>, <code>volume</code>, <code>volume_fraction</code>, <code>volume_concentration</code></td></tr>
+          </tbody>
+        </table></div>
+        <p>Enthalpy is relative to the data table’s reference point at the same concentration. Pass a fraction directly to another formula or format its cell as a percentage.</p>
+      </section>
+      <section id="en-patterns" class="content">
+        <h2>Common formulas</h2>
+        <div class="patterns">
+          <div class="pattern"><h3>Find the freezing point</h3><pre><code>=EGASP("tf","vf",0.5)</code></pre><p>At 50% by volume, the freezing point is <strong>−37 °C</strong>.</p></div>
+          <div class="pattern"><h3>Convert a concentration</h3><pre><code>=EGASP("vf","mf",0.3)</code></pre><p>30% by mass gives a volume fraction of <strong>0.277</strong>. Percentage formatting displays 27.7%.</p></div>
+          <div class="pattern"><h3>Use cell references</h3><pre><code>=EGASP("rho",$B$1,$B$2,A5)</code></pre><p>Put <code>mf</code> in B1 and <code>30%</code> in B2. Put temperatures in column A and fill the formula down.</p></div>
+          <div class="pattern"><h3>Query several properties</h3><pre><code>=EGASP(C$4,$B$1,$B$2,$A5)</code></pre><p>Put <code>cp</code> in C4 and <code>h</code> in D4. Start in C5, then fill across and down.</p></div>
+        </div>
+      </section>
+      <section id="en-errors" class="content">
+        <h2>Errors and limits</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Error</th><th scope="col">What to check</th></tr></thead>
+          <tbody>
+            <tr><td><code>#NAME?</code></td><td>Check the function name, enable <code>EGASP.xlam</code>, and verify that the spreadsheet app allows its VBA code to run. The add-in requires x64 Excel or x64 WPS Spreadsheet with VBA support.</td></tr>
+            <tr><td><code>#VALUE!</code></td><td>Check the property code, basis, unit, required arguments, and referenced cell values.</td></tr>
+            <tr><td><code>#NUM!</code></td><td>Concentration or temperature falls outside the applicable data range. Enter 50% as <code>0.5</code> or <code>50%</code>.</td></tr>
+            <tr><td><code>#N/A</code></td><td>The data table has no value for the requested conditions.</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note">Input temperatures span −35 to 125 °C (238.15 to 398.15 K). Density, specific heat, enthalpy, thermal conductivity, and viscosity use a 10% to 90% volume fraction table, with narrower temperature ranges for some properties and concentrations. Freezing point, boiling point, and concentration conversions use a 0% to 95% table.</p>
+      </section>
+    </article>
+  </main>
+  <script>
+    const languageButtons = document.querySelectorAll(".languages button");
+    const topicButtons = document.querySelectorAll(".sections button");
+    let activeLanguage = "zh";
+    let activeTopic = "arguments";
+
+    function showSelection() {
+      for (const button of languageButtons) {
+        const article = document.getElementById(button.getAttribute("aria-controls"));
+        const selected = article.id === activeLanguage;
+        article.hidden = !selected;
+        button.setAttribute("aria-pressed", String(selected));
+        if (selected) document.documentElement.lang = article.lang;
+      }
+      for (const button of topicButtons) {
+        const selected = button.dataset.topic === activeTopic;
+        document.getElementById(button.getAttribute("aria-controls")).hidden = !selected;
+        button.setAttribute("aria-pressed", String(selected));
+      }
+    }
+
+    for (const button of languageButtons) {
+      button.addEventListener("click", () => {
+        activeLanguage = button.getAttribute("aria-controls");
+        showSelection();
+        window.scrollTo(0, 0);
+      });
+    }
+    for (const button of topicButtons) {
+      button.addEventListener("click", () => {
+        activeTopic = button.dataset.topic;
+        showSelection();
+      });
+    }
+    showSelection();
+    for (const group of document.querySelectorAll(".languages, .sections")) group.hidden = false;
+  </script>
+</body>
+</html>

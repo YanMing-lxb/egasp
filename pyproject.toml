@@ -81,8 +81,9 @@ include = ["egasp*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-# 收录运行时使用的编译译文。翻译模板和图标留在源码树供构建使用。
+# 分发包收录应用图标和编译译文。翻译模板留在源码树供构建使用。
 "egasp" = [
+    "data/egasp.ico",
     "locale/**/*.mo",
 ]
 

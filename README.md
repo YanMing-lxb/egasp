@@ -52,7 +52,7 @@ egasp                                        # 不带参数进入交互模式
 适用于 Windows x64 Excel 和支持 VBA 的 Windows x64 WPS 表格。从 [GitHub Releases](https://github.com/YanMing-lxb/egasp/releases) 下载 `egasp-<版本>-windows-x64.exe` 安装，重启表格后在单元格输入：
 
 ```
-=EG_RHO("volume",50%,25)
+=EGASP("rho","vf",50%,25)
 ```
 
 预期结果 `1071.11`。安装包同时提供 CLI，并内置私有 Python 运行时；没有兼容的 Office 宿主时仍可使用命令行。
@@ -65,6 +65,12 @@ egasp                                        # 不带参数进入交互模式
 | Python 分发包 | wheel / sdist，通过 `uv` 或 `pip` 安装；升级用 `uv lock --upgrade-package egasp` 后 `uv sync` |
 
 安装选项、WinGet / 静默安装与首次设置见 [表格版安装指南](docs/spreadsheet_setup.md)。
+
+## 使用文档
+
+- [CLI 与 Python 快速入门](docs/quickstart.md)
+- [Python API 参考](docs/api_reference.md)
+- [Excel / WPS 公式参考](docs/spreadsheet_functions.md)
 
 ## 开发与发布
 
