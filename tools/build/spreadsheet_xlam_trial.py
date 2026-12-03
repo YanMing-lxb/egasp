@@ -21,7 +21,7 @@ def main() -> None:
 
     version = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
     with ExcelFile.create_new(output) as workbook:
-        workbook.rename_module("Module1", "EGASP_Native")
+        workbook.vba_project().rename_module("Module1", "EGASP_Native")
         workbook.set_module("EGASP_Native", module_source(version))
         workbook.set_module("ThisWorkbook", OPEN_EVENT)
         workbook.save()
