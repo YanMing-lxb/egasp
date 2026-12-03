@@ -10,9 +10,15 @@ on:
         type: boolean
         default: true
       spreadsheet:
-        description: Include the spreadsheet runtime in a dry run.
+        description: Include the Windows installer in a dry run.
         type: boolean
         default: true
+      candidate_run_id:
+        description: Successful tag build run ID (promotion only).
+        type: string
+      office_acceptance:
+        description: Office acceptance JSON (promotion only).
+        type: string
 
 permissions:
   contents: read
@@ -27,11 +33,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v10.4.0
-      - uses: actions/setup-python@v7
         with:
           python-version: '3.15.2'
-      - run: uv build
+      - run: uv build --out-dir dist
       - uses: actions/upload-artifact@v7
         with:
           name: python-package-distributions
@@ -39,64 +46,56 @@ jobs:
             dist/*.whl
             dist/*.tar.gz
           if-no-files-found: error
+          overwrite: true
 
-  build-windows:
-    if: github.event_name == 'push' || inputs.dry_run
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/set-utf8
-      - uses: astral-sh/setup-uv@v10.4.0
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.15.2'
-      - run: uv sync --locked --dev
-      - run: choco install 7zip -y
-      - run: uv run --locked python tools/build/pack_binary.py pack
-      - run: uv run --locked python tools/build/pack_addin.py
-      - run: uv run --locked python tools/build/app_builder.py
-      - run: uv run --locked python tools/build/pack_zip.py windows --arch x64
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows-distributions
-          path: |
-            dist/egasp-*.7z
-            egasp-*-windows-x64.zip
-          if-no-files-found: error
-
-  build-spreadsheet-bridge:
+  build-installer:
     if: github.event_name == 'push' || (inputs.dry_run && inputs.spreadsheet)
-    runs-on: windows-latest
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v10.4.0
-      - uses: actions/setup-python@v7
         with:
           python-version: '3.15.2'
-      - run: uv sync --locked --dev
-      - uses: ./.github/actions/build-spreadsheet
-      - name: Archive tested private runtime
+      - name: Prepare Inno Setup
         shell: pwsh
         run: |
-          $files = Get-ChildItem dist/spreadsheet-release -Force | Where-Object Name -ne 'build'
-          Compress-Archive -LiteralPath $files.FullName -DestinationPath dist/spreadsheet-native.zip
+          $compiler = Get-Item "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $compiler.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build and exercise the Windows installer
+        shell: pwsh
+        run: |
+          ./tools/build/spreadsheet.ps1 -Payload dist/payload -Output dist/installer
+          $installer = Get-Item dist/installer/egasp-*-windows-x64.exe
+          ./tools/build/spreadsheet_acceptance.ps1 -Installer $installer.FullName -Profile cli-only -Output dist/installer-smoke
       - uses: actions/upload-artifact@v7
         with:
-          name: spreadsheet-native
-          path: dist/spreadsheet-native.zip
+          name: windows-installer
+          path: dist/installer/*.exe
           if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && hashFiles('dist/installer-smoke/*.log') != '' }}
+        with:
+          name: windows-build-evidence
+          path: |
+            dist/payload/EGASP.xlam
+            dist/installer/*.sha256
+            dist/installer-smoke/*.log
+          overwrite: true
 
-  candidate:
-    needs: [build-package, build-windows, build-spreadsheet-bridge]
-    if: >-
-      ${{ !cancelled() && needs.build-package.result == 'success' &&
-          needs.build-windows.result == 'success' &&
-          (needs.build-spreadsheet-bridge.result == 'success' ||
-           (inputs.dry_run && !inputs.spreadsheet && needs.build-spreadsheet-bridge.result == 'skipped')) }}
+  stage-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build-package, build-installer]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: '3.15.2'
       - uses: actions/download-artifact@v8
@@ -105,103 +104,89 @@ jobs:
           path: assets/
       - uses: actions/download-artifact@v8
         with:
-          name: windows-distributions
-          path: unpacked/
-      - name: Normalize Windows artifact paths
-        run: |
-          find unpacked -type f \( -name '*.7z' -o -name '*.zip' \) -exec mv -t assets -- {} +
-      - uses: actions/download-artifact@v8
-        if: needs.build-spreadsheet-bridge.result == 'success'
-        with:
-          name: spreadsheet-native
-          path: native/
-      - name: Record commit and asset hashes
-        shell: bash
-        run: |
-          args=()
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then args+=(--tag "$GITHUB_REF_NAME"); fi
-          if [[ -f native/spreadsheet-native.zip ]]; then args+=(--native native/spreadsheet-native.zip); fi
-          python tools/release/manifest.py candidate assets "${args[@]}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-candidate
+          name: windows-installer
           path: assets/
-          if-no-files-found: error
-
-  stage-release:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: candidate
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: release-candidate
-          path: assets/
-      - name: Stage draft with exact candidate files
+      - name: Record candidate and stage draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft >/dev/null 2>&1; then
-            echo "::error::A release already exists for this tag. Preserve its approved bytes and inspect the draft."
-            exit 1
+          uv run --no-project python tools/release/manifest.py candidate assets --records records --tag "$GITHUB_REF_NAME"
+          if gh release view "$GITHUB_REF_NAME" --json isDraft > release.json 2>/dev/null; then
+            jq -e '.isDraft' release.json >/dev/null
+            gh release download "$GITHUB_REF_NAME" --dir existing
+            uv run --no-project python tools/release/manifest.py verify-candidate existing --records records --tag "$GITHUB_REF_NAME"
+          else
+            gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --draft \
+              --title "EGASP $GITHUB_REF_NAME" --generate-notes
           fi
-          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --title "EGASP $GITHUB_REF_NAME" --generate-notes
-          echo "Draft $GITHUB_REF_NAME staged. Office acceptance is required before promotion." >> "$GITHUB_STEP_SUMMARY"
+          echo "Draft $GITHUB_REF_NAME staged. Candidate run ID: $GITHUB_RUN_ID." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-candidate
+          path: records/
+          if-no-files-found: error
+          overwrite: true
 
-  release-gate:
+  publish-to-github-release:
     if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    outputs:
+      installer_sha256: ${{ steps.promote.outputs.installer_sha256 }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: '3.15.2'
-      - name: Verify tag and all candidate bytes
+      - name: Verify candidate workflow, commit and tag
         env:
           GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF_TYPE" = tag
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir assets/
-          python tools/release/manifest.py verify assets --tag "$GITHUB_REF_NAME"
+          [[ "$CANDIDATE_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN_ID" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/Release.yml" and .event == "push" and
+              .head_repository.full_name == $repo and .head_sha == $sha and
+              .conclusion == "success"
+            ' >/dev/null
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-candidate
+          path: records/
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run_id }}
+      - name: Promote the verified draft
+        id: promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OFFICE_ACCEPTANCE: ${{ inputs.office_acceptance }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$OFFICE_ACCEPTANCE" > records/office-acceptance.json
+          gh release download "$GITHUB_REF_NAME" --dir assets
+          uv run --no-project python tools/release/manifest.py verify assets --records records --tag "$GITHUB_REF_NAME"
+          if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          fi
+          hash=$(jq -r --arg name "egasp-${GITHUB_REF_NAME#v}-windows-x64.exe" '.files[$name]' records/candidate.json)
+          echo "installer_sha256=$hash" >> "$GITHUB_OUTPUT"
+          gh release view "$GITHUB_REF_NAME" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: verified-release
-          path: assets/
+          path: |
+            assets/
+            records/
           if-no-files-found: error
-
-  publish-to-github-release:
-    needs: release-gate
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: verified-release
-          path: assets/
-      - name: Promote the verified draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
-          if [[ "$draft" == true ]]; then
-            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir live
-            cmp assets/candidate.json live/candidate.json
-            cmp assets/office-acceptance.json live/office-acceptance.json
-            (cd live && sha256sum --check ../assets/SHA256SUMS)
-            gh release upload "$GITHUB_REF_NAME" assets/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
-          else
-            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir published
-            cmp assets/SHA256SUMS published/SHA256SUMS
-          fi
-          echo "GitHub: https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+          overwrite: true
 
   publish-to-pypi:
     needs: publish-to-github-release
@@ -214,18 +199,20 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: '3.15.2'
       - uses: actions/download-artifact@v8
         with:
           name: verified-release
-          path: assets/
       - name: Verify existing PyPI files and stage missing files
         id: files
         run: |
           set -euo pipefail
-          python tools/release/manifest.py pypi assets --tag "$GITHUB_REF_NAME" --upload pypi-upload
+          uv run --no-project python tools/release/manifest.py pypi assets --records records \
+            --tag "$GITHUB_REF_NAME" --upload pypi-upload
           if [[ -d pypi-upload ]]; then
             echo "pending=true" >> "$GITHUB_OUTPUT"
           fi
@@ -233,36 +220,41 @@ jobs:
         if: steps.files.outputs.pending == 'true'
         with:
           packages-dir: pypi-upload/
-      - run: |
-          echo "PyPI: https://pypi.org/project/egasp/${GITHUB_REF_NAME#v}/" >> "$GITHUB_STEP_SUMMARY"
 
   publish-to-winget:
+    if: vars.WINGET_AUTO_SUBMIT == 'true'
     needs: publish-to-github-release
-    runs-on: windows-latest
-    env:
-      GH_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
-      WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+    runs-on: windows-2025
     steps:
-      - name: Submit or find the existing WinGet PR
-        shell: pwsh
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.15.2'
+      - name: Prepare manifests from the public verified installer
+        id: winget
+        env:
+          INSTALLER_SHA256: ${{ needs.publish-to-github-release.outputs.installer_sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --no-project python tools/release/winget.py $env:GITHUB_REF_NAME manifests --sha256 $env:INSTALLER_SHA256 --check-upstream
+      - uses: actions/upload-artifact@v7
+        with:
+          name: winget-manifests
+          path: manifests/
+          if-no-files-found: error
+          overwrite: true
+      - name: Submit manifests
+        if: steps.winget.outputs.pending == 'true'
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
         run: |
-          $version = $env:GITHUB_REF_NAME.Substring(1)
-          $package = 'YanMing-lxb.EGASP'
-          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/egasp-$version-windows-x64.zip"
-          $query = "$package $version in:title"
-          $response = gh pr list --repo microsoft/winget-pkgs --state all --search $query --json title,url,state
-          if ($LASTEXITCODE) { throw 'Unable to query existing WinGet PRs' }
-          $matches = @($response | ConvertFrom-Json | Where-Object {
-            $_.title -match "(?<![\w.])$([regex]::Escape($package))(?![\w.])" -and
-            $_.title -match "(?<![\d.])$([regex]::Escape($version))(?![\d.])" -and
-            $_.state -in 'OPEN', 'MERGED'
-          })
-          if ($matches.Count -gt 0) {
-            "WinGet: $($matches[0].url)" >> $env:GITHUB_STEP_SUMMARY
-            exit 0
+          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) { throw 'Missing WINGET_GITHUB_TOKEN.' }
+          $tool = Join-Path $env:RUNNER_TEMP 'wingetcreate.exe'
+          Invoke-WebRequest -Uri 'https://aka.ms/wingetcreate/latest' -OutFile $tool
+          $signature = Get-AuthenticodeSignature -LiteralPath $tool
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation(?:,|$)') {
+            throw 'WinGetCreate is not signed by Microsoft.'
           }
-          curl.exe --fail --location --output wingetcreate.exe https://aka.ms/wingetcreate/latest
-          if ($LASTEXITCODE) { throw 'Unable to download wingetcreate' }
-          .\wingetcreate.exe update $package --version $version --urls $url --submit
-          if ($LASTEXITCODE) { throw 'WinGet submission failed; see docs/winget_publish.md' }
-          "WinGet: [submitted PR search](https://github.com/microsoft/winget-pkgs/pulls?q=$package+$version)" >> $env:GITHUB_STEP_SUMMARY
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          & $tool submit "manifests/y/YanMing-lxb/EGASP/$version" --prtitle "Update YanMing-lxb.EGASP to $version" --no-open

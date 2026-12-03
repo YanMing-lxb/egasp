@@ -1,8 +1,7 @@
 """触发 GitHub Actions 的 Release 工作流做一次 dry_run（只构建、不发布）。
 
-用途：打 tag 之前先验证打包链路是否还通——Windows onedir、VBA 加载项、
-7z 完整包、便携 zip 与 winget 安装源。dry_run 模式下工作流只构建和上传
-artifact，不会往 PyPI / GitHub Release 推任何东西。
+用途：打 tag 前验证 Python 分发包和 Windows 安装器的构建。
+dry_run 只构建并上传 Actions 工件。
 
 为什么是独立脚本且只用标准库：
     make 里其它 python 目标走 ``uv run``（项目虚拟环境），但同一个仓库被 Windows
@@ -125,7 +124,7 @@ def main() -> int:
     parser.add_argument("--ref", default="", help="分支名（默认当前分支）")
     parser.add_argument("--check", action="store_true", help="只校验 token 与目标，不触发")
     parser.add_argument("--no-watch", action="store_true", help="触发后立即返回，不跟踪结果")
-    parser.add_argument("--spreadsheet", action=argparse.BooleanOptionalAction, default=True, help="构建表格 DLL 载荷")
+    parser.add_argument("--spreadsheet", action=argparse.BooleanOptionalAction, default=True, help="构建并测试 Windows 安装器")
     parser.add_argument("--interval", type=int, default=20, help="跟踪时的轮询间隔秒数（默认 20）")
     args = parser.parse_args()
 
@@ -158,7 +157,7 @@ def main() -> int:
         print("已触发，未跟踪结果（去掉 --no-watch 可自动跟踪）")
         return 0
 
-    print("等待构建结束（Windows onedir 打包通常 3~8 分钟）…")
+    print("等待构建与安装验收结束…")
     while True:
         run = api("GET", f"/repos/{slug}/actions/runs/{run['id']}", token)
         if run["status"] == "completed":
