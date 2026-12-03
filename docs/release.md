@@ -1,39 +1,37 @@
 # 同版本发布流程
 
-表格安装程序、CLI 便携 ZIP、wheel 和 sdist 同版验收后统一放行。旧版 7z 在 `v0.3.4` 继续作为迁移资产。WinGet 继续使用 `YanMing-lxb.EGASP` 及 CLI ZIP。
+GitHub Release 上传 `egasp-<版本>.tar.gz`、`egasp-<版本>-py3-none-any.whl` 和 `egasp-<版本>-windows-x64.exe`。GitHub 会按 tag 自动提供 Source code ZIP 和 TAR。PyPI 接收同一次构建的 sdist 与 wheel。
 
-## 构建并创建候选草稿
+## 构建并创建草稿
 
-1. 先运行 `make dryrun`。默认构建表格桥接 DLL。仅检查 CLI 和 Python 时用 `make dryrun ARGS=--no-spreadsheet`。dry run 只写 Actions 工件。
-2. 核对版本与变更记录。获得发布授权后，推送与源码版本一致的 Git tag。tag 工作流构建并创建草稿，不会公开 Release 或上传 PyPI。
-3. 从该 tag 的成功运行下载 `release-candidate` 和 `spreadsheet-native` 工件，分别展开到 `assets` 和 `native`。在 Office 专机检出该 tag，先确认源码、DLL ZIP 和候选清单一致。
+1. 运行 `make dryrun`，演练 Python 分发包构建、Windows 安装器构建和无 Office 安装验收。只构建 Python 分发包时，用 `make dryrun ARGS=--no-spreadsheet`。演练只写 Actions 工件。
+2. 核对源码版本与变更记录。获得发布授权后推送对应 tag。Release 工作流使用托管 runner 构建，确认安装器通过静默安装、CLI 查询、覆盖安装和卸载后，将三个产物放入草稿。
+3. 记下该 tag 成功运行的 ID，下载该运行的 `release-candidate` 工件到 `records`，从该 tag 的 GitHub 草稿下载三个资产到 `assets`。候选记录和 SHA-256 校验和随 Actions 工件保存。
 
-```powershell
-uv run python tools/release/manifest.py verify-native assets --native native/spreadsheet-native.zip --tag v0.3.4
-Expand-Archive -LiteralPath native/spreadsheet-native.zip -DestinationPath dist/spreadsheet-release
-./tools/build/spreadsheet.ps1 -Mode Office -Payload dist/spreadsheet-release -Output dist/spreadsheet-candidate
-```
-
-## 验收同一份安装包
-
-将生成的 EXE 复制到本地 `assets`，并上传到该 tag 的**草稿**。使用下列命令从同一载荷及 EXE 生成验收模板。模板各项初始为未通过。
+从同一 tag 检出源码，用候选记录生成验收模板。模板的检查项初始为未通过。
 
 ```powershell
-uv run python tools/release/manifest.py office-template assets --native native/spreadsheet-native.zip --tag v0.3.4
+uv run --no-project python tools/release/manifest.py office-template assets --records records --tag v0.3.4
 ```
 
-从 GitHub 草稿下载原安装程序，在仅装 Excel、仅装 WPS、双宿主的测试环境跑验收。每个环境记录实际 x64 宿主版本。安装生命周期可使用 [自动化验收脚本](../tools/build/spreadsheet_acceptance.ps1)。再验证真实桌面启动和计算、旧表迁移及其他加载项仍可用。双宿主环境额外验证失败回退与往返保存。用下载文件的 SHA-256 确认实际受测字节，填写 `assets/office-acceptance.json`，然后将记录上传到同一草稿。
+## 验收同一份安装器
+
+在仅装 Excel、仅装 WPS 和双宿主环境测试从草稿下载的同一份 EXE，记录每个实际使用的 x64 宿主版本。安装生命周期可以使用 [自动化验收脚本](../tools/build/spreadsheet_acceptance.ps1)。在真实桌面验证重启加载、工作表公式、Ribbon、CLI 和其他加载项。双宿主额外测试安装失败回退、选择矩阵和往返保存。
+
+填写 `records/office-acceptance.json` 后，核对版本、提交、三份资产的哈希和验收项。
 
 ```powershell
-uv run python tools/release/manifest.py verify assets --tag v0.3.4
+uv run --no-project python tools/release/manifest.py verify assets --records records --tag v0.3.4
 ```
 
-受控测试环境可以使用已有 Office 专机和干净 Windows 测试机。常规 PR 工作流只在 GitHub 托管 runner 测核心与桥接。不同来源的候选报告或不同哈希的安装包必须重新验收。
+## 晋升与恢复
 
-## 正式发布与恢复
+获得发布授权后，在 GitHub Actions 运行 `Release.yml`，选择同一 tag，关闭 `dry_run`，填写构建运行 ID 和验收 JSON。也可以用 GitHub CLI，从本地文件读取验收记录。
 
-在 GitHub Actions 手动运行 `Release.yml`，选中同一 tag，关闭 `dry_run`。工作流复核 tag、版本、提交、文件哈希及三份宿主验收。通过后先公开草稿并发布 `SHA256SUMS`，再分别上传 PyPI 和提交 WinGet PR。
+```powershell
+gh workflow run Release.yml --ref v0.3.4 -f dry_run=false -f candidate_run_id=123456 -F 'office_acceptance=@records/office-acceptance.json'
+```
 
-任一渠道失败时，查看该 job 的日志，修复凭据或上游状态后重跑失败 job。PyPI 会比较已存在文件的哈希，只上传缺失文件。WinGet 会查找相同包 ID 和版本的已开启或已合并 PR。发现不同字节时停在校验阶段，降级或缺陷修复使用新版本。 [WinGet 排障](winget_publish.md)
+工作流复核候选来源、提交、tag、草稿资产集合、哈希和验收结果，通过后公开草稿，并将校验和与验收记录放入该晋升运行的 `verified-release` 工件。随后 PyPI 和已启用的 WinGet 分别执行发布。PyPI Trusted Publishing 使用 `Release.yml` 和 `pypi-egasp` 环境。WinGet 的首版人工提交与后续自动化见 [WinGet 发布](winget_publish.md)。
 
-PyPI Trusted Publishing 保留 `Release.yml` 与部署环境 `pypi-egasp`。创建草稿、上传草稿验收文件、正式晋升分开操作。草稿与发布都绑定 tag，避免验证通过后重新构建或替换安装程序。
+任一发布渠道失败时，查看该 job 日志并重跑失败 job。PyPI 校验已有文件的哈希，只上传缺失文件。再次晋升已经公开的版本会复核同一份文件。若发现哈希冲突，先保留现有草稿与证据并检查来源。候选工件受仓库 Actions 保留期约束，验收完成后应在过期前晋升。
