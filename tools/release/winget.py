@@ -65,13 +65,26 @@ PackageUrl: {project["urls"]["Homepage"]}
 License: {project["license"]}
 LicenseUrl: https://github.com/{REPOSITORY}/blob/v{version}/LICENSE
 ShortDescription: Ethylene glycol aqueous solution properties for Excel, WPS Spreadsheet, and the command line.
+Description: |-
+  Query density, specific heat, enthalpy, thermal conductivity, dynamic viscosity, freezing point, and boiling point.
+  The EGASP worksheet function accepts mass or volume fractions and supports Celsius and Kelvin.
+  The installer includes an offline bilingual spreadsheet guide and a command-line tool with table and JSON output.
+  The add-in requires x64 Excel or x64 WPS Spreadsheet with VBA support.
+Moniker: egasp
+Tags:
+- ethylene-glycol
+- thermophysical-properties
+- excel
+- wps
 ReleaseNotesUrl: https://github.com/{REPOSITORY}/releases/tag/v{version}
 """),
         (".locale.zh-CN", "locale", """PackageLocale: zh-CN
 ShortDescription: 适用于 Excel、WPS 表格和命令行的乙二醇水溶液物性查询工具
 Description: |-
-  EGASP 按温度和乙二醇浓度查询水溶液物性，支持质量分数和体积分数。
-  Windows 安装包提供 Excel 和 WPS 表格加载项及命令行工具。
+  查询乙二醇水溶液的密度、比热容、焓、导热系数、动力黏度、冰点和沸点。
+  EGASP 工作表函数接受质量分数或体积分数，支持摄氏度和开尔文。
+  安装包带有离线双语表格帮助，以及支持表格和 JSON 输出的命令行工具。
+  加载项需要 x64 Excel 或支持 VBA 的 x64 WPS 表格。
 Tags:
 - 乙二醇
 - 物性查询

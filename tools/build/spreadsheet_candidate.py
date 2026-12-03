@@ -22,13 +22,22 @@ def _ok(message: str) -> None:
     print(f"✓ {message}", flush=True)
 
 
+def validate_bridge_payload(payload: Path) -> None:
+    bridge = Path("egasp/spreadsheet_bridge.py")
+    bundled = (payload / "packages" / bridge).read_text(encoding="utf-8")
+    if bundled != (ROOT / "src" / bridge).read_text(encoding="utf-8"):
+        raise ValueError("载荷校验失败：表格桥接代码与仓库源码不一致，请重建桥接 DLL 和私有运行时")
+
+
 def validate_payload(payload: Path, expected: str) -> None:
-    for name in ("egasp.exe", "egasp_bridge.dll", "python315.dll", "python315.zip", "EGASP-LICENSE.txt"):
+    for name in ("egasp.exe", "egasp_bridge.dll", "python315.dll", "python315.zip", "EGASP-LICENSE.txt",
+                 "EGASP-Spreadsheet-Help.html"):
         if not (payload / name).is_file():
             raise ValueError(f"载荷校验失败：缺少 {name}")
     version = runpy.run_path(str(payload / "packages/egasp/version.py"))["__version__"]
     if version != expected:
         raise ValueError(f"载荷校验失败：随包 EGASP 版本不符：{version}，预期 {expected}")
+    validate_bridge_payload(payload)
     with ZipFile(payload / "EGASP.xlam") as bundle:
         for name in ("xl/vbaProject.bin", "customUI/customUI14.xml", "_rels/.rels"):
             if not bundle.getinfo(name).file_size:

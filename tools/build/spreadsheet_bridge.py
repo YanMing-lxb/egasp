@@ -28,8 +28,8 @@ RUNTIME_SHA256 = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f
 RUNTIME_BUILD_FILES = {"python.exe", "pythonw.exe", "python3t.dll", "build-details.json"}
 API = """
 int32_t egasp_abi_version(void);
-int32_t egasp_eval(int32_t prop, int32_t conc_type, double fraction, double temp_c,
-                  double *out_value);
+int32_t egasp_query(int32_t prop, int32_t basis, double fraction, double temperature,
+                   int32_t unit, double *out_value);
 """
 INIT = """
 from _egasp_bridge import ffi
@@ -40,10 +40,10 @@ def egasp_abi_version():
     return ABI_VERSION
 
 @ffi.def_extern(error=INTERNAL_ERROR)
-def egasp_eval(prop, conc_type, fraction, temp_c, out_value):
+def egasp_query(prop, basis, fraction, temperature, unit, out_value):
     if out_value == ffi.NULL:
         return INVALID_ARGUMENT
-    status, value = evaluate_property(prop, conc_type, fraction, temp_c)
+    status, value = evaluate_property(prop, basis, fraction, temperature, unit)
     if status == SUCCESS:
         out_value[0] = value
     return status

@@ -2,9 +2,10 @@
   <ribbon>
     <tabs>
       <tab id="EGASP_Tab" label="EGASP">
-        <group id="EGASP_Group" label="EGASP">
-          <button id="EGASP_Diagnostic" label="运行诊断" imageMso="RefreshStatus"
-                  onAction="EGASP_DiagnosticRibbon"/>
+        <group id="EGASP_Group" label="帮助">
+          <button id="EGASP_Help" label="表格帮助" size="large" imageMso="Help"
+                  screentip="打开 EGASP 表格帮助" supertip="查看公式参数、物性代码、计算示例和常见错误。"
+                  onAction="EGASP_HelpRibbon"/>
         </group>
       </tab>
     </tabs>

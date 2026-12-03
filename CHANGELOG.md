@@ -44,9 +44,11 @@
 - 新增 CHANGELOG.md 文件，用于记录版本更新日志。
  -->
 
-## v0.3.4
+## 未发布
 
 - Windows x64 Excel 与 WPS 加载项直接调用 CFFI DLL，复用 Python 数值内核。
+- 工作表使用统一的 `EGASP(hOut, basis, conc, [temp], [unit])`，支持摄氏度和开尔文，浓度换算返回小数分数。
+- EGASP 功能区提供离线中英文表格帮助。交互安装检测到 32 位 Excel 或 WPS 时会显示提示。
 - 安装程序支持简体中文和 English，并提供带图标的 `egasp` 命令、覆盖升级、故障回退及按清单卸载。
 - 停止分发旧版 VBA 迁移 7z，移除旧工作簿链接转换功能。
 - Windows x64 使用统一的 `egasp-<版本>-windows-x64.exe` 安装程序，停止分发 CLI 便携 ZIP。Python 分发包按同版本发布。

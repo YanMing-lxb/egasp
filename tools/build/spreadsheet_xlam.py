@@ -2,6 +2,7 @@
 
 import argparse
 import runpy
+import shutil
 import xml.etree.ElementTree as ET
 from importlib.metadata import version as installed_version
 from pathlib import Path
@@ -10,6 +11,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 ADDIN_SOURCE = ROOT / "addin"
+HELP_SOURCE = ROOT / "docs/EGASP-Spreadsheet-Help.html"
 
 
 def _step(message: str) -> None:
@@ -28,7 +30,7 @@ OPEN_EVENT = """Option Explicit
 Private Sub Workbook_Open()
     ' Ask the host to resolve the macro before it binds worksheet formulas.
     On Error Resume Next
-    Application.Run "EG_INITIALIZE"
+    Application.Run "EGASP", "rho", "vf", 0.5, 25
 End Sub
 """
 
@@ -70,29 +72,27 @@ def add_ribbon(output: Path, version: str) -> None:
         temp.unlink(missing_ok=True)
 
 
-def module_source(version: str) -> str:
-    return (ADDIN_SOURCE / "EGASP_Native.bas").read_text(encoding="ascii").replace(
-        "Option Explicit\n", f'Option Explicit\nPrivate Const EGASP_BUILD_VERSION As String = "{version}"\n', 1,
-    )
-
-
 def build_xlam(output: Path) -> None:
     from pyopenvba import ExcelFile
 
     version = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
     with TemporaryDirectory(dir=output.parent) as staging:
-        addin = Path(staging) / output.name
+        stage = Path(staging)
+        addin = stage / output.name
+        help_file = stage / HELP_SOURCE.name
+        shutil.copyfile(HELP_SOURCE, help_file)
         with ExcelFile.create_new(addin) as workbook:
             workbook.vba_project().rename_module("Module1", "EGASP_Native")
-            workbook.set_module("EGASP_Native", module_source(version))
+            workbook.set_module("EGASP_Native", (ADDIN_SOURCE / "EGASP_Native.bas").read_text(encoding="ascii"))
             workbook.set_module("ThisWorkbook", OPEN_EVENT)
             workbook.save()
         add_ribbon(addin, version)
         with ExcelFile(addin) as workbook:
             if "Workbook_Open" not in workbook.get_module("ThisWorkbook"):
                 raise ValueError("自检未通过：Workbook_Open 启动事件未写入加载项")
-            if f'EGASP_BUILD_VERSION As String = "{version}"' not in workbook.get_module("EGASP_Native"):
-                raise ValueError("自检未通过：加载项内 VBA 版本号与源码版本不一致")
+            if "EGASP_HelpRibbon" not in workbook.get_module("EGASP_Native"):
+                raise ValueError("自检未通过：加载项未写入表格帮助回调")
+        help_file.replace(output.parent / help_file.name)
         addin.replace(output)
 
 
@@ -108,6 +108,10 @@ def main() -> None:
         parser.error(f"EGASP.xlam 已存在，替换已有文件需使用 --replace：{output}")
     _step(f"使用 pyOpenVBA {installed_version('pyopenvba')} 生成 EGASP.xlam（VBA 模块 + 功能区）…")
     try:
+        if args.replace and (output.parent / "egasp_bridge.dll").is_file():
+            from spreadsheet_candidate import validate_bridge_payload
+
+            validate_bridge_payload(output.parent)
         build_xlam(output)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"✗ 生成 EGASP.xlam 失败：{exc}\n")

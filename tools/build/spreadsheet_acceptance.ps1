@@ -56,6 +56,9 @@ function Test-SetupGuidance([string]$step, [string]$language, [bool]$excel, [boo
 
 function Test-InstalledCli($version, [bool]$withPath = $true) {
     if (-not (Test-Path -LiteralPath $guideLink -PathType Leaf)) { throw 'Start menu setup guide link is missing.' }
+    if (-not (Test-Path -LiteralPath (Join-Path $cliDirectory 'EGASP-Spreadsheet-Help.html') -PathType Leaf)) {
+        throw 'Installed spreadsheet help is missing.'
+    }
     $text = Get-Content -LiteralPath $guide -Raw -Encoding UTF8
     foreach ($step in @('VBA', 'Tools > Add-ins', 'Excel Add-ins > Go', 'WinGet', '#NAME?', 'egasp --version')) {
         if (-not $text.Contains($step)) { throw "Installed setup guide is missing: $step" }
