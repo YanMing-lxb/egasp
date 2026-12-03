@@ -53,7 +53,7 @@ jobs:
         with:
           name: shared-native
           path: dist/shared
-      - uses: DecimalTurn/setup-vba@797e4a232699a98507cb4411d5bea3696427ad57 # v0.3.0
+      - uses: DecimalTurn/setup-vba@797e4a232699a98507cb4411d5bea3697427ad57 # v0.3.0
         if: matrix.method == 'excel-com'
         with:
           office-apps: Excel
