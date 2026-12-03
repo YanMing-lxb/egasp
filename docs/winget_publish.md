@@ -20,4 +20,4 @@ winget validate --manifest dist/winget/manifests/y/YanMing-lxb/EGASP/0.3.4
 
 在 egasp 仓库配置 Actions Secret `WINGET_GITHUB_TOKEN`，使用可向维护者的 `winget-pkgs` fork 写入分支并向上游提 PR 的 GitHub 凭据。设置仓库变量 `WINGET_AUTO_SUBMIT=true`。
 
-正式 Release 晋升后，独立的 WinGet job 会下载公开 EXE，核对验收哈希，生成并归档清单，再通过微软签名的 WinGetCreate 提交 PR。同包同版本已有对应的自动 PR 或已入库时，工作流核对 URL 和哈希后跳过提交。若 fork 同步失败，在 GitHub 同步 fork 后重跑 WinGet job。';
+正式 Release 晋升后，独立的 WinGet job 会下载公开 EXE，核对验收哈希，生成并归档清单，再通过微软签名的 WinGetCreate 提交 PR。同包同版本已有对应的自动 PR 或已入库时，工作流核对 URL 和哈希后跳过提交。若 fork 同步失败，在 GitHub 同步 fork 后重跑 WinGet job。

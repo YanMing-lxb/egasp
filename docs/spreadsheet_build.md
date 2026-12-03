@@ -2,7 +2,9 @@
 
 表格加载项使用 CPython 3.15.2、仓库锁定的 NumPy，以及 Python 官网发布页的 Windows x64 嵌入包。构建脚本会检查嵌入包 SHA-256。 [Python 3.15.2](https://www.python.org/downloads/release/python-3152/)
 
-Windows 构建机需要 MSVC x64 和带简体中文语言文件的 Inno Setup（`ISCC.exe` 在 PATH 中）。加载项由 uv 锁定的 pyOpenVBA 从源码生成，构建机无需安装 Excel 或 WPS。保留工作区的 `.venv` 供脚本复制 NumPy。`make build` 首次从 Python 官网获取嵌入 ZIP，通过 SHA-256 校验后保存在 `downloads/`，后续构建复用。可以用 `ARCHIVE=...` 指定现有 ZIP。
+Windows 构建机需要 MSVC x64 和 Inno Setup 6.5 或以上（`ISCC.exe` 在 PATH 中）。加载项由 uv 锁定的 pyOpenVBA 从源码生成，构建机无需安装 Excel 或 WPS。保留工作区的 `.venv` 供脚本复制 NumPy。`make build` 首次从 Python 官网获取嵌入 ZIP，通过 SHA-256 校验后保存在 `downloads/`，后续构建复用。可以用 `ARCHIVE=...` 指定现有 ZIP。
+
+简体中文语言文件来自固定版本的 [Inno Setup 简体中文翻译](https://github.com/kira-96/Inno-Setup-Chinese-Simplified-Translation/tree/1ff90acc4ed4aee82b1cda43253243deee3daed4)，随构建源码提供，许可证见 [MIT 授权](../tools/build/LICENSE-ChineseSimplified.txt)。
 
 ```powershell
 uv sync --locked --no-dev
