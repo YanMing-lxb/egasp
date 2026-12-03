@@ -32,10 +32,18 @@ def test_matches_scalar_core(kind, fraction, temp):
         (1, 0.91, 25, OUT_OF_RANGE),
         (1, 0.1, -35, OUT_OF_RANGE),
         (1, 0.8, 125.0000001, OUT_OF_RANGE),
+        (2, 0.10, 25, OUT_OF_RANGE),
     ],
 )
 def test_rejected_inputs(kind, fraction, temp, status):
     assert evaluate_property(1, kind, fraction, temp) == (status, None)
+
+
+def test_mass_conversion_in_domain_accepted():
+    # 质量 0.902 → 体积 0.89912，在五物性体积域内
+    status, value = evaluate_property(1, 2, 0.902, 25)
+    assert status == SUCCESS
+    assert value == pytest.approx(compile_mixture(0.89912).rho(25), rel=1e-12, abs=1e-12)
 
 
 def test_reference_density_and_temperature_precision():

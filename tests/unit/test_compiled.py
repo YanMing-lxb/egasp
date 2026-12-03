@@ -157,6 +157,67 @@ def test_ac4_array_nan(cm50: CompiledEGMixture) -> None:
 
 
 # ===========================================================================
+# A1: fb 路径 NaN / ±Inf 拒绝
+# ===========================================================================
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+def test_fb_nonfinite_rejected(eg: EGASP, bad: float) -> None:
+    with pytest.raises(InvalidInputError):
+        eg.fb_props(bad, "volume")
+    with pytest.raises(InvalidInputError):
+        eg.fb_props(bad, "mass")
+    with pytest.raises(InvalidInputError):
+        eg.props(25.0, "volume", bad)
+
+
+# ===========================================================================
+# A2: fb 节点 exact-hit 对齐 compiled 层
+# ===========================================================================
+
+
+def test_fb_exact_hit_node(eg: EGASP) -> None:
+    """0.789 节点直接取节点值：冰点 −46.8 °C、沸点 123.9 °C。"""
+    mass, volume, freezing, boiling = eg.fb_props(0.789, "volume")
+    assert mass == pytest.approx(0.8)
+    assert volume == pytest.approx(0.789)
+    assert freezing == pytest.approx(-46.8)
+    assert boiling == pytest.approx(123.9)
+
+
+def test_fb_missing_node_preserved(eg: EGASP) -> None:
+    """0.736 节点冰点缺值归一为 None，不被相邻节点插值污染。"""
+    mass, volume, freezing, boiling = eg.fb_props(0.736, "volume")
+    assert mass == pytest.approx(0.75)
+    assert volume == pytest.approx(0.736)
+    assert freezing is None
+    assert boiling == pytest.approx(120.0)
+
+
+def test_fb_non_node_interval(eg: EGASP) -> None:
+    """非节点区间走线性插值；查询体积分数原样返回。"""
+    mass, volume, _freezing, boiling = eg.fb_props(0.76, "volume")
+    assert volume == pytest.approx(0.76)
+    assert np.isfinite(mass)
+    assert np.isfinite(boiling)
+
+
+# ===========================================================================
+# D2: 质量浓度先换算体积，再按五物性体积域 0.1–0.9 判界
+# ===========================================================================
+
+
+def test_mass_conversion_domain(eg: EGASP) -> None:
+    # 质量 0.10 → 体积 0.089，超出体积域下界，拒绝
+    with pytest.raises(PropertyOutOfRangeError):
+        eg.props(25.0, "mass", 0.10)
+    # 质量 0.902 → 体积 0.89912，仍在体积域内，接受
+    mass, volume, _freezing, _boiling, *_ = eg.props(25.0, "mass", 0.902)
+    assert mass == pytest.approx(0.902)
+    assert volume == pytest.approx(0.89912)
+
+
+# ===========================================================================
 # AC-5: 单属性方法
 # ===========================================================================
 

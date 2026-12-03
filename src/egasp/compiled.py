@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Final, NamedTuple
+from typing import Final
 
 import numpy as np
 
@@ -49,19 +49,6 @@ _N_PROPS: Final[int] = 5
 
 
 # ---------------------------------------------------------------------------
-# 属性结果容器（标量 / 小批量查询的便捷返回）
-# ---------------------------------------------------------------------------
-
-
-class PropsScalar(NamedTuple):
-    rho: float
-    cp: float
-    h: float
-    k: float
-    mu: float
-
-
-# ---------------------------------------------------------------------------
 # 主要数据类
 # ---------------------------------------------------------------------------
 
@@ -87,7 +74,6 @@ class CompiledEGMixture:
     # --- 公共有效域（五物性同时有效）---
     Tmin: float
     Tmax: float
-    validity: bool  # 整个 [Tmin, Tmax] 内五物性均无 NaN
     # --- 每属性独立有效温度节点索引 ---
     valid_start_idx: np.ndarray  # (5,) 每属性第一个有效 T 节点索引
     valid_end_idx: np.ndarray  # (5,) 每属性最后一个有效 T 节点索引
@@ -95,7 +81,6 @@ class CompiledEGMixture:
     h_valid_idx: np.ndarray  # h 有效的温度节点索引切片
     hmin: float
     hmax: float
-    h_mono: bool  # 编译阶段验证：h_valid 是否严格单调递增
     # --- fb 值 ---
     freezing_point: float | None
     boiling_point: float | None
@@ -159,10 +144,6 @@ class CompiledEGMixture:
         lo = self.table[_PROP_IDX_MU, idx]
         hi = self.table[_PROP_IDX_MU, idx + 1]
         out[...] = lo + (hi - lo) * w
-
-    def h_from_T(self, T: float | np.ndarray) -> float | np.ndarray:
-        """h(T) — evaluate 的 h 列别名。"""
-        return self.h(T)
 
     # ------------------------------------------------------------------
     # 焓反解（legacy-linear 模式）
@@ -468,8 +449,6 @@ def _compile_mixture_cached(concentration: float, temp_unit: str) -> CompiledEGM
     # Tmin/Tmax 以查询单位表示（K 编译时已含 +273.15 偏移）
     Tmin = float(TEMP_NODES[common_start]) + t_offset
     Tmax = float(TEMP_NODES[common_end]) + t_offset
-    # validity = 全部 33 节点均有效
-    validity = bool(common_start == 0 and common_end == len(TEMP_NODES) - 1)
 
     # ---- temperature_from_h 专用 ----------------------------------------
     # h 有效 slice（跳过前导/尾随 NaN）
@@ -487,8 +466,7 @@ def _compile_mixture_cached(concentration: float, temp_unit: str) -> CompiledEGM
     h_valid_vals = h_row[h_valid_idx]
     if len(h_valid_vals) < 2:
         raise CompilationError(f"浓度 {conc_used} 下有效焓节点不足 2 个，无法反解")
-    h_mono = bool(np.all(np.diff(h_valid_vals) > 0))
-    if not h_mono:
+    if not np.all(np.diff(h_valid_vals) > 0):
         raise CompilationError(f"浓度 {conc_used} 下焓数据非严格单调递增，无法安全反解")
     hmin = float(h_valid_vals[0])
     hmax = float(h_valid_vals[-1])
@@ -515,13 +493,11 @@ def _compile_mixture_cached(concentration: float, temp_unit: str) -> CompiledEGM
         h_nodes=h_nodes,
         Tmin=Tmin,
         Tmax=Tmax,
-        validity=validity,
         valid_start_idx=valid_start_idx,
         valid_end_idx=valid_end_idx,
         h_valid_idx=h_valid_idx,
         hmin=hmin,
         hmax=hmax,
-        h_mono=h_mono,
         freezing_point=freezing_point,
         boiling_point=boiling_point,
         mass_fraction=mass_fraction,
