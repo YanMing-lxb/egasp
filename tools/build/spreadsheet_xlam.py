@@ -1,13 +1,14 @@
 # /// script
 # requires-python = ">=3.15"
-# dependencies = ["pywin32>=305; sys_platform == 'win32'"]
+# dependencies = ["pyopenvba>=6.6.0"]
 # ///
-"""在受控 Excel 环境生成 EGASP 表格加载项。"""
+"""从 VBA 源码生成 EGASP 表格加载项。"""
 
 import argparse
 import runpy
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,7 +28,7 @@ End Sub
 """
 
 
-def add_ribbon(output: Path, version: str | None = None) -> None:
+def add_ribbon(output: Path, version: str) -> None:
     temp = output.with_suffix(".zip")
     try:
         with ZipFile(output) as source, ZipFile(temp, "w") as destination:
@@ -48,7 +49,7 @@ def add_ribbon(output: Path, version: str | None = None) -> None:
                         PartName=f"/{RIBBON_PART}", ContentType="application/xml",
                     )
                     data = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
-                elif item.filename == "docProps/core.xml" and version is not None:
+                elif item.filename == "docProps/core.xml":
                     root = ET.fromstring(data)
                     description = root.find(f"{{{DC_NS}}}description")
                     if description is None:
@@ -71,37 +72,26 @@ def module_source(version: str) -> str:
 
 
 def build_xlam(output: Path) -> None:
-    from win32com.client import DispatchEx
+    from pyopenvba import ExcelFile
 
     version = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
-    excel = DispatchEx("Excel.Application")
-    try:
-        excel.DisplayAlerts = False
-        workbook = excel.Workbooks.Add()
-        try:
-            component = workbook.VBProject.VBComponents.Add(1)
-            component.Name = "EGASP_Native"
-            component.CodeModule.AddFromString(module_source(version))
-            document = workbook.VBProject.VBComponents.Item(workbook.CodeName)
-            document.CodeModule.AddFromString(OPEN_EVENT)
-            workbook.BuiltinDocumentProperties("Comments").Value = f"EGASP build {version}"
-            workbook.IsAddin = True
-            workbook.SaveAs(str(output), FileFormat=55)
-        finally:
-            workbook.Close(False)
-    finally:
-        excel.Quit()
-
-    add_ribbon(output)
-    with ZipFile(output) as package:
-        if package.getinfo("xl/vbaProject.bin").file_size == 0:
-            raise ValueError("加载项的 VBA 项目为空")
-        ET.fromstring(package.read(RIBBON_PART))
+    with TemporaryDirectory(dir=output.parent) as staging:
+        addin = Path(staging) / output.name
+        with ExcelFile.create_new(addin) as workbook:
+            workbook.vba_project().rename_module("Module1", "EGASP_Native")
+            workbook.set_module("EGASP_Native", module_source(version))
+            workbook.set_module("ThisWorkbook", OPEN_EVENT)
+            workbook.save()
+        add_ribbon(addin, version)
+        with ExcelFile(addin) as workbook:
+            if "Workbook_Open" not in workbook.get_module("ThisWorkbook"):
+                raise ValueError("工作簿启动事件没有写入加载项")
+            if f'EGASP_BUILD_VERSION As String = "{version}"' not in workbook.get_module("EGASP_Native"):
+                raise ValueError("加载项 VBA 版本不一致")
+        addin.replace(output)
 
 
 def main() -> None:
-    from pywintypes import com_error
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
@@ -110,7 +100,7 @@ def main() -> None:
         parser.error("请在载荷目录中指定尚不存在的 EGASP.xlam")
     try:
         build_xlam(output)
-    except (com_error, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         parser.exit(1, f"生成 EGASP.xlam 失败：{exc}\n")
 
 

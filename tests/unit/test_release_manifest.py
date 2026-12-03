@@ -11,19 +11,20 @@ spec = spec_from_file_location("release_manifest", Path(__file__).resolve().pare
 manifest = module_from_spec(spec)
 spec.loader.exec_module(manifest)
 
-IDENTITY = {"schema": 1, "version": "0.3.4", "commit": "a" * 40}
+IDENTITY = {"schema": 2, "version": "0.3.4", "commit": "a" * 40}
 
 
 @pytest.fixture
 def staged(tmp_path):
+    directory = tmp_path / "assets"
+    directory.mkdir()
+    records = tmp_path / "records"
     version = IDENTITY["version"]
     for name in manifest.base_names(version):
-        (tmp_path / name).write_text(name, encoding="ascii")
-    installer = tmp_path / manifest.installer_name(version)
+        (directory / name).write_text(name, encoding="ascii")
+    installer = directory / manifest.installer_name(version)
     installer.write_bytes(b"exact installer bytes")
-    native = tmp_path / "native.zip"
-    native.write_bytes(b"exact runtime bytes")
-    manifest.make_candidate(tmp_path, IDENTITY, native)
+    manifest.make_candidate(directory, records, IDENTITY)
     profiles = {
         name: {
             "hosts": dict.fromkeys(hosts, "x64 12.34.56"),
@@ -31,21 +32,25 @@ def staged(tmp_path):
         }
         for name, hosts in manifest.PROFILES.items()
     }
-    report = {**IDENTITY, "native_sha256": manifest.digest(native), "installer_sha256": manifest.digest(installer),
-              "profiles": profiles}
-    manifest.write_json(tmp_path / "office-acceptance.json", report)
-    native.unlink()
-    return tmp_path, installer, report
+    report = {**IDENTITY, "installer_sha256": manifest.digest(installer), "profiles": profiles}
+    manifest.write_json(records / "office-acceptance.json", report)
+    return directory, records, installer, report
 
 
 def test_release_accepts_complete_candidate(staged):
-    directory, installer, _ = staged
-    assert manifest.verify_release(directory, IDENTITY)[installer.name] == manifest.digest(installer)
+    directory, records, installer, _ = staged
+    files = manifest.verify_release(directory, records, IDENTITY)
+    assert set(files) == {
+        "egasp-0.3.4-py3-none-any.whl",
+        "egasp-0.3.4.tar.gz",
+        "egasp-0.3.4-windows-x64.exe",
+    }
+    assert files[installer.name] == manifest.digest(installer)
 
 
-@pytest.mark.parametrize("mutation", ["missing", "tampered", "unverified", "commit", "native"])
+@pytest.mark.parametrize("mutation", ["missing", "tampered", "unverified", "commit", "installer-hash", "old-7z", "portable-zip"])
 def test_release_rejects_incomplete_or_mismatched_candidate(staged, mutation):
-    directory, installer, report = staged
+    directory, records, installer, report = staged
     if mutation == "missing":
         installer.unlink()
     elif mutation == "tampered":
@@ -54,15 +59,19 @@ def test_release_rejects_incomplete_or_mismatched_candidate(staged, mutation):
         report["profiles"]["wps-only"]["checks"]["restart"] = False
     elif mutation == "commit":
         report["commit"] = "b" * 40
+    elif mutation == "installer-hash":
+        report["installer_sha256"] = "c" * 64
+    elif mutation == "old-7z":
+        (directory / "egasp-v0.3.4.7z").write_bytes(b"old package")
     else:
-        report["native_sha256"] = "c" * 64
-    manifest.write_json(directory / "office-acceptance.json", report)
+        (directory / "egasp-0.3.4-windows-x64.zip").write_bytes(b"old portable CLI")
+    manifest.write_json(records / "office-acceptance.json", report)
     with pytest.raises((ValueError, FileNotFoundError)):
-        manifest.verify_release(directory, IDENTITY)
+        manifest.verify_release(directory, records, IDENTITY)
 
 
 def test_pypi_retry_only_uploads_missing_files(staged, monkeypatch):
-    directory, _, _ = staged
+    directory, _, _, _ = staged
     wheel = directory / "egasp-0.3.4-py3-none-any.whl"
     data = {"urls": [{"filename": wheel.name, "digests": {"sha256": manifest.digest(wheel)}}]}
     monkeypatch.setattr(manifest, "urlopen", lambda *_, **__: io.StringIO(json.dumps(data)))

@@ -1,0 +1,112 @@
+name: Release packaging dry run
+on:
+  push:
+    branches: [codex/hosted-installer-trial-20261203]
+permissions:
+  contents: read
+jobs:
+  build-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.15.2'
+      - run: uv build --out-dir dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-package-distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  build-installer:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.15.2'
+      - name: Prepare Inno Setup
+        shell: pwsh
+        run: |
+          $compiler = Get-Item "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $compiler.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
+          $language = Join-Path $compiler.DirectoryName 'Languages\ChineseSimplified.isl'
+          if (-not (Test-Path -LiteralPath $language)) {
+            $uri = 'https://raw.githubusercontent.com/kira-96/Inno-Setup-Chinese-Simplified-Translation/1ff90acc4ed4aee82b1cda43253243deee3daed4/ChineseSimplified.isl'
+            $download = Join-Path $env:RUNNER_TEMP 'ChineseSimplified.isl'
+            Invoke-WebRequest -Uri $uri -OutFile $download
+            if ((Get-FileHash -LiteralPath $download).Hash -ne 'bf0751fa176569c6faa2f6e17ed3734617bef325d5cc06eae030fdd0258ee778') {
+              throw 'Inno Setup Simplified Chinese messages hash mismatch.'
+            }
+            Copy-Item -LiteralPath $download -Destination $language
+          }
+      - run: uv sync --locked --no-dev
+      - name: Build and exercise the Windows installer
+        shell: pwsh
+        run: |
+          ./tools/build/spreadsheet.ps1 -Payload dist/payload -Output dist/installer
+          $installer = Get-Item dist/installer/egasp-*-windows-x64.exe
+          ./tools/build/spreadsheet_acceptance.ps1 -Installer $installer.FullName -Profile cli-only -Output dist/installer-smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          path: dist/installer/*.exe
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && hashFiles('dist/installer-smoke/*.log') != '' }}
+        with:
+          name: windows-build-evidence
+          path: |
+            dist/payload/EGASP.xlam
+            dist/installer/*.sha256
+            dist/installer-smoke/*.log
+          overwrite: true
+
+
+  verify-candidate:
+    needs: [build-package, build-installer]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.15.2'
+      - uses: actions/download-artifact@v8
+        with:
+          name: python-package-distributions
+          path: assets/
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installer
+          path: assets/
+      - name: Verify release set and produce Winget preview
+        run: |
+          set -euo pipefail
+          tag="v$(uv run --no-project python -c "import runpy; print(runpy.run_path('src/egasp/version.py')['__version__'])")"
+          uv run --no-project python tools/release/manifest.py candidate assets --records records --tag "$tag"
+          uv run --no-project python tools/release/manifest.py office-template assets --records records --tag "$tag"
+          sha=$(sha256sum assets/*.exe | cut -d ' ' -f 1)
+          uv run --no-project python tools/release/winget.py "$tag" records/winget --sha256 "$sha" --installer assets/*.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-dry-run-records
+          path: records/
+
+  workflow-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11

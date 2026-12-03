@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Bridge','Office','All')][string]$Mode = 'All',
+    [ValidateSet('Bridge','Installer','All')][string]$Mode = 'All',
     [string]$Payload,
     [string]$Archive,
     [string]$Output = 'dist',
@@ -8,21 +8,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if (-not $Payload) {
-    if ($Mode -ne 'All') { throw 'Supply -Payload in Bridge or Office mode.' }
+    if ($Mode -ne 'All') { throw 'Supply -Payload in Bridge or Installer mode.' }
     $Payload = Join-Path 'dist' ('spreadsheet-build-' + [guid]::NewGuid().ToString('N'))
 }
 $payloadPath = [IO.Path]::GetFullPath($Payload)
 $outputPath = [IO.Path]::GetFullPath($Output)
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $uv = (Get-Command uv.exe -CommandType Application | Select-Object -First 1).Source
-$run = @('run', '--locked', '--python', '3.15.2')
+$run = @('--no-config', 'run', '--python', '3.15.2')
 $offlineBuild = $Offline -or $env:UV_OFFLINE -in @('1', 'true', 'yes', 'on')
 if ($offlineBuild) { $run += '--offline' }
 $offlineArg = if ($offlineBuild) { ' --offline' } else { '' }
 
 Push-Location $root
 try {
-    if ($Mode -ne 'Office') {
+    if ($Mode -ne 'Installer') {
         $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
         $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
         if (-not $vs) { throw 'MSVC x64 Build Tools were not found.' }
@@ -43,11 +43,11 @@ try {
     }
     if ($Mode -ne 'Bridge') {
         $addin = Join-Path $payloadPath 'EGASP.xlam'
-        $addinArgs = @('--no-config') + $run + @('--script', 'tools/build/spreadsheet_xlam.py', '--output', $addin)
+        $addinArgs = $run + @('--locked', '--script', 'tools/build/spreadsheet_xlam.py', '--output', $addin)
         & $uv @addinArgs
         if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $addin)) { throw "XLAM build failed ($LASTEXITCODE)." }
         $installerArgs = $run + @(
-            'python', 'tools/build/spreadsheet_candidate.py', '--payload', $payloadPath, '--output', $outputPath
+            '--no-project', 'python', 'tools/build/spreadsheet_candidate.py', '--payload', $payloadPath, '--output', $outputPath
         )
         & $uv @installerArgs
         if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $outputPath -PathType Container)) {
