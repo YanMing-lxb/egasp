@@ -1,0 +1,128 @@
+name: Hosted installer comparison
+
+on:
+  push:
+    branches: [codex/hosted-installer-trial-20261203]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15.2'
+      - run: uv sync --locked --dev
+      - uses: ./.github/actions/build-spreadsheet
+      - name: Archive the shared native payload
+        run: |
+          $files = Get-ChildItem dist/spreadsheet-release -Force | Where-Object Name -ne 'build'
+          Compress-Archive -LiteralPath $files.FullName -DestinationPath dist/native.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shared-native
+          path: dist/native.zip
+          if-no-files-found: error
+
+  build:
+    needs: native
+    runs-on: windows-2025
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [excel-com, pyopenvba]
+    env:
+      BUILD_METHOD: ${{ matrix.method }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15.2'
+      - uses: actions/download-artifact@v8
+        with:
+          name: shared-native
+          path: dist/shared
+      - uses: DecimalTurn/setup-vba@797e4a232699a98507cb4411d5bea3696427ad57 # v0.3.0
+        if: matrix.method == 'excel-com'
+        with:
+          office-apps: Excel
+          office-language: en-us
+      - name: Find Inno Setup
+        run: |
+          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            $compiler = Get-Item "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            $compiler.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
+          }
+      - name: Build the XLAM and installer
+        timeout-minutes: 10
+        run: |
+          Expand-Archive dist/shared/native.zip -DestinationPath dist/payload
+          if ($env:BUILD_METHOD -eq 'excel-com') {
+            uv run --locked --script tools/build/spreadsheet_xlam.py --output dist/payload/EGASP.xlam
+          } else {
+            uv run --locked --script tools/build/spreadsheet_xlam_trial.py dist/payload/EGASP.xlam
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --locked python tools/build/spreadsheet_candidate.py --payload dist/payload --output dist/installer
+      - name: Record build metadata
+        run: |
+          $compiler = Get-Command ISCC.exe
+          $installer = Get-Item dist/installer/egasp-*-windows-x64.exe
+          [ordered]@{
+            commit = $env:GITHUB_SHA
+            method = $env:BUILD_METHOD
+            compiler_version = (Get-Item $compiler.Source).VersionInfo.ProductVersion
+            office_platform = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue).Platform
+            office_version = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue).VersionToReport
+            pyopenvba_version = if ($env:BUILD_METHOD -eq 'pyopenvba') { '6.6.0' }
+            native_sha256 = (Get-FileHash dist/shared/native.zip).Hash
+            xlam_sha256 = (Get-FileHash dist/payload/EGASP.xlam).Hash
+            installer_sha256 = (Get-FileHash $installer.FullName).Hash
+          } | ConvertTo-Json | Set-Content dist/installer/build.json
+          Copy-Item dist/payload/EGASP.xlam dist/installer/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.method }}
+          path: dist/installer/
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'failure') }}
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [excel-com, pyopenvba]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer-${{ matrix.method }}
+          path: dist/installer
+      - name: Exercise the installer without Office
+        run: |
+          $installer = Get-Item dist/installer/egasp-*-windows-x64.exe
+          $expected = (Get-Content dist/installer/build.json -Raw | ConvertFrom-Json).installer_sha256
+          if ((Get-FileHash $installer.FullName).Hash -ne $expected) { throw 'Installer hash mismatch.' }
+          ./tools/build/spreadsheet_acceptance.ps1 -Installer $installer.FullName -Profile cli-only -Output dist/smoke
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && hashFiles('dist/smoke/*.log') != '' }}
+        with:
+          name: smoke-${{ matrix.method }}
+          path: dist/smoke/*.log
+          if-no-files-found: error

@@ -56,12 +56,9 @@ dev = [
     "babel>=2.18.0",
     "packaging>=26.4",
     "pillow>=13.0.0",
-    "pyinstaller>=6.22.3",
     "pytest>=9.2.0",
-    "pytest-benchmark>=5.3.1",
     "setuptools>=84.2.1",
 ]
-excel = ["pywin32>=305; sys_platform == 'win32'"]
 
 [[tool.uv.index]]
 name = "pypi"
@@ -91,9 +88,7 @@ dev = [
     "babel>=2.18.0",
     "packaging>=26.4",
     "pillow>=13.0.0",
-    "pyinstaller>=6.22.3",
     "pytest>=9.2.0",
-    "pytest-benchmark>=5.3.1",
     "setuptools>=84.2.1",
 ]
 

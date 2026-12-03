@@ -10,14 +10,12 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZipFile
 
-from pywintypes import com_error
-from win32com.client import DispatchEx
-
 ROOT = Path(__file__).resolve().parents[2]
-ADDIN_SOURCE = ROOT / "excel_addin/native"
+ADDIN_SOURCE = ROOT / "addin"
 REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 RIBBON_PART = "customUI/customUI14.xml"
+DC_NS = "http://purl.org/dc/elements/1.1/"
 OPEN_EVENT = """Option Explicit
 
 Private Sub Workbook_Open()
@@ -28,7 +26,7 @@ End Sub
 """
 
 
-def add_ribbon(output: Path) -> None:
+def add_ribbon(output: Path, version: str | None = None) -> None:
     temp = output.with_suffix(".zip")
     try:
         with ZipFile(output) as source, ZipFile(temp, "w") as destination:
@@ -49,6 +47,13 @@ def add_ribbon(output: Path) -> None:
                         PartName=f"/{RIBBON_PART}", ContentType="application/xml",
                     )
                     data = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
+                elif item.filename == "docProps/core.xml" and version is not None:
+                    root = ET.fromstring(data)
+                    description = root.find(f"{{{DC_NS}}}description")
+                    if description is None:
+                        description = ET.SubElement(root, f"{{{DC_NS}}}description")
+                    description.text = f"EGASP build {version}"
+                    data = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
                 destination.writestr(item, data)
             destination.write(ADDIN_SOURCE / "customUI.xml", RIBBON_PART)
         temp.replace(output)
@@ -56,7 +61,15 @@ def add_ribbon(output: Path) -> None:
         temp.unlink(missing_ok=True)
 
 
+def module_source(version: str) -> str:
+    return (ADDIN_SOURCE / "EGASP_Native.bas").read_text(encoding="ascii").replace(
+        "Option Explicit\n", f'Option Explicit\nPrivate Const EGASP_BUILD_VERSION As String = "{version}"\n', 1,
+    )
+
+
 def build_xlam(output: Path) -> None:
+    from win32com.client import DispatchEx
+
     version = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
     excel = DispatchEx("Excel.Application")
     try:
@@ -65,11 +78,7 @@ def build_xlam(output: Path) -> None:
         try:
             component = workbook.VBProject.VBComponents.Add(1)
             component.Name = "EGASP_Native"
-            source = ADDIN_SOURCE / "EGASP_Native.bas"
-            code = source.read_text(encoding="ascii").replace(
-                "Option Explicit\n", f'Option Explicit\nPrivate Const EGASP_BUILD_VERSION As String = "{version}"\n', 1,
-            )
-            component.CodeModule.AddFromString(code)
+            component.CodeModule.AddFromString(module_source(version))
             document = workbook.VBProject.VBComponents.Item(workbook.CodeName)
             document.CodeModule.AddFromString(OPEN_EVENT)
             workbook.BuiltinDocumentProperties("Comments").Value = f"EGASP build {version}"
@@ -88,6 +97,8 @@ def build_xlam(output: Path) -> None:
 
 
 def main() -> None:
+    from pywintypes import com_error
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()

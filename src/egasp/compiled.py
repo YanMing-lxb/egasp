@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Final, NamedTuple
+from typing import Final
 
 import numpy as np
 
@@ -46,19 +46,6 @@ _PROP_IDX_H: Final[int] = 2
 _PROP_IDX_K: Final[int] = 3
 _PROP_IDX_MU: Final[int] = 4
 _N_PROPS: Final[int] = 5
-
-
-# ---------------------------------------------------------------------------
-# 属性结果容器（标量 / 小批量查询的便捷返回）
-# ---------------------------------------------------------------------------
-
-
-class PropsScalar(NamedTuple):
-    rho: float
-    cp: float
-    h: float
-    k: float
-    mu: float
 
 
 # ---------------------------------------------------------------------------

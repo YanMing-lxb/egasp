@@ -3,7 +3,9 @@
     [Parameter(Mandatory)][string]$AppDirectory,
     [string]$Payload,
     [string]$Version,
-    [string]$LogFile
+    [string]$LogFile,
+    [ValidateSet('both', 'excel', 'wps', 'none')][string]$HostSelection = 'both',
+    [ValidateSet('yes', 'no')][string]$CliPath = 'yes'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,6 +25,11 @@ function Write-InstallLog($message) {
         Add-Content -LiteralPath $LogFile -Value $message -Encoding UTF8
     }
 }
+$phaseTimer = [Diagnostics.Stopwatch]::StartNew()
+function Write-Phase([string]$phase) {
+    Write-InstallLog ("TIMING {0}={1} ms" -f $phase, $phaseTimer.ElapsedMilliseconds)
+    $phaseTimer.Restart()
+}
 trap {
     Write-InstallLog $_.Exception.Message
     exit 1
@@ -33,6 +40,41 @@ $addin = Join-Path $target 'EGASP.xlam'
 $ownership = 'EGASP-LICENSE.txt'
 $inventoryName = '.egasp-install.json'
 $wpsMacroKey = 'Software\Kingsoft\Office\6.0\et\LoadMacros'
+
+function Get-UserPath {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+    if ($null -eq $key) { return @{ Exists = $false } }
+    try {
+        if ($key.GetValueNames() -notcontains 'Path') { return @{ Exists = $false } }
+        $kind = $key.GetValueKind('Path')
+        if ($kind -notin @('String', 'ExpandString')) { throw 'The current user PATH is not a registry string.' }
+        return @{
+            Exists = $true
+            Value = $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            Kind = $kind
+        }
+    } finally {
+        $key.Dispose()
+    }
+}
+
+function Write-UserPath($state) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    try {
+        if ($state.Exists) { $key.SetValue('Path', $state.Value, $state.Kind) }
+        else { $key.DeleteValue('Path', $false) }
+    } finally {
+        $key.Dispose()
+    }
+}
+
+function Find-CliPath($entries) {
+    for ($i = 0; $i -lt $entries.Count; $i++) {
+        $entry = [Environment]::ExpandEnvironmentVariables($entries[$i].Trim().Trim('"')).TrimEnd([char]'\')
+        if ($entry -eq $target.TrimEnd([char]'\')) { return $i }
+    }
+    return -1
+}
 
 function Get-CompatibleApplications {
     foreach ($id in 'Excel.Application', 'ket.Application') {
@@ -47,19 +89,49 @@ function Get-CompatibleApplications {
         $command = $server.GetValue('')
         if ($command -notmatch '^"([^"]+)"|^(.+?\.exe)(?:\s|$)') { continue }
         $executable = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
-        $file = [IO.File]::OpenRead($executable)
-        $reader = New-Object IO.BinaryReader $file
         try {
-            $file.Position = 60
-            $file.Position = $reader.ReadInt32()
-            if ($reader.ReadUInt32() -eq 0x4550 -and $reader.ReadUInt16() -eq 0x8664) {
-                $id
-            } else {
-                Write-InstallLog "${label}: detected, but requires an x64 installation."
+            $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($executable))
+            try {
+                $reader.BaseStream.Position = 60
+                $reader.BaseStream.Position = $reader.ReadInt32()
+                if ($reader.ReadUInt32() -eq 0x4550 -and $reader.ReadUInt16() -eq 0x8664) {
+                    $productVersion = (Get-Item -LiteralPath $executable).VersionInfo
+                    [pscustomobject]@{ Id = $id; OfficeVersion = "$($productVersion.ProductMajorPart).$($productVersion.ProductMinorPart)" }
+                } else {
+                    Write-InstallLog "${label}: detected, but requires an x64 installation."
+                }
+            } finally {
+                $reader.Dispose()
             }
-        } finally {
-            $reader.Dispose()
+        } catch {
+            Write-InstallLog "${label}: could not inspect the registered executable ($($_.Exception.Message))."
         }
+    }
+}
+
+function Test-ExcelStartupRegistration([string]$officeVersion) {
+    $base = "Software\Microsoft\Office\$officeVersion\Excel"
+    $disabled = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$base\Resiliency\DisabledItems")
+    if ($null -ne $disabled) {
+        try {
+            if ($disabled.ValueCount -gt 0) { return $false }
+        } finally { $disabled.Dispose() }
+    }
+    $options = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$base\Options")
+    if ($null -eq $options) { return $false }
+    try {
+        $matchesAddin = 0
+        foreach ($name in $options.GetValueNames()) {
+            if ($name -notmatch '^OPEN\d*$') { continue }
+            $value = $options.GetValue($name)
+            if ($value -isnot [string] -or $value -notmatch 'EGASP\.xlam"?\s*$') { continue }
+            $path = ($value -replace '^\s*/R\s+', '').Trim().Trim('"')
+            if ($path -ne $addin) { return $false }
+            $matchesAddin++
+        }
+        return $matchesAddin -eq 1
+    } finally {
+        $options.Dispose()
     }
 }
 
@@ -167,6 +239,11 @@ function Copy-UnmanagedFiles([string]$directory, [string]$previous, $inventory) 
     foreach ($file in (Get-TreeFiles $previous)) {
         $relative = $file.Substring($previous.Length + 1)
         if ($relative -eq $inventoryName -or $inventory.files -contains $relative) { continue }
+        # 内置 Python 可能为清单中的模块生成字节码，这些缓存不属于用户文件。
+        if ($relative -match '^packages\\(?<directory>.*\\)?__pycache__\\(?<module>[^\\]+)\.cpython-\d+(?:\.opt-[12])?\.pyc$') {
+            $source = "packages\$($Matches.directory)$($Matches.module).py"
+            if ($inventory.files -contains $source) { continue }
+        }
         $destination = Join-Path $directory $relative
         if (Test-Path -LiteralPath $destination) { throw "An unmanaged file conflicts with the new package: $relative" }
         $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
@@ -197,21 +274,21 @@ function Restore-Registration($states) {
     }
 }
 
-$ids = @(Get-CompatibleApplications)
+$applications = @(Get-CompatibleApplications)
+$ids = @($applications | ForEach-Object { $_.Id })
 Write-InstallLog "PowerShell x64=$([Environment]::Is64BitProcess); hosts=$($ids -join ', ')"
-# Excel COM 的 Quit 返回后，后台进程可能还需要数秒释放文件。
-foreach ($process in (Get-Process EXCEL,et -ErrorAction SilentlyContinue)) {
-    if ($process.MainWindowHandle -ne 0 -or -not $process.WaitForExit(5000)) {
-        throw 'Close Excel and WPS Spreadsheet before updating EGASP.'
-    }
-}
+$requested = @(
+    if ($HostSelection -in @('both', 'excel')) { 'Excel.Application' }
+    if ($HostSelection -in @('both', 'wps')) { 'ket.Application' }
+)
+$selected = @($ids | Where-Object { $Action -eq 'Install' -and $requested -contains $_ })
+Write-Phase 'detect-hosts'
 $states = [ordered]@{}
 $installing = $Action -eq 'Install'
-if ($installing -and $ids.Count -eq 0) { throw 'No compatible Windows x64 Excel or WPS Spreadsheet installation was found.' }
 $stagedFiles = @()
 if ($installing) {
     if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Missing package version.' }
-    foreach ($name in 'EGASP.xlam', 'egasp_bridge.dll', 'python315.dll', $ownership) {
+    foreach ($name in 'egasp.exe', 'EGASP.xlam', 'egasp_bridge.dll', 'python315.dll', $ownership) {
         if (-not (Test-Path -LiteralPath (Join-Path $Payload $name) -PathType Leaf)) {
             throw "Incomplete installation payload: $name"
         }
@@ -220,7 +297,7 @@ if ($installing) {
     $stagedFiles = @(Get-TreeFiles $Payload | ForEach-Object { $_.Substring($Payload.Length + 1) })
     if ($stagedFiles -contains $inventoryName) { throw 'Package contains a reserved inventory name.' }
 }
-$inventory = @{ files = @(); hosts = @() }
+$inventory = @{ files = @(); hosts = @(); ownsCliPath = $false }
 if (Test-Path -LiteralPath $target) {
     $existing = Get-Item -LiteralPath $target -Force
     if (-not $existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -246,6 +323,34 @@ if (Test-Path -LiteralPath $target) {
 } elseif (-not $installing) {
     exit 0
 }
+$hostProcesses = @(
+    if ($selected -contains 'Excel.Application' -or $inventory.hosts -contains 'Excel.Application') {
+        @{ Name = 'EXCEL'; Label = 'Microsoft Excel' }
+    }
+    if ($selected -contains 'ket.Application' -or $inventory.hosts -contains 'ket.Application') {
+        @{ Name = 'et'; Label = 'WPS Spreadsheet' }
+    }
+)
+foreach ($hostProcess in $hostProcesses) {
+    foreach ($process in (Get-Process -Name $hostProcess.Name -ErrorAction SilentlyContinue)) {
+        # Excel COM 的 Quit 返回后，后台进程可能还要数秒才能释放文件。
+        if ($process.MainWindowHandle -ne 0 -or -not $process.WaitForExit(5000)) {
+            throw "Save your work and close $($hostProcess.Label) before applying the EGASP add-in changes."
+        }
+    }
+}
+$keepExcelRegistration = $false
+if ($installing -and $selected -contains 'Excel.Application' -and $inventory.hosts -contains 'Excel.Application' -and
+    (Test-Path -LiteralPath $addin -PathType Leaf)) {
+    $excel = $applications | Where-Object { $_.Id -eq 'Excel.Application' } | Select-Object -First 1
+    $keepExcelRegistration = Test-ExcelStartupRegistration $excel.OfficeVersion
+}
+$pathBefore = Get-UserPath
+$pathChanged = $false
+$pathOwned = [bool]$inventory.ownsCliPath
+$entries = [Collections.Generic.List[string]]::new()
+if ($pathBefore.Value) { $entries.AddRange([string[]]($pathBefore.Value -split ';')) }
+$pathIndex = Find-CliPath $entries
 $staging = Join-Path $app ('egasp-stage-' + [guid]::NewGuid())
 $backup = Join-Path $app ('egasp-backup-' + [guid]::NewGuid())
 $movedOld = $false
@@ -255,9 +360,12 @@ try {
     if ($installing) {
         Get-ChildItem -LiteralPath $Payload -Force | Copy-Item -Destination $staging -Recurse -Force
     }
-    if (-not $installing) {
-        foreach ($id in $inventory.hosts) {
-            if ($id -eq 'ket.Application' -or $ids -contains $id) { $states[$id] = Set-Addin $id $false }
+    Write-Phase 'stage-files'
+    foreach ($id in $inventory.hosts) {
+        if ((-not $installing -or $selected -notcontains $id) -and
+            ($id -eq 'ket.Application' -or $ids -contains $id)) {
+            $states[$id] = Set-Addin $id $false
+            Write-Phase "unregister-$id"
         }
     }
     if (Test-Path -LiteralPath $target) {
@@ -269,19 +377,54 @@ try {
         Move-Item -LiteralPath $staging -Destination $target
         $movedNew = $true
     }
+    Write-Phase 'swap-files'
     if ($installing) {
-        foreach ($id in $ids) {
+        foreach ($id in $selected) {
+            if ($id -eq 'Excel.Application' -and $keepExcelRegistration) {
+                Write-InstallLog 'Microsoft Excel (x64): kept the existing EGASP startup registration.'
+                Write-Phase 'reuse-Excel.Application'
+                continue
+            }
             $states[$id] = Set-Addin $id $true
             $label = if ($id -eq 'ket.Application') { 'WPS Spreadsheet' } else { 'Microsoft Excel' }
             Write-InstallLog "$label (x64): registered; restart to load EGASP."
+            Write-Phase "register-$id"
         }
-        @{ schema = 1; version = $Version; files = $stagedFiles; hosts = $ids } |
+        if ($CliPath -eq 'yes' -and $pathIndex -lt 0) {
+            $entries.Insert(0, $target)
+            $pathOwned = $true
+            $pathChanged = $true
+        }
+    }
+    if ((-not $installing -or $CliPath -eq 'no') -and $pathOwned) {
+        if ($pathIndex -ge 0) {
+            $entries.RemoveAt($pathIndex)
+            $pathChanged = $true
+        }
+        $pathOwned = $false
+        $pathIndex = -1
+    }
+    if ($pathChanged) {
+        $kind = if ($pathBefore.Exists) { $pathBefore.Kind } else { [Microsoft.Win32.RegistryValueKind]::ExpandString }
+        Write-UserPath @{ Exists = $entries.Count -gt 0; Value = $entries -join ';'; Kind = $kind }
+    }
+    Write-Phase 'user-path'
+    if ($installing) {
+        @{ schema = 1; version = $Version; files = $stagedFiles; hosts = $selected
+           requestedHosts = $requested; ownsCliPath = $pathOwned } |
             ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $target $inventoryName) -Encoding UTF8
+        Write-InstallLog "EGASP-HOSTS:$($selected -join ',')"
+        Write-InstallLog "EGASP-AVAILABLE-HOSTS:$($ids -join ',')"
+        Write-InstallLog "EGASP-CLI-PATH:$($pathOwned -or $pathIndex -ge 0)"
     }
 } catch {
     if ($movedNew) { Move-Item -LiteralPath $target -Destination $staging }
     if ($movedOld) { Move-Item -LiteralPath $backup -Destination $target }
     Restore-Registration $states
+    if ($pathChanged) {
+        try { Write-UserPath $pathBefore }
+        catch { Write-InstallLog "Could not restore user PATH: $_" }
+    }
     Write-InstallLog 'Rollback: previous files restored; see registration warnings if any.'
     throw
 } finally {

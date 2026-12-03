@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import bisect
 import logging
-from typing import Any, ClassVar
+from typing import Any
 
 import numpy as np
 
 from egasp.compiled import compile_mixture
-from egasp.data.egasp_data import EGP
+from egasp.data.egasp_data import (
+    _FB_RAW_MASS_SORTED,
+    _FB_RAW_VOL_SORTED,
+    EGP,
+)
 from egasp.exceptions import (
     EGASPError,
     InvalidInputError,
@@ -22,13 +26,13 @@ from egasp.exceptions import (
     PropertyOutOfRangeError,
 )
 from egasp.validate import (
-    CONC_MAX,
-    CONC_MIN,
     TEMP_MAX,
     TEMP_MIN,
+    check_finite,
     clamp_or_raise,
     normalize_query_type,
     normalize_temp_unit,
+    validate_concentration,
     validate_prop_key,
 )
 
@@ -44,19 +48,17 @@ def _interpolate_linear_static(x1: float, y1: float, x2: float, y2: float, x: fl
     return y1 + (y2 - y1) * (x - x1) / (x2 - x1)
 
 
+def _fb_value(row: list[Any], col: int) -> float | None:
+    """fb 节点取值；缺值（None / NaN）归一为 None。"""
+    value = row[col]
+    if value is None:
+        return None
+    return None if np.isnan(float(value)) else float(value)
+
+
 # ---------------------------------------------------------------------------
 # EGASP 类 — 旧公共 API 保持不变
 # ---------------------------------------------------------------------------
-
-
-_PROP_IDX_MAP: dict[str, int] = {"rho": 0, "cp": 1, "h": 2, "k": 3, "mu": 4}
-_PROP_FN_MAP = {
-    "rho": "rho",
-    "cp": "cp",
-    "h": "h",
-    "k": "k",
-    "mu": "mu",
-}
 
 
 class EGASP:
@@ -68,15 +70,7 @@ class EGASP:
 
     _PROP_KEYS: tuple[str, ...] = ("rho", "cp", "h", "k", "mu")
 
-    _PROP_LABEL: ClassVar[dict[str, str]] = {
-        "rho": "密度",
-        "cp": "比热容",
-        "h": "焓",
-        "k": "导热系数",
-        "mu": "动力粘度",
-    }
-
-    _TYPE_LABEL: ClassVar[dict[str, str]] = {
+    _TYPE_LABEL: dict[str, str] = {
         "volume": "体积浓度",
         "mass": "质量浓度",
     }
@@ -113,7 +107,7 @@ class EGASP:
         egp_key = validate_prop_key(egp_key)
         cm = compile_mixture(float(conc), temp_unit)
         # compiled 的单属性方法已处理 scalar/array 自动分支
-        return getattr(cm, _PROP_FN_MAP[egp_key])(temp)
+        return getattr(cm, egp_key)(temp)
 
     # -- props（compiled 内核委托，一次 evaluate）---------------------------
 
@@ -131,14 +125,15 @@ class EGASP:
         决定温度输入以及冰点 / 沸点的输出单位。
         """
         query_type = normalize_query_type(query_type)
-        query_value = clamp_or_raise(query_value, CONC_MIN, CONC_MAX, param="浓度")
         temp_unit = normalize_temp_unit(temp_unit)
         # 有效域以 °C 为准；K 输入先折算回 °C 做边界检查，再保留原值交给内核
         temp_offset = 273.15 if temp_unit == "K" else 0.0
         celsius = round(query_temp - temp_offset, 6)
         query_temp = clamp_or_raise(celsius, TEMP_MIN, TEMP_MAX, param="温度") + temp_offset
 
+        # 先在 fb 域（0.00–0.95）完成质量↔体积换算，再按五物性体积域 0.1–0.9 判界
         mass, volume, freezing, boiling = self.fb_props(query_value, query_type=query_type)
+        validate_concentration(volume)
 
         cm = compile_mixture(float(volume), temp_unit)
         result = cm.evaluate(float(query_temp))  # (5,)
@@ -163,42 +158,42 @@ class EGASP:
     ) -> tuple[float | None, float | None, float | None, float | None]:
         """按浓度查询冰点 / 沸点 / 质量浓度 / 体积浓度。"""
         query_type = normalize_query_type(query_type)
+        check_finite(query, param="浓度")
 
         data = EGP.get("fb")
         if data is None:
             raise MissingPropertyDataError(message="数据库无冰点/沸点数据")
 
+        arr = _FB_RAW_VOL_SORTED if query_type == "volume" else _FB_RAW_MASS_SORTED
         sort_key = 1 if query_type == "volume" else 0
-        sorted_data = sorted(data, key=lambda row: row[sort_key])
-        sorted_values = np.array([row[sort_key] for row in sorted_data], dtype=np.float64)
+        sorted_values = arr[:, sort_key]
 
         if query < float(sorted_values[0]) or query > float(sorted_values[-1]):
             lo, hi = float(sorted_values[0]), float(sorted_values[-1])
             raise PropertyOutOfRangeError(float(query), lo, hi, param=f"浓度 ({query_type})")
 
+        # 节点精确命中：直接取节点值，不被相邻节点缺值阻断（与 compiled 层对齐）
+        hit = np.flatnonzero(np.isclose(sorted_values, query))
+        if hit.size > 0:
+            row = arr[int(hit[0])]
+            return (_fb_value(row, 0), _fb_value(row, 1), _fb_value(row, 2), _fb_value(row, 3))
+
         idx = bisect.bisect_left(sorted_values, float(query))
-        if idx == 0:
-            idx = 1
-        if idx == len(sorted_data):
-            idx = len(sorted_data) - 1
-
-        prev, curr = sorted_data[idx - 1], sorted_data[idx]
-
-        lo_row = sorted_data[idx - 1]
-        hi_row = sorted_data[idx]
+        idx = max(1, min(idx, len(arr) - 1))
+        prev, curr = arr[idx - 1], arr[idx]
 
         if query_type == "volume":
-            mass = _interp_or_none(prev[1], prev[0], curr[1], curr[0], float(query))
+            mass = _interp_or_none(prev[1], _fb_value(prev, 0), curr[1], _fb_value(curr, 0), float(query))
             volume = float(query)
-            freezing = _interp_or_none(prev[1], prev[2], curr[1], curr[2], float(query))
-            boiling = _interp_or_none(prev[1], prev[3], curr[1], curr[3], float(query))
+            freezing = _interp_or_none(prev[1], _fb_value(prev, 2), curr[1], _fb_value(curr, 2), float(query))
+            boiling = _interp_or_none(prev[1], _fb_value(prev, 3), curr[1], _fb_value(curr, 3), float(query))
         else:
-            volume = _interp_or_none(prev[0], prev[1], curr[0], curr[1], float(query))
+            volume = _interp_or_none(prev[0], _fb_value(prev, 1), curr[0], _fb_value(curr, 1), float(query))
             mass = float(query)
-            freezing = _interp_or_none(prev[0], prev[2], curr[0], curr[2], float(query))
-            boiling = _interp_or_none(prev[0], prev[3], curr[0], curr[3], float(query))
+            freezing = _interp_or_none(prev[0], _fb_value(prev, 2), curr[0], _fb_value(curr, 2), float(query))
+            boiling = _interp_or_none(prev[0], _fb_value(prev, 3), curr[0], _fb_value(curr, 3), float(query))
 
-        self._log_fb_missing_warnings(lo_row, hi_row, query_type)
+        self._log_fb_missing_warnings(prev, curr, query_type)
         return (mass, volume, freezing, boiling)
 
     # -- 日志辅助 -----------------------------------------------------------
@@ -206,8 +201,7 @@ class EGASP:
     def _log_fb_missing_warnings(self, lo_row: tuple[Any, ...], hi_row: tuple[Any, ...], query_type: str) -> None:
         field_names = ["质量浓度", "体积浓度", "冰点", "沸点"]
         for col, name in enumerate(field_names):
-            lo_v, hi_v = lo_row[col], hi_row[col]
-            if None in (lo_v, hi_v):
+            if None in (_fb_value(lo_row, col), _fb_value(hi_row, col)):
                 lo_key = 1 if query_type == "volume" else 0
                 self.logger.warning(
                     "数据库在%s %s ~ %s 范围内 %s 数据缺失",

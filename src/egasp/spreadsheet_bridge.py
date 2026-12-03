@@ -21,19 +21,23 @@ def evaluate_property(prop: int, concentration_type: int, fraction: float, temp_
         return INVALID_ARGUMENT, None
 
     try:
-        fraction = validate_concentration(fraction)
         validate_temperature(temp_c)
         if prop >= 6:
+            # 冰沸点 / 质量↔体积换算走 fb 域（0.00–0.95），不按五物性体积域判界
             mass, volume, freezing, boiling = fb_props(fraction, "volume" if concentration_type == 1 else "mass")
             value = (freezing, boiling, mass, volume)[prop - 6]
             if value is None:
                 return MISSING_DATA, None
             return SUCCESS, value * 100 if prop >= 8 else value
         if concentration_type == 2:
+            # 质量输入先换算体积，再按五物性体积域 0.1–0.9 判界
             _, volume, _, _ = fb_props(fraction, "mass")
             if volume is None:
                 return MISSING_DATA, None
+            validate_concentration(volume)
             fraction = volume
+        else:
+            validate_concentration(fraction)
         mixture = compile_mixture(fraction)
         return SUCCESS, float(getattr(mixture, THERMAL_PROPERTIES[prop - 1])(round(temp_c, 6)))
     except InvalidInputError:

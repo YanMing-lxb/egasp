@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Final
 
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
@@ -10,8 +11,12 @@ from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 # 有效域常量（CLI / 内核 / Excel 层共用，避免多处硬编码）
 # ---------------------------------------------------------------------------
 
+# 五物性表节点覆盖的体积浓度范围（rho/cp/h/k/mu 插值域）
 CONC_MIN: Final[float] = 0.1
 CONC_MAX: Final[float] = 0.9
+# fb 表（冰点 / 沸点 / 质量↔体积换算）覆盖的浓度范围
+FB_CONC_MIN: Final[float] = 0.0
+FB_CONC_MAX: Final[float] = 0.95
 TEMP_MIN: Final[float] = -35.0
 TEMP_MAX: Final[float] = 125.0
 
@@ -69,28 +74,29 @@ def normalize_temp_unit(temp_unit: str) -> str:
     return _TEMP_UNIT_MAP[key]
 
 
-def clamp_or_raise(
-    value: float,
-    lo: float,
-    hi: float,
-    *,
-    param: str = "value",
-    raise_on_out_of_range: bool = True,
-) -> float:
-    """检查 value ∈ [lo, hi]，超范围默认 raise PropertyOutOfRangeError。
+def check_finite(value: float, *, param: str = "value") -> float:
+    """检查 value 为有限数值；NaN / ±Inf 抛 InvalidInputError。"""
+    if not math.isfinite(value):
+        raise InvalidInputError(f"{param} 必须是有限数值，得到 {value!r}")
+    return value
 
-    raise_on_out_of_range=False 时改为 silent clamp（仅用于极少数 legacy 场景）。
-    """
+
+def clamp_or_raise(value: float, lo: float, hi: float, *, param: str = "value") -> float:
+    """检查有限性且 value ∈ [lo, hi]；非有限抛 InvalidInputError，超范围抛 PropertyOutOfRangeError。"""
+    check_finite(value, param=param)
     if value < lo or value > hi:
-        if raise_on_out_of_range:
-            raise PropertyOutOfRangeError(value, lo, hi, param=param)
-        return min(max(value, lo), hi)
+        raise PropertyOutOfRangeError(value, lo, hi, param=param)
     return value
 
 
 def validate_concentration(value: float) -> float:
-    """校验浓度 ∈ [0.1, 0.9]（小数分数），超范围 raise PropertyOutOfRangeError。"""
+    """校验五物性体积浓度 ∈ [0.1, 0.9]（小数分数），超范围 raise PropertyOutOfRangeError。"""
     return clamp_or_raise(value, CONC_MIN, CONC_MAX, param="浓度")
+
+
+def validate_fb_concentration(value: float) -> float:
+    """校验 fb 路径浓度 ∈ [0.0, 0.95]（小数分数），超范围 raise PropertyOutOfRangeError。"""
+    return clamp_or_raise(value, FB_CONC_MIN, FB_CONC_MAX, param="浓度")
 
 
 def validate_temperature(value: float) -> float:

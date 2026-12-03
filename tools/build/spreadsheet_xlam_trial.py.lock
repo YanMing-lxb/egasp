@@ -1,0 +1,15 @@
+version = 1
+revision = 3
+requires-python = ">=3.15"
+
+[manifest]
+requirements = [{ name = "pyopenvba", specifier = "==6.6.0" }]
+
+[[package]]
+name = "pyopenvba"
+version = "6.6.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1b/b4/f15524fece71a33412ef9fc3377d18e33d5b2c7ac0a6155e6b8832140b8b/pyopenvba-6.6.0.tar.gz", hash = "sha256:8c8617f9ffa01002d658efbf10ce6e98d86a521af113101a4ae6653d61b099a5", size = 2327908, upload-time = "2026-10-31T02:38:59.274Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1c/c3/21de4f0e1013f25a0bd8ef2fb6408c6a3d23cfd7ee4a5c627aeb34d498c1/pyopenvba-6.6.0-py3-none-any.whl", hash = "sha256:3c1f370d21f0c57d1f11a69d78896209a14b32da389e7c12b88016ff809b6a47", size = 2222518, upload-time = "2026-10-31T02:38:56.778Z" },
+]
