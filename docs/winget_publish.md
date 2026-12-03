@@ -5,7 +5,7 @@
 ## 首版提交
 
 1. 先完成 [正式发布与验收](release.md)。从 tag 发布页下载 EXE，并与 `verified-release` 工件中的 SHA-256 核对。
-2. 使用公开 EXE 和已验收的 SHA-256 生成三个 YAML 文件。下面的版本和哈希以实际发布为准。
+2. 使用公开 EXE 和已验收的 SHA-256 生成四个 YAML 文件：版本、安装器、默认英文（`en-US`）和简体中文（`zh-CN`）。下面的版本和哈希以实际发布为准。
 
 ```powershell
 uv run --no-project python tools/release/winget.py v0.3.4 dist/winget --sha256 <验收记录的SHA256>

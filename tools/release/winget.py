@@ -18,7 +18,7 @@ from manifest import ROOT, digest, installer_name
 PACKAGE = "YanMing-lxb.EGASP"
 REPOSITORY = "YanMing-lxb/egasp"
 MANIFEST_ROOT = "manifests/y/YanMing-lxb/EGASP"
-SCHEMA = "1.6.0"
+SCHEMA = "1.28.0"
 
 
 def github(path: str):
@@ -66,6 +66,17 @@ License: {project["license"]}
 LicenseUrl: https://github.com/{REPOSITORY}/blob/v{version}/LICENSE
 ShortDescription: Ethylene glycol aqueous solution properties for Excel, WPS Spreadsheet, and the command line.
 ReleaseNotesUrl: https://github.com/{REPOSITORY}/releases/tag/v{version}
+"""),
+        (".locale.zh-CN", "locale", """PackageLocale: zh-CN
+ShortDescription: 适用于 Excel、WPS 表格和命令行的乙二醇水溶液物性查询工具
+Description: |-
+  EGASP 按温度和乙二醇浓度查询水溶液物性，支持质量分数和体积分数。
+  Windows 安装包提供 Excel 和 WPS 表格加载项及命令行工具。
+Tags:
+- 乙二醇
+- 物性查询
+- excel
+- wps
 """),
     ):
         schema = f"https://aka.ms/winget-manifest.{kind}.{SCHEMA}.schema.json"

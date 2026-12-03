@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNTIME_NAME = "python-3.15.2-embed-amd64.zip"
 RUNTIME_URL = f"https://www.python.org/ftp/python/3.15.2/{RUNTIME_NAME}"
 RUNTIME_SHA256 = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
+RUNTIME_BUILD_FILES = {"python.exe", "pythonw.exe", "python3t.dll", "build-details.json"}
 API = """
 int32_t egasp_abi_version(void);
 int32_t egasp_eval(int32_t prop, int32_t conc_type, double fraction, double temp_c,
@@ -72,6 +73,9 @@ def copy_distribution(distribution: importlib.metadata.Distribution, destination
         relative = Path(entry)
         if ".." in relative.parts or relative.suffix == ".pyc":
             continue
+        # 保留 NumPy API 和原生库，只排除各子包随附的自测文件。
+        if relative.parts[0] == "numpy" and "tests" in relative.parts[1:-1]:
+            continue
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(distribution.locate_file(entry), target)
@@ -111,11 +115,16 @@ def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
     with ZipFile(archive) as zf:
         zf.getinfo("python315.dll")
         zf.getinfo("python315.zip")
-        zf.extractall(output)
+        # 私有运行时由 egasp.exe 和桥接 DLL 启动，只使用常规 CPython ABI。
+        zf.extractall(output, members=[name for name in zf.namelist() if name not in RUNTIME_BUILD_FILES])
     packages = output / "packages"
     packages.mkdir()
     (output / "python315._pth").write_text("python315.zip\n.\npackages\n", encoding="ascii")
-    shutil.copytree(ROOT / "src/egasp", packages / "egasp", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(
+        ROOT / "src/egasp",
+        packages / "egasp",
+        ignore=shutil.ignore_patterns("__pycache__", "egasp-icon.svg", "egasp-icon.png", "egasp.ico", "*.po", "*.pot"),
+    )
     shutil.copy2(ROOT / "LICENSE", output / "EGASP-LICENSE.txt")
     copy_distribution(importlib.metadata.distribution("cffi"), packages)
     lock = subprocess.check_output(
