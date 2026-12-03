@@ -46,6 +46,5 @@ int wmain(int argc, wchar_t **argv)
         fputs("Invalid input did not preserve output\n", stderr);
         return 5;
     }
-    printf("EGASP density: %.2f kg/m3\n", value);
     return 0;
 }

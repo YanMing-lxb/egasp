@@ -5,8 +5,6 @@
         <group id="EGASP_Group" label="EGASP">
           <button id="EGASP_Diagnostic" label="运行诊断" imageMso="RefreshStatus"
                   onAction="EGASP_DiagnosticRibbon"/>
-          <button id="EGASP_RepairLinks" label="更新工作簿链接" imageMso="EditLinks"
-                  onAction="EGASP_RepairLinksRibbon"/>
         </group>
       </tab>
     </tabs>

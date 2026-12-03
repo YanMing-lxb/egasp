@@ -153,18 +153,6 @@ Public Function EG_VOL(ByVal concType As String, ByVal concValue As Double, ByVa
     EG_VOL = QueryProperty(9, concType, concValue, temp)
 End Function
 
-Public Function EG_CACHE_STATUS() As String
-    EG_CACHE_STATUS = "VBA result cache disabled (0 entries)"
-End Function
-
-Public Function EG_CLEAR_CACHE() As String
-    EG_CLEAR_CACHE = EG_CACHE_STATUS()
-End Function
-
-Public Function EG_TOGGLE_CACHE(ByVal enabled As Boolean) As String
-    EG_TOGGLE_CACHE = EG_CACHE_STATUS()
-End Function
-
 Public Function EG_INITIALIZE() As String
     Dim result As Variant
     result = EG_RHO("volume", 0.5, 25)
@@ -177,36 +165,4 @@ End Function
 
 Public Sub EGASP_DiagnosticRibbon(ByVal control As Object)
     MsgBox EG_INITIALIZE(), vbInformation, "EGASP"
-End Sub
-
-Public Function EGASP_RepairLegacyLinks() As Long
-    Dim target As Workbook
-    Dim links As Variant
-    Dim link As Variant
-    Dim path As String
-    Dim name As String
-    Set target = Application.ActiveWorkbook
-    If target Is Nothing Then Exit Function
-    If target Is ThisWorkbook Then Exit Function
-    links = target.LinkSources(xlExcelLinks)
-    If Not IsArray(links) Then Exit Function
-
-    For Each link In links
-        path = Replace(CStr(link), "/", "\")
-        name = LCase$(Mid$(path, InStrRev(path, "\") + 1))
-        If name = "egasp addin.xlam" Or name = "egasp.xlam" Then
-            If StrComp(path, ThisWorkbook.FullName, vbTextCompare) <> 0 Then
-                target.ChangeLink CStr(link), ThisWorkbook.FullName, xlLinkTypeExcelLinks
-                EGASP_RepairLegacyLinks = EGASP_RepairLegacyLinks + 1
-            End If
-        End If
-    Next link
-End Function
-
-Public Sub EGASP_RepairLinksRibbon(ByVal control As Object)
-    On Error GoTo Failed
-    MsgBox "EGASP links updated: " & EGASP_RepairLegacyLinks() & ". Save the workbook to keep the changes.", vbInformation, "EGASP"
-    Exit Sub
-Failed:
-    MsgBox Err.Description, vbExclamation, "EGASP"
 End Sub

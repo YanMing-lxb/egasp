@@ -6,8 +6,8 @@
 # ==============================================================================
 
 [build-system]
-# license 用 PEP 639 的 SPDX 表达式，该写法要求 setuptools>=77。
-requires = ["setuptools>=84"]
+# 与开发环境使用同一 setuptools 下限，构建时支持 PEP 639。
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -17,7 +17,7 @@ authors = [
   { name = "焱铭", email = "lxb-yanming@foxmail.com" },
 ]
 description = "乙二醇水溶液属性查询程序 Ethylene Glycol Aqueous Solution Properties Program"
-keywords = ["Ethylene Glycol", "Properties"]
+keywords = ["ethylene glycol", "thermophysical properties", "aqueous solutions"]
 dependencies = [
     "rich>=15.0.0",
     "rich_argparse>=1.8.0",
@@ -27,6 +27,7 @@ dependencies = [
 readme = "README.md"
 requires-python = ">=3.15"
 license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
@@ -41,6 +42,8 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/YanMing-lxb/egasp"
+Documentation = "https://github.com/YanMing-lxb/egasp/blob/main/docs/quickstart.md"
+Changelog = "https://github.com/YanMing-lxb/egasp/blob/main/CHANGELOG.md"
 "Bug Tracker" = "https://github.com/YanMing-lxb/egasp/issues"
 
 [project.scripts]
@@ -56,12 +59,10 @@ dev = [
     "babel>=2.18.0",
     "packaging>=26.4",
     "pillow>=13.0.0",
-    "pyinstaller>=6.22.3",
+    "pyopenvba>=6.6.0",
     "pytest>=9.2.0",
-    "pytest-benchmark>=5.3.1",
     "setuptools>=84.2.1",
 ]
-excel = ["pywin32>=305; sys_platform == 'win32'"]
 
 [[tool.uv.index]]
 name = "pypi"
@@ -77,10 +78,9 @@ include = ["egasp*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-# 运行时需要的非 Python 资源：data 图标、locale 编译产物与模板。
+# 运行时与翻译资源。data 子包中的 Python 模块由包发现收录。
 # 模式以包目录为根，"egasp" 一条即可覆盖 data 子包。
 "egasp" = [
-    "data/*.py",
     "data/*.ico",
     "locale/**/*.mo",
     "locale/**/*.pot",
@@ -91,9 +91,8 @@ dev = [
     "babel>=2.18.0",
     "packaging>=26.4",
     "pillow>=13.0.0",
-    "pyinstaller>=6.22.3",
+    "pyopenvba>=6.6.0",
     "pytest>=9.2.0",
-    "pytest-benchmark>=5.3.1",
     "setuptools>=84.2.1",
 ]
 
