@@ -58,12 +58,18 @@ jobs:
         with:
           office-apps: Excel
           office-language: en-us
-      - name: Find Inno Setup
+      - name: Prepare Inno Setup and Simplified Chinese messages
         run: |
-          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
-            $compiler = Get-Item "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-            $compiler.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
+          $compiler = Get-Item "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $compiler.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
+          $language = Join-Path $compiler.DirectoryName 'Languages\ChineseSimplified.isl'
+          $source = 'https://raw.githubusercontent.com/kira-96/Inno-Setup-Chinese-Simplified-Translation/1ff90acc4ed4aee82b1cda43253243deee3daed4/ChineseSimplified.isl'
+          $download = Join-Path $env:RUNNER_TEMP 'ChineseSimplified.isl'
+          Invoke-WebRequest -Uri $source -OutFile $download
+          if ((Get-FileHash -LiteralPath $download).Hash -ne 'bf0751fa176569c6faa2f6e17ed2734617bef325d5cc06eae030fdd0258ee778') {
+            throw 'Inno Setup Simplified Chinese messages hash mismatch.'
           }
+          Copy-Item -LiteralPath $download -Destination $language -Force
       - name: Build the XLAM and installer
         timeout-minutes: 10
         run: |
