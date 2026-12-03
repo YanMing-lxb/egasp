@@ -29,7 +29,7 @@ import numpy as np
 # Dow Chemical USA. 2001b. Engineering manual for DOWTHERM SR-1and DOWTHERM
 # 4000 inhibited ethylene glycol heat transfer fluids.Midland, MI.
 # 行对应温度                    列对应体积浓度
-# 温度范围: -35--125°C step 5  体积浓度范围: 0.1%--0.9% step 0.1,
+# 温度范围: -35--125°C step 5  体积浓度范围: 0.10–0.90（体积分数）step 0.1,
 # --------------------------------------------------------------------------
 # 乙二醇水溶液的密度 (kg/m3)
 eg_rho = [
@@ -190,7 +190,7 @@ eg_k = [
     [0.615, 0.552, 0.495, 0.444, 0.398, 0.358, 0.323, 0.294, 0.272],
 ]
 
-# 乙二醇水溶液动力粘度 (mPa/s)
+# 乙二醇水溶液动力粘度 (mPa·s)
 eg_mu = [
     [None, None, None, None, 66.93, 93.44, 133.53, 191.09, None],
     [None, None, None, None, 43.98, 65.25, 96.57, 141.02, None],
@@ -291,19 +291,16 @@ EGP = {"rho": eg_rho, "cp": eg_cp, "h": eg_h, "k": eg_k, "mu": eg_mu, "fb": eg_f
 # 模块加载时预编译为 immutable NumPy 数组 — 供 compiled.py 直接复用
 # ===========================================================================
 
-# 节点（与 core.py 的 _TEMP_NODES_LIST / _CONC_NODES_LIST 一致，这里用 np 版本）
+# 五物性表节点：温度 −35…125 °C（step 5）、体积分数 0.10…0.90（step 0.1）
 TEMP_NODES: np.ndarray = np.arange(-35, 126, 5, dtype=np.float64)  # (33,)
 CONC_NODES: np.ndarray = np.round(np.arange(0.1, 1.0, 0.1), 1)  # (9,)
 
 # 属性表 shape=(33, 9, 5)，axis=2 顺序: [rho, cp, h, k, mu]
-_PROPERTY_ORDER = ("rho", "cp", "h", "k", "mu")
-_MU_COL_IDX = 4
-
 _PROPERTY_TABLE = np.stack(
     [
         np.array(EGP["rho"], dtype=np.float64),
         np.array(EGP["cp"], dtype=np.float64),
-        np.array(EGP["h"], dtype=np.float64) / 1.0,  # 已有浮点化
+        np.array(EGP["h"], dtype=np.float64),
         np.array(EGP["k"], dtype=np.float64),
         np.array(EGP["mu"], dtype=np.float64) / 1000.0,  # mPa·s → Pa·s
     ],

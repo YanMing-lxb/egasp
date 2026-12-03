@@ -73,7 +73,7 @@ def upload() -> None:
         console.print("✗ 标签推送失败，已停止发布", style="error")
         sys.exit(1)
 
-    console.log(f"已推送标签 {tag_name} 到远程仓库，Release 工作流将接管后续发布。")
+    console.log(f"已推送标签 {tag_name}。Release 工作流将生成候选草稿，公开发布需验收后手动晋升。")
 
 
 def main() -> None:

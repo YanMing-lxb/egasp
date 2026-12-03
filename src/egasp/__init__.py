@@ -4,6 +4,8 @@ CLI 入口通过 ``python -m egasp`` 触发（即 ``__main__.py``），不在本
 这样 ``import egasp`` 的启动时间从 ~1.6s 降到 <10ms。
 """
 
+from typing import Any
+
 from egasp.compiled import CompiledEGMixture, PropertyWorkspace, compile_mixture
 from egasp.core import EGASP
 from egasp.exceptions import (
@@ -15,12 +17,27 @@ from egasp.exceptions import (
 )
 from egasp.version import __version__
 
-# 模块级兼容单例 — 供 CLI / Excel / 脚本使用
-_eg = EGASP()
-prop = _eg.prop
-props = _eg.props
-fb_props = _eg.fb_props
-concentration_type_to_chinese = EGASP.concentration_type_to_chinese
+# 模块级兼容单例 — 惰性构造，避免 import 阶段实例化 EGASP
+_eg: EGASP | None = None
+
+
+def _get_eg() -> EGASP:
+    global _eg
+    if _eg is None:
+        _eg = EGASP()
+    return _eg
+
+
+def prop(*args: Any, **kwargs: Any) -> Any:
+    return _get_eg().prop(*args, **kwargs)
+
+
+def props(*args: Any, **kwargs: Any) -> Any:
+    return _get_eg().props(*args, **kwargs)
+
+
+def fb_props(*args: Any, **kwargs: Any) -> Any:
+    return _get_eg().fb_props(*args, **kwargs)
 
 
 def main() -> int:
@@ -41,7 +58,6 @@ __all__ = [
     "PropertyWorkspace",
     "__version__",
     "compile_mixture",
-    "concentration_type_to_chinese",
     "fb_props",
     "main",
     "prop",

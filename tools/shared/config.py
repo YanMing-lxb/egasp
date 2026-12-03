@@ -13,17 +13,12 @@ PROJECT_NAME = "egasp"
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 TOOLS_DIR = ROOT_DIR / "tools"
 SRC_DIR = ROOT_DIR / "src" / PROJECT_NAME
-ENTRY_POINT = SRC_DIR / "__main__.py"
 DATA_DIR = SRC_DIR / "data"
 SRC_LOCALE_DIR = SRC_DIR / "locale"
 POT_DIR = SRC_LOCALE_DIR / "templates"
 ICO_PATH = DATA_DIR / "egasp.ico"
-ICON_FILE = ICO_PATH
-# 图标重生成的母版：当前与打包用 ico 同文件；将来换成高清 PNG/矢量母版时只改这里。
-LOGO_SOURCE = ICO_PATH
-EXCEL_ADDIN_DIR = ROOT_DIR / "excel_addin"
+LOGO_SOURCE = DATA_DIR / "egasp-icon.svg"
 BABEL_CFG_PATH = ROOT_DIR / "babel.cfg"
-BAT_PATH = TOOLS_DIR / "build" / "configure_egasp_env.bat"
 
 
 def _read_version() -> str:
@@ -41,11 +36,7 @@ __version__ = _read_version()
 
 __all__ = [
     "BABEL_CFG_PATH",
-    "BAT_PATH",
     "DATA_DIR",
-    "ENTRY_POINT",
-    "EXCEL_ADDIN_DIR",
-    "ICON_FILE",
     "ICO_PATH",
     "LOGO_SOURCE",
     "POT_DIR",

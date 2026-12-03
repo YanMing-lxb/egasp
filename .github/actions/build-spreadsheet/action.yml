@@ -1,0 +1,7 @@
+name: Build the spreadsheet native runtime
+description: Build and probe the CFFI bridge without Office
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: ./tools/build/spreadsheet.ps1 -Mode Bridge -Payload dist/spreadsheet-release

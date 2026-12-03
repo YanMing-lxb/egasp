@@ -6,6 +6,8 @@ C/K 单位一致性、有效域与非法类型异常。
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from egasp import EGASP, InvalidInputError, PropertyOutOfRangeError
@@ -101,3 +103,25 @@ def test_props_invalid_type_raises() -> None:
     eg = EGASP()
     with pytest.raises(InvalidInputError):
         eg.props(25.0, "foo", 0.5)
+
+
+# ---------------------------------------------------------------------------
+# A3 / D2: JSON 浓度单位标注与质量浓度换算判界
+# ---------------------------------------------------------------------------
+
+
+def test_cli_json_concentration_unit_fraction(capsys: pytest.CaptureFixture[str]) -> None:
+    main(["--format", "json", "25"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["units"]["mass"] == "fraction"
+    assert payload["units"]["volume"] == "fraction"
+
+
+def test_cli_mass_in_domain() -> None:
+    # 质量 0.902 → 体积 0.89912，在五物性体积域内
+    assert main(["-qt", "m", "-qv", "0.902", "25"]) == 0
+
+
+def test_cli_mass_out_of_domain() -> None:
+    # 质量 0.10 → 体积 0.089，超出体积域下界，非交互退出码 1
+    assert main(["-qt", "m", "-qv", "0.10", "25"]) == 1

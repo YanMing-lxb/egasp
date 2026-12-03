@@ -1,11 +1,11 @@
 # EGASP API 参考
 
-> 版本 0.4.0 · 最后更新 2026-10-12
+> 版本 0.3.4 · 最后更新 2026-12-02
 
-本页是 EGASP 公开 API 的完整参考。库从 v0.3.0 起将 EGASP 分为两个并行层级：
+本页是 EGASP 公开 API 的完整参考。库分为两个并行层级：
 
-- **高性能内核层** — `compile_mixture()` + `CompiledEGMixture`，面向热网络求解器 / 批量计算
-- **legacy 兼容层** — `EGASP` 类 / `prop()` / `props()` / `fb_props()`，面向 CLI / Excel / 脚本
+- **高性能内核层** — `compile_mixture()` + `CompiledEGMixture`，面向热网络求解器 / 批量计算。
+- **legacy 兼容层** — `EGASP` 类 / `prop()` / `props()` / `fb_props()`，面向 CLI / 表格加载项 / 既有脚本。
 
 两个层级数值严格一致（max rel diff ≤ 4.5e-16）。
 
@@ -21,24 +21,24 @@ uv add egasp
 
 ```python
 import egasp
-print(egasp.__version__)  # "0.3.3"
+
+print(egasp.__version__)
 ```
 
-### 可用属性
+### 可用导出
 
 ```python
-egasp.__version__                   # str: "0.3.3"
-egasp.compile_mixture(c)            # LRU 入口
-egasp.CompiledEGMixture             # dataclass
-egasp.PropertyWorkspace            # 持久容器
+egasp.__version__                    # str: 版本号
+egasp.compile_mixture(c)             # LRU 编译入口
+egasp.CompiledEGMixture              # 编译后物性表 dataclass
+egasp.PropertyWorkspace              # 持久属性容器
 egasp.EGASP                         # legacy 主类
 egasp.prop(T, c, key)               # legacy 单属性快捷
-egasp.props(T, type, value)         # legacy 全属性快捷
-egasp.fb_props(value, type)         # 冰点/沸点查询
-egasp.concentration_type_to_chinese # 静态工具
+egasp.props(T, type, value)          # legacy 全属性快捷
+egasp.fb_props(value, type)          # 冰点 / 沸点查询
 egasp.main()                        # CLI 入口（lazy import rich）
 # 异常
-egasp.EGASPError / PropertyOutOfRangeError / InvalidInputError / ...
+egasp.EGASPError / PropertyOutOfRangeError / InvalidInputError / MissingPropertyDataError / CompilationError
 ```
 
 ---
@@ -64,7 +64,7 @@ compile_mixture(concentration: float, temp_unit: str = "C") -> CompiledEGMixture
 
 ### 返回
 
-`CompiledEGMixture` 实例（构造过程可能耗时 ~1-5 ms），**相同 (concentration, temp_unit) 重复调用命中 LRU**（@lru_cache maxsize=64）。
+`CompiledEGMixture` 实例（构造过程可能耗时 ~2–5 ms）；相同 `(concentration, temp_unit)` 重复调用命中 LRU（`@lru_cache(maxsize=64)`）。
 
 ### 异常
 
@@ -109,10 +109,8 @@ rho_k = cm_k.rho(298.15)              # 25 °C = 298.15 K
 | `boiling_point` | float \| None | 沸点（单位同 `temp_unit`） |
 | `Tmin` | float | 五属性**公共有效域**最低温度（节点值，单位同 `temp_unit`） |
 | `Tmax` | float | 五属性**公共有效域**最高温度（节点值，单位同 `temp_unit`） |
-| `validity` | bool | 整个 [Tmin, Tmax] 内五属性是否均无 NaN |
 | `hmin` | float | 焓值有效下界（J/kg） |
 | `hmax` | float | 焓值有效上界（J/kg） |
-| `h_mono` | bool | 编译阶段验证：焓值是否严格单调递增 |
 | `table` | ndarray | **只读**，形状 `(5, 33)`，五属性温度节点值 |
 | `dtable` | ndarray | **只读**，形状 `(5, 33)`，区间内常数导数 |
 | `h_nodes` | ndarray | **只读**，形状 `(33,)`，焓值节点表 |
@@ -158,7 +156,7 @@ rho, cp, h, k, mu = V[0], V[1], V[2], V[3], V[4]
 evaluate_into(T: np.ndarray, out: np.ndarray) -> None
 ```
 
-预分配输出 ndarray `out.shape == (5, N)`，适合固定网络规模（如 PHEx/MS-FHTN）迭代时重复调用以避免每轮 new 数组。
+预分配输出 ndarray `out.shape == (5, N)`，适合固定网络规模（如 PHEx / MS-FHTN）迭代时重复调用以避免每轮新建数组。
 
 ```python
 out = np.empty((5, 5000), dtype=np.float64)
@@ -172,9 +170,9 @@ for iteration in range(10000):
 |---|---|---|
 | `rho(T)` | `T: float \| ndarray` | float 或 ndarray — 密度 kg/m³ |
 | `cp(T)` | 同上 | 比热容 J/kg·K |
-| `h(T)` / `h_from_T(T)` | 同上 | 焓 J/kg（相对值，各浓度最低温度为 0） |
+| `h(T)` | 同上 | 焓 J/kg（相对值，各浓度最低温度为 0） |
 | `k(T)` | 同上 | 导热系数 W/m·K |
-| `mu(T)` | 同上 | 动力粘度 **Pa·s**（注意：旧版内部 mPa·s） |
+| `mu(T)` | 同上 | 动力粘度 **Pa·s** |
 
 单属性方法检查**该属性自身独立有效域**（可能比公共域更广）。
 
@@ -193,23 +191,29 @@ temperature_from_h(h: float | np.ndarray) -> float | np.ndarray
 ```
 
 固定浓度下 `h → T` 安全反解。
+
 - h 在 `[hmin, hmax]` 外 → `PropertyOutOfRangeError`
 - h 含 NaN/Inf → `InvalidInputError`
 - 编译阶段已验证 h 严格单调 → O(log n) searchsorted + 线性插值
 
 ```python
-T = cm.temperature_from_h(191045.0)   # ≈ 25.0 (°C) 精确回解
+T = cm.temperature_from_h(191045.0)   # ≈ 25.0 °C，精确回解
 ```
 
 ### 导数方法
 
-| 方法 | 含义 |
-|---|---|
-| `drho_dT(T)` | dρ/dT — 温度对密度的常数导数（区间内） |
-| `dcp_dT(T)` | dcp/dT |
-| `dh_dT(T)` | dh/dT（legacy-linear 区间内 = 平均 cp） |
-| `dk_dT(T)` | dk/dT |
-| `dmu_dT(T)` | dμ/dT |
+签名统一为 `dxx_dT(T: float | np.ndarray) -> float | np.ndarray`，返回形状与 `T` 一致；
+legacy-linear 模式下区间 `[T_i, T_{i+1}]` 内导数为常数 `(P_{i+1} - P_i) / 5 °C`，末列重复前一列导数。
+
+| 方法 | 含义 | 单位 |
+|---|---|---|
+| `drho_dT(T)` | dρ/dT — 密度对温度的常数导数（区间内） | kg/(m³·K) |
+| `dcp_dT(T)` | dcp/dT | J/(kg·K²) |
+| `dh_dT(T)` | dh/dT（区间内 = 平均 cp） | J/(kg·K) |
+| `dk_dT(T)` | dk/dT | W/(m·K²) |
+| `dmu_dT(T)` | dμ/dT | Pa·s/K |
+
+`dtable` 为只读 `(5, 33)` ndarray，行顺序 `[rho, cp, h, k, mu]`，列对应温度节点；上述方法即按查询温度取对应区间的常数导数。
 
 ### `PropertyWorkspace` 容器
 
@@ -246,11 +250,11 @@ eg.prop(
 
 | egp_key | 单位 | 说明 |
 |---|---|---|
-| `"rho"` / `"density"` | kg/m³ | 密度 |
-| `"cp"` / `"specific_heat"` | J/kg·K | 比热容 |
-| `"h"` / `"enthalpy"` | J/kg | 焓（相对值） |
-| `"k"` / `"thermal_conductivity"` | W/m·K | 导热系数 |
-| `"mu"` / `"viscosity"` | **Pa·s** | 动力粘度 |
+| `"rho"` | kg/m³ | 密度 |
+| `"cp"` | J/kg·K | 比热容 |
+| `"h"` | J/kg | 焓（相对值） |
+| `"k"` | W/m·K | 导热系数 |
+| `"mu"` | **Pa·s** | 动力粘度 |
 
 ### `props(query_temp, query_type, query_value, temp_unit="C")` — 全属性查询
 
@@ -291,14 +295,6 @@ eg.fb_props(query: float, query_type: str = "volume") \
 
 **保持 legacy 插值路径**（冰点沸点数据存在非单调性，不走 compiled 内核）。内部 bisect + 线性插值，exact hit 优先。
 
-### 静态工具
-
-```python
-EGASP.concentration_type_to_chinese(concentration_type: str) -> str
-# "volume" → "体积浓度"
-# "mass"   → "质量浓度"
-```
-
 ---
 
 ## 5. 异常体系
@@ -306,17 +302,18 @@ EGASP.concentration_type_to_chinese(concentration_type: str) -> str
 ```
 Exception
  └── EGASPError
-      ├── PropertyOutOfRangeError(query, lo, hi, param)
-      ├── InvalidInputError(message)
-      ├── MissingPropertyDataError(concentration, message)
+      ├── PropertyOutOfRangeError(value, lo, hi, *, param="value")
+      ├── InvalidInputError(message, *, value=None)
+      ├── MissingPropertyDataError(*, temperature, concentration, prop_key, message)
       └── CompilationError(message)
 ```
 
 ### `PropertyOutOfRangeError`
 
-**属性**：`query: float`, `lo: float`, `hi: float`, `param: str`（如 `"温度"` / `"浓度"` / `"焓"`）
+**属性**：`value: float`（越界输入值）、`lo: float`、`hi: float`、`param: str`（如 `"温度"` / `"浓度"` / `"焓"`）。
 
 **典型场景**：
+
 - `evaluate(T)` 时 T < Tmin 或 T > Tmax
 - `compile_mixture(c)` 时 c < 0.1 或 c > 0.9
 - `temperature_from_h(h)` 时 h < hmin 或 h > hmax
@@ -327,7 +324,7 @@ Exception
 
 ### `MissingPropertyDataError`
 
-数据库节点缺失指定属性数据。构造时抛出，通常意味着浓度超出数据覆盖。
+数据库在查询区域存在 NaN / None，插值无法进行。可通过关键字参数 `temperature` / `concentration` / `prop_key` 标注缺失位置，`message` 给出说明。
 
 ### `CompilationError`
 
@@ -339,9 +336,9 @@ Exception
 
 ### 温度
 
-- 数据库节点：`[-35, -30, -25, ..., 125]`（步长 5°C，共 33 个节点）
-- 浓度 0.3：公共有效域 **0°C ~ 125°C**（rho 在低温端缺失）
-- 浓度 0.5：公共有效域 **-35°C ~ 125°C**（全属性覆盖）
+- 数据库节点：`[-35, -30, -25, ..., 125]`（步长 5 °C，共 33 个节点）
+- 浓度 0.3：公共有效域 **0 °C ~ 125 °C**（rho 在低温端缺失）
+- 浓度 0.5：公共有效域 **-35 °C ~ 125 °C**（全属性覆盖）
 - 开尔文查询（`temp_unit="K"`）为同一物理区间的等价表示，例如浓度 0.5 的公共有效域为 **238.15 K ~ 398.15 K**
 
 ### 浓度
@@ -367,71 +364,10 @@ _PROPERTY_TABLE shape = (33, 9, 5)
 | cp | J/kg·K | — |
 | h | J/kg | 相对值，各浓度最低有效温度处为 0 |
 | k | W/m·K | — |
-| mu | **Pa·s** | legacy 内部已 /1000（原 mPa·s） |
+| mu | **Pa·s** | 数据库原始 mPa·s 在入库时已 /1000 |
 
 ---
 
-## 7. 快速上手
+## 使用示例
 
-### 7.1 CLI（命令行）
-
-```bash
-# 非交互（推荐）
-python -m egasp -qv 0.5 25
-
-# 多温度批量
-python -m egasp -qv 0.5 20 30 40 50
-
-# 交互式
-python -m egasp
-```
-
-### 7.2 Python 批量计算
-
-```python
-import numpy as np
-from egasp import compile_mixture
-
-cm = compile_mixture(0.5)
-temps = np.linspace(-30, 120, 1000)
-
-V = cm.evaluate(temps)          # (5, 1000) 一次拿到五属性
-rho, cp, h, k, mu = V[0], V[1], V[2], V[3], V[4]
-
-# 焓反解
-T_back = cm.temperature_from_h(h[500])  # ≈ temps[500]
-
-# 热网络求解器：预分配 + 原地写入
-ws = cm.make_workspace(1000)
-for iter in range(10000):
-    cm.update_into(T_iter, ws)   # ws.rho / ws.h / ... 原地更新
-```
-
-### 7.3 Legacy 兼容
-
-```python
-import egasp
-
-eg = egasp.EGASP()
-rho = eg.prop(25.0, 0.5, "rho")
-rho_arr = eg.prop(np.array([20, 30, 40]), 0.5, "rho")
-mass, vol, freez, boil, rho, cp, k, mu, h = eg.props(25.0, "volume", 0.5)
-```
-
----
-
-## 8. 性能参考
-
-| 场景 | 耗时 | 备注 |
-|---|---|---|
-| `import egasp`（核心） | **< 10 ms** | lazy CLI import |
-| `compile_mixture(0.5)` 首次 | ~2-5 ms | 含数组构造 |
-| `compile_mixture(0.5)` 再次 | **< 1 μs** | LRU 命中 |
-| `evaluate(5000 温度点)` × 100 次 | **0.26 ms avg** | 含 idx/w 计算 + 广播 |
-| `evaluate_into(5000, 5×5000_out)` × 100 | 同上 | 零堆分配 |
-
-> 基准测试使用 pytest-benchmark，实测环境 Python 3.13 + NumPy 最新 + Windows。
-
----
-
-*文档结束 — 2026-09-29*
+Python 与 CLI 的使用示例及性能参考见 [快速入门](quickstart.md)。表格公式见 [Excel / WPS 公式参考](spreadsheet_functions.md)。

@@ -10,12 +10,9 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 from rich.console import Console
-from rich.table import Table
 from rich.theme import Theme
 
 if sys.stdout.encoding != "UTF-8":
@@ -35,60 +32,6 @@ custom_theme = Theme(
     }
 )
 console = Console(theme=custom_theme)
-
-
-# -----------------------------------------------------------------------
-# 性能统计模块
-# -----------------------------------------------------------------------
-class PerformanceTracker:
-    """记录多个步骤的执行时间，并生成可视化性能报告。"""
-
-    def __init__(self) -> None:
-        self.records: list[dict[str, Any]] = []
-
-    def add_record(self, performance_data: dict[str, Any]) -> None:
-        """添加一条性能记录（name / duration / status）。"""
-        self.records.append(
-            {
-                "name": performance_data.get("name"),
-                "duration": performance_data.get("duration"),
-                "status": performance_data.get("status"),
-            }
-        )
-
-    def execute_with_timing(self, func: Callable[[], Any], step_name: str) -> tuple[Any, dict[str, Any]]:
-        """执行函数并记录耗时与状态；异常被捕获为失败状态，不中断报告。"""
-        start_time = time.time()
-        try:
-            result = func()
-            duration = time.time() - start_time
-            status = "成功" if result else "失败"
-            return result, {"name": step_name, "duration": duration, "status": status}
-        except Exception as exc:  # noqa: BLE001 - 步骤级兜底，避免单步失败拖垮报告
-            duration = time.time() - start_time
-            console.print(f"❌ [{step_name}] 执行异常 - 耗时: {duration}, 错误: {exc!s}")
-            return False, {"name": step_name, "duration": duration, "status": "异常"}
-
-    def generate_report(self) -> None:
-        """在控制台输出步骤耗时表格与总耗时。"""
-        table = Table(title="性能报告")
-        table.add_column("步骤", justify="left", style="cyan")
-        table.add_column("耗时(秒)", justify="right", style="magenta")
-        table.add_column("状态", justify="center")
-
-        total_time = sum(record["duration"] for record in self.records)
-
-        for record in self.records:
-            status = record["status"]
-            color = "green" if status == "成功" else "red" if status == "失败" else "yellow"
-            table.add_row(
-                record["name"],
-                f"{record['duration']:.2f}s",
-                f"[{color}]{status}[/]",
-            )
-
-        table.add_row("总耗时", f"{total_time:.2f}s", "")
-        console.print(table)
 
 
 # ======================

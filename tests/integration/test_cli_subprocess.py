@@ -6,16 +6,45 @@
 
 from __future__ import annotations
 
+import json
 import re
 
+import pytest
 
-def test_subprocess_version(run_cli, tmp_path) -> None:
-    result = run_cli(tmp_path, "--version")
+
+@pytest.mark.parametrize("option", ["--version", "-v", "-V"])
+def test_subprocess_version(run_cli, tmp_path, option) -> None:
+    result = run_cli(tmp_path, option)
     assert result.returncode == 0, result.stderr
     assert re.search(r"egasp\s+\d+\.\d+\.\d+", result.stdout)
 
 
-def test_subprocess_json_query(run_cli, tmp_path) -> None:
-    result = run_cli(tmp_path, "--format", "json", "25")
+@pytest.mark.parametrize("temperatures", [("25",), ("25", "30")])
+def test_subprocess_json_query(run_cli, tmp_path, temperatures) -> None:
+    result = run_cli(tmp_path, "--format", "json", *temperatures)
     assert result.returncode == 0, result.stderr
-    assert '"rho"' in result.stdout
+    assert "DEBUG" not in result.stderr
+    payload = json.loads(result.stdout)
+    if len(temperatures) == 1:
+        assert payload["results"]["rho"] == 1071.11
+    else:
+        assert len(payload["results"]) == 2
+        assert payload["results"][0]["rho"] == 1071.11
+        assert payload["results"][1]["rho"] < 1071.11
+
+
+@pytest.mark.parametrize("option", ["--verbose", "-vb"])
+def test_subprocess_verbose_json_query(run_cli, tmp_path, option) -> None:
+    result = run_cli(tmp_path, option, "--format", "json", "25")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["results"]["rho"] == 1071.11
+    assert "DEBUG" in result.stderr
+    assert "物性查询" in result.stderr
+
+
+@pytest.mark.parametrize("option", ["--excel", "--single", "--full", "--batch"])
+def test_subprocess_rejects_removed_options(run_cli, tmp_path, option) -> None:
+    result = run_cli(tmp_path, option)
+    assert result.returncode == 2
+    assert option in result.stderr
+    assert not result.stdout

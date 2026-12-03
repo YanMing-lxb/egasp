@@ -1,359 +1,195 @@
-# =============================================================================
-# egasp Release 工作流
-# -----------------------------------------------------------------------------
-# 产物与发布渠道总览（打包产物只构建一次，无重复打包步骤）：
-#
-#   [build-package]       → sdist + wheel（pip/PyPI 源码与二进制发行）
-#   [build-windows]       → Windows onedir 二进制 + VBA 加载项；汇总打 7z，
-#                            并产出 winget 便携 zip（egasp-<ver>-windows-x64.zip）
-#   [release-gate]        → Release / winget 前置预检：token 存在性、仓库访问、
-#                            winget-pkgs fork 与上游 master 对齐
-#   [publish-to-github-release] → 把 sdist+wheel + 7z + 便携 zip 挂到 GitHub Release
-#   [publish-to-winget]   → 引用 Release 上的便携 zip URL，内联官方 wingetcreate
-#                            生成清单并提交 PR 到 microsoft/winget-pkgs（不重复打包）
-#   [publish-to-pypi]     → 最后才把 sdist+wheel 发布到 PyPI（版本不可覆盖）
-#
-# 取舍（与用户确认一致）：
-#   · 不构建 manylinux / macOS 二进制；Python 包走 PyPI，Windows 完整应用走
-#     GitHub Release 的 7z，便携 zip 专供 winget；
-#   · Release 阶段仍复用 uv 管理的 CPython 3.15，与 CI 基线一致；
-#   · 手动 workflow_dispatch 默认 dry_run：只构建不发布，避免误触发真实发版。
-# =============================================================================
-
 name: Release egasp
 
 on:
   push:
-    tags:
-      - v*
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Dry run mode (build only, NO publishing to PyPI/GitHub Release)"
+        description: Build artifacts only. Turn off on a version tag to promote its validated draft.
         type: boolean
         default: true
+      spreadsheet:
+        description: Include the Windows installer in a dry run.
+        type: boolean
+        default: true
+      candidate_run_id:
+        description: Successful tag build run ID (promotion only).
+        type: string
+      office_acceptance:
+        description: Office acceptance JSON (promotion only).
+        type: string
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
-# 防重复发布：以 ref（tag 或分支）作为并发组键。
-# 同一 tag/分支被多次触发时，新触发先取消仍在进行的旧触发，避免并行跑两套全量 Release。
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # JOB: build-package —— 构建 pip 发行包（sdist + wheel）
-  # 产物: dist/*.whl + dist/*.tar.gz。喂给 PyPI 发布与 GitHub Release 源码附赠。
-  # ---------------------------------------------------------------------------
   build-package:
+    if: github.event_name == 'push' || inputs.dry_run
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@v7
         with:
-          enable-cache: true
-
-      - name: Set up Python 3.15
-        uses: actions/setup-python@v7
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.15"
-          allow-prereleases: true
-
-      - name: Install dependencies
-        run: uv sync --locked
-
-      - name: Build package
-        run: uv build
-
-      - name: Upload package artifact
-        uses: actions/upload-artifact@v7
+          python-version: '3.15.2'
+      - run: uv build --out-dir dist
+      - uses: actions/upload-artifact@v7
         with:
           name: python-package-distributions
-          path: dist/
-          retention-days: 7
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
 
-  # ---------------------------------------------------------------------------
-  # JOB: build-windows —— Windows onedir 二进制 + VBA 加载项 + 7z 完整包 + 便携 zip
-  # 产物:
-  #   · dist/egasp-v<version>.7z（内含 egasp.exe、VBA 模块、环境脚本与 README）；
-  #   · egasp-<version>-windows-x64.zip（winget 安装源，顶层 egasp/ 目录）。
-  # 说明: 加载项 .xlam 依赖本机 Excel + pywin32；CI 无 Excel 时脚本降级为
-  #       保留 .bas/.xml 源码（已在 pack_addin.py 内捕获并返回成功）。
-  # ---------------------------------------------------------------------------
-  build-windows:
-    runs-on: windows-latest
-    timeout-minutes: 180
+  build-installer:
+    if: github.event_name == 'push' || (inputs.dry_run && inputs.spreadsheet)
+    runs-on: windows-2025
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set Windows runner to UTF-8 codepage
-        uses: ./.github/actions/set-utf8
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@v7
         with:
-          enable-cache: true
-
-      - name: Set up Python 3.15
-        uses: actions/setup-python@v7
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.15"
-          allow-prereleases: true
-
-      # --dev：PyInstaller 与构建工具链都在 dev 组；--all-extras 载入 excel 可选依赖。
-      - name: Install dependencies
-        run: uv sync --locked --all-extras --dev
-
-      - name: Install 7zip
-        run: choco install 7zip -y
+          python-version: '3.15.2'
+      - name: Prepare Inno Setup
         shell: pwsh
-
-      - name: Pack binary (onedir, source mode)
-        shell: pwsh
-        run: uv run python tools/build/pack_binary.py pack
-
-      - name: Build Excel/WPS VBA add-in
-        shell: pwsh
-        run: uv run python tools/build/pack_addin.py
-
-      - name: Build full application bundle (7z)
-        shell: pwsh
-        run: uv run python tools/build/app_builder.py
-
-      - name: Prepare portable zip for winget
-        shell: pwsh
-        run: uv run python tools/build/pack_zip.py windows --arch x64
-
-      - name: List dist directory contents
-        shell: pwsh
-        run: Get-ChildItem -Recurse dist/ | Select-Object FullName
-
-      - name: Upload Windows bundle artifact (7z)
-        uses: actions/upload-artifact@v7
-        with:
-          name: windows-app-bundle
-          path: dist/egasp-*.7z
-          retention-days: 7
-
-      - name: Upload portable zip artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: windows-portable-zip
-          path: egasp-*-windows-x64.zip
-          retention-days: 7
-
-  # ---------------------------------------------------------------------------
-  # JOB: release-gate —— 发布前置预检
-  # GitHub Release 与 winget 都必须先过门禁：token 缺失、仓库无访问权限、
-  # winget-pkgs fork 与上游 master 不一致时直接阻断，避免 Release/PyPI 已发才
-  # 发现 winget 失败。包是否已入库不在此硬校验：首次入库走本地 wingetcreate new，
-  # 入库后后续版本才由 CI update。
-  # ---------------------------------------------------------------------------
-  release-gate:
-    name: Release gate
-    if: startsWith(github.ref, 'refs/tags/') && !inputs.dry_run
-    needs: [build-package, build-windows]
-    runs-on: ubuntu-latest
-    env:
-      WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
-      PUBLISH_EGASP: ${{ secrets.PUBLISH_EGASP }}
-    steps:
-      - name: Confirm all build artifacts passed
         run: |
-          echo "package / windows binary / 7z / portable zip all passed"
+          $compiler = Get-Item "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $compiler.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build and exercise the Windows installer
+        shell: pwsh
+        run: |
+          ./tools/build/spreadsheet.ps1 -Payload dist/payload -Output dist/installer
+          $installer = Get-Item dist/installer/egasp-*-windows-x64.exe
+          ./tools/build/spreadsheet_acceptance.ps1 -Installer $installer.FullName -Profile cli-only -Output dist/installer-smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          path: dist/installer/*.exe
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && hashFiles('dist/installer-smoke/*.log') != '' }}
+        with:
+          name: windows-build-evidence
+          path: |
+            dist/payload/EGASP.xlam
+            dist/installer/*.sha256
+            dist/installer-smoke/*.log
+          overwrite: true
 
-      - name: Check winget / GitHub release prerequisites
-        shell: bash
+  stage-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build-package, build-installer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.15.2'
+      - uses: actions/download-artifact@v8
+        with:
+          name: python-package-distributions
+          path: assets/
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installer
+          path: assets/
+      - name: Record candidate and stage draft
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          api() {
-            curl -fsS \
-              -H "Authorization: Bearer ${WINGET_GITHUB_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              "$@"
-          }
-          if [ -z "${WINGET_GITHUB_TOKEN:-}" ]; then
-            echo "::error::WINGET_GITHUB_TOKEN 未配置，无法提交 winget"
-            exit 1
-          fi
-          if [ -z "${PUBLISH_EGASP:-}" ]; then
-            echo "::error::PUBLISH_EGASP 未配置，无法创建 GitHub Release"
-            exit 1
-          fi
-
-          fork_owner=$(api https://api.github.com/user | jq -r .login)
-          curl -fsS \
-            -H "Authorization: Bearer ${PUBLISH_EGASP}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}" >/dev/null \
-            || { echo "::error::PUBLISH_EGASP 无权访问 ${GITHUB_REPOSITORY}"; exit 1; }
-
-          # 对齐 fork 的 master 与上游 master。上游会持续合并 PR，因此先尝试
-          # GitHub 官方 merge-upstream 快进；若 fork 有本地提交导致冲突，则失败。
-          for _ in 1 2 3; do
-            upstream_sha=$(api https://api.github.com/repos/microsoft/winget-pkgs/commits/master | jq -r .sha)
-            fork_sha=$(api "https://api.github.com/repos/${fork_owner}/winget-pkgs/commits/master" | jq -r .sha)
-            [ "$upstream_sha" = "$fork_sha" ] && break
-            echo "winget fork 落后于上游，尝试同步 ${fork_owner}/winget-pkgs:master"
-            api -X POST \
-              -H "Content-Type: application/json" \
-              -d '{"branch":"master"}' \
-              "https://api.github.com/repos/${fork_owner}/winget-pkgs/merge-upstream" >/dev/null \
-              || { echo "::error::winget fork 同步失败；请先在 GitHub 上 fork microsoft/winget-pkgs，再手动 Sync fork 后重试"; exit 1; }
-            sleep 2
-          done
-          upstream_sha=$(api https://api.github.com/repos/microsoft/winget-pkgs/commits/master | jq -r .sha)
-          fork_sha=$(api "https://api.github.com/repos/${fork_owner}/winget-pkgs/commits/master" | jq -r .sha)
-          if [ "$upstream_sha" != "$fork_sha" ]; then
-            echo "::error::winget fork 仍与上游不一致；请手动 Sync fork 后重试"
-            exit 1
-          fi
-          echo "winget fork 已与 microsoft/winget-pkgs:master 对齐"
-
-  # ---------------------------------------------------------------------------
-  # JOB: publish-to-github-release —— 汇总并发布 GitHub Release
-  # 拉取「sdist+wheel」「Windows 7z」与「便携 zip」，一起挂到 v<version> 的
-  # Release 上。便携 zip 是 winget 安装源的发布者（URL 指向本资产）。
-  # ---------------------------------------------------------------------------
-  publish-to-github-release:
-    name: Publish to GitHub Release
-    if: startsWith(github.ref, 'refs/tags/') && !inputs.dry_run
-    needs: release-gate
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Download package distributions
-        uses: actions/download-artifact@v8
-        with:
-          name: python-package-distributions
-          path: dist/
-
-      - name: Download Windows bundle artifact (7z)
-        uses: actions/download-artifact@v8
-        with:
-          name: windows-app-bundle
-          path: dist/
-
-      - name: Download portable zip artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: windows-portable-zip
-          path: dist/
-
-      - name: Extract tag name
-        run: echo "TAG_NAME=${GITHUB_REF#refs/tags/}" >> "$GITHUB_ENV"
-
-      # 从 CHANGELOG.md 里按 "## v1.2.2" 标题抽取对应版本的发布说明；
-      # 找不到对应段落时退化为空 body，不阻断 Release 创建。
-      - name: Generate Changelog
-        run: |
-          changelog=$(cat CHANGELOG.md)
-          tag_name=${{ env.TAG_NAME }}
-          version_header="## $tag_name"
-          version_content=""
-          if [[ $changelog == *"$version_header"* ]]; then
-            version_content=$(echo "$changelog" | awk -v version_header="$version_header" '
-              /^## / { if (p) exit; p=0 }
-              $0 ~ version_header { p=1; next }
-              p')
+          uv run --no-project python tools/release/manifest.py candidate assets --records records --tag "$GITHUB_REF_NAME"
+          if gh release view "$GITHUB_REF_NAME" --json isDraft > release.json 2>/dev/null; then
+            jq -e '.isDraft' release.json >/dev/null
+            gh release download "$GITHUB_REF_NAME" --dir existing
+            uv run --no-project python tools/release/manifest.py verify-candidate existing --records records --tag "$GITHUB_REF_NAME"
           else
-            echo "Version $tag_name not found in CHANGELOG.md"
+            gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --draft \
+              --title "EGASP $GITHUB_REF_NAME" --generate-notes
           fi
-          echo "$version_content" > CHANGELOG.txt
-
-      - name: Publish to GitHub Release
-        uses: softprops/action-gh-release@v3
+          echo "Draft $GITHUB_REF_NAME staged. Candidate run ID: $GITHUB_RUN_ID." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
         with:
-          body_path: CHANGELOG.txt
-          token: ${{ secrets.PUBLISH_EGASP }}
-          name: egasp ${{ github.ref_name }}
-          files: |
-            dist/*.tar.gz
-            dist/*.whl
-            dist/egasp-*.7z
-            dist/egasp-*-windows-x64.zip
-          draft: false
-          prerelease: false
+          name: release-candidate
+          path: records/
+          if-no-files-found: error
+          overwrite: true
 
-  # ---------------------------------------------------------------------------
-  # JOB: publish-to-winget —— 官方 wingetcreate 发布到 microsoft/winget-pkgs
-  # 流程：不重新打包，也不跑本地脚本。直接用 curl 下载官方 wingetcreate，
-  #       再以内联命令完成 下载→算 SHA→生成 en-US 清单→校验→提交 PR。
-  # 关键取舍：不使用 continue-on-error —— winget 失败会使 PyPI 发布被跳过；
-  #           release-gate 已先检查 fork 同步，失败后只需修 fork 并重跑同一 tag，
-  #           不再消耗新的 PyPI 版本号。
-  # 令牌：secrets.WINGET_GITHUB_TOKEN → 注入为 WINGET_CREATE_GITHUB_TOKEN 环境变量
-  #       （wingetcreate 的标准读取变量），token 永不进命令行、不打日志。
-  # 依赖：needs [build-windows, publish-to-github-release] 保证便携 zip 已上传
-  #       （--urls 指向的资产必然存在），否则 URL 无有效资产可下载。
-  # 版本号：tag 触发时 github.ref_name 即 v<version>，剥离前导 v 即为版本号；
-  #       与 src/egasp/version.py（config.__version__）一致的前提是
-  #       make upload 以 v<version> 打 tag（既有约定），无需重复配置。
-  # ---------------------------------------------------------------------------
-  publish-to-winget:
-    name: Publish to WinGet
-    runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/') && !inputs.dry_run
-    needs: [build-windows, publish-to-github-release]
+  publish-to-github-release:
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+    runs-on: ubuntu-latest
     permissions:
-      contents: read
-      pull-requests: write   # wingetcreate 以 token 向 winget-pkgs 提交 PR 需要
-    timeout-minutes: 15
-    env:
-      WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+      actions: read
+      contents: write
+    outputs:
+      installer_sha256: ${{ steps.promote.outputs.installer_sha256 }}
     steps:
-      # 由 tag 推导版本与安装源 URL（内联实现，不需要 checkout/uv/python）。
-      - name: Derive version and installer URL
-        shell: pwsh
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.15.2'
+      - name: Verify candidate workflow, commit and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
         run: |
-          $tag = $env:GITHUB_REF_NAME          # 例如 v0.3.2
-          $ver = $tag.Substring(1)             # 剥离前导 v -> 0.3.2
-          "PACKAGE_ID=YanMing-lxb.EGASP" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
-          "PACKAGE_VERSION=$ver" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
-          "INSTALLER_URL=https://github.com/YanMing-lxb/egasp/releases/download/$tag/egasp-$ver-windows-x64.zip" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
-          Write-Host "Release tag: $tag"
-          Write-Host "Installer URL: https://github.com/YanMing-lxb/egasp/releases/download/$tag/egasp-$ver-windows-x64.zip"
-
-      # 下载官方 wingetcreate（微软 aka.ms 地址，附带 wingetcreate.exe）。
-      - name: Download wingetcreate
-        shell: pwsh
-        run: curl.exe -JLO https://aka.ms/wingetcreate/latest
-
-      # 真正的 winget 发布：内联执行 wingetcreate update --submit。
-      # 包不存在（首次发布）时 update 会失败：new 是交互式向导，CI 无人值守跑不通，
-      # 因此这里打印首次手动发布指引并抛错使 job 红标。首次清单入库后，
-      # 后续版本均由 update 全自动发布。
-      - name: Submit package to winget-pkgs
-        shell: pwsh
+          set -euo pipefail
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$CANDIDATE_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN_ID" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/Release.yml" and .event == "push" and
+              .head_repository.full_name == $repo and .head_sha == $sha and
+              .conclusion == "success"
+            ' >/dev/null
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-candidate
+          path: records/
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run_id }}
+      - name: Promote the verified draft
+        id: promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OFFICE_ACCEPTANCE: ${{ inputs.office_acceptance }}
         run: |
-          .\wingetcreate.exe update $env:PACKAGE_ID --version $env:PACKAGE_VERSION --urls $env:INSTALLER_URL --submit
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "wingetcreate update 失败, exit=$LASTEXITCODE"
-            Write-Host "若日志包含 'The forked repository could not be synced'：包已入库，失败发生在 PR 提交阶段。"
-            Write-Host "请先手动 Sync fork（${env:GITHUB_REPOSITORY_OWNER}/winget-pkgs），再重跑本 job；不要执行 wingetcreate new。"
-            Write-Host "只有确认包确实尚未入库时，才按 docs/winget_publish.md 执行 wingetcreate new。"
-            throw "winget update 失败, exit=$LASTEXITCODE"
-          }
+          set -euo pipefail
+          printf '%s\n' "$OFFICE_ACCEPTANCE" > records/office-acceptance.json
+          gh release download "$GITHUB_REF_NAME" --dir assets
+          uv run --no-project python tools/release/manifest.py verify assets --records records --tag "$GITHUB_REF_NAME"
+          if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          fi
+          hash=$(jq -r --arg name "egasp-${GITHUB_REF_NAME#v}-windows-x64.exe" '.files[$name]' records/candidate.json)
+          echo "installer_sha256=$hash" >> "$GITHUB_OUTPUT"
+          gh release view "$GITHUB_REF_NAME" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified-release
+          path: |
+            assets/
+            records/
+          if-no-files-found: error
+          overwrite: true
 
-  # ---------------------------------------------------------------------------
-  # JOB: publish-to-pypi —— 发布到 PyPI（OIDC 可信发布，无需长期 token）
-  # 在 release-gate、GitHub Release、winget 都成功后再运行；先确保 Release 资产
-  # 与 winget 提交都已成功，最后才把不可覆盖的 PyPI 版本号发出去。
-  # dry_run 或非 tag 触发时跳过。
-  # ---------------------------------------------------------------------------
   publish-to-pypi:
-    name: Publish to PyPI
-    if: startsWith(github.ref, 'refs/tags/') && !inputs.dry_run
-    needs: [release-gate, publish-to-github-release, publish-to-winget]
+    needs: publish-to-github-release
     runs-on: ubuntu-latest
     environment:
       name: pypi-egasp
@@ -362,13 +198,63 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Download package distributions
-        uses: actions/download-artifact@v8
+      - uses: actions/checkout@v7
         with:
-          name: python-package-distributions
-          path: dist/
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.15.2'
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-release
+      - name: Verify existing PyPI files and stage missing files
+        id: files
+        run: |
+          set -euo pipefail
+          uv run --no-project python tools/release/manifest.py pypi assets --records records \
+            --tag "$GITHUB_REF_NAME" --upload pypi-upload
+          if [[ -d pypi-upload ]]; then
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        if: steps.files.outputs.pending == 'true'
+        with:
+          packages-dir: pypi-upload/
 
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+  publish-to-winget:
+    if: vars.WINGET_AUTO_SUBMIT == 'true'
+    needs: publish-to-github-release
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
         with:
-          packages-dir: dist/
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.15.2'
+      - name: Prepare manifests from the public verified installer
+        id: winget
+        env:
+          INSTALLER_SHA256: ${{ needs.publish-to-github-release.outputs.installer_sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --no-project python tools/release/winget.py $env:GITHUB_REF_NAME manifests --sha256 $env:INSTALLER_SHA256 --check-upstream
+      - uses: actions/upload-artifact@v7
+        with:
+          name: winget-manifests
+          path: manifests/
+          if-no-files-found: error
+          overwrite: true
+      - name: Submit manifests
+        if: steps.winget.outputs.pending == 'true'
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+        run: |
+          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) { throw 'Missing WINGET_GITHUB_TOKEN.' }
+          $tool = Join-Path $env:RUNNER_TEMP 'wingetcreate.exe'
+          Invoke-WebRequest -Uri 'https://aka.ms/wingetcreate/latest' -OutFile $tool
+          $signature = Get-AuthenticodeSignature -LiteralPath $tool
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation(?:,|$)') {
+            throw 'WinGetCreate is not signed by Microsoft.'
+          }
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          & $tool submit "manifests/y/YanMing-lxb/EGASP/$version" --prtitle "Update YanMing-lxb.EGASP to $version" --no-open

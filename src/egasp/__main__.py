@@ -1,9 +1,10 @@
-"""命令行入口 — 非交互查询 / 交互式查询 / Excel 集成旁路。"""
+"""命令行入口，支持交互式和非交互式查询。"""
 
 from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 from typing import Any
 
@@ -17,27 +18,26 @@ from egasp.core import EGASP
 from egasp.exceptions import EGASPError, InvalidInputError, PropertyOutOfRangeError
 from egasp.logger_config import setup_logger
 from egasp.validate import (
-    CONC_MAX,
-    CONC_MIN,
     TEMP_MAX,
     TEMP_MIN,
     normalize_query_type,
     normalize_temp_unit,
-    validate_concentration,
+    validate_fb_concentration,
     validate_temperature,
 )
 from egasp.version import __project_name__, __version__
 
-logger = setup_logger(False)
+logger = logging.getLogger("egasp")
 eg = EGASP()  # 初始化核心计算类实例
+console = Console()  # 模块级复用同一 Console 实例
 
 # ---------------------------------------------------------------------------
 # 展示层常量：属性中文标签 + 单位（CLI / 表格 / JSON 共用）
 # ---------------------------------------------------------------------------
 
 _DISPLAY: dict[str, tuple[str, str]] = {
-    "mass": ("质量浓度", "%"),
-    "volume": ("体积浓度", "%"),
+    "mass": ("质量浓度", "fraction"),
+    "volume": ("体积浓度", "fraction"),
     "freezing": ("冰点", "°C"),
     "boiling": ("沸点", "°C"),
     "rho": ("密度", "kg/m³"),
@@ -81,13 +81,14 @@ def _fmt(value: float | None, format_str: str) -> str:
 
 
 def _conc_value(text: str) -> float:
-    """解析并校验浓度（小数分数 0.1 ~ 0.9）。"""
+    """解析浓度；先按 fb 域（0.00–0.95）做有限性与范围校验，五物性体积域判界在内核统一处理。"""
     try:
         value = float(text)
+        validate_fb_concentration(value)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"浓度必须是数字，得到 {text!r}") from exc
-    if not (CONC_MIN <= value <= CONC_MAX):
-        raise argparse.ArgumentTypeError(f"浓度 {value} 超出有效范围 [{CONC_MIN}, {CONC_MAX}]（小数分数，0.5 即 50%）")
+    except EGASPError as exc:
+        raise argparse.ArgumentTypeError(f"浓度 {text!r} 非法：{exc!s}") from exc
     return value
 
 
@@ -153,13 +154,12 @@ def print_single_table(result: dict[str, Any], unit: str) -> None:
         else:
             table.add_row(left_label, left_unit, left_value, "", "", "")
 
-    Console().print(table)
-    Console().print("[dim]注：焓值为相对参考值，同一浓度下可取焓差计算吸放热量。[/dim]")
+    console.print(table)
+    console.print("[dim]注：焓值为相对参考值，同一浓度下可取焓差计算吸放热量。[/dim]")
 
 
 def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit: str) -> None:
     """多温度查询结果 — 单张 rich 表格 + 固定属性脚注。"""
-    console = Console()
     normalized = normalize_query_type(query_type)
     conc_label = "质量浓度" if normalized == "volume" else "体积浓度"
     conc_value = results[0]["mass"] * 100 if normalized == "volume" else results[0]["volume"] * 100
@@ -245,6 +245,7 @@ def _build_payload(
 
 def _query_one(temp: float, query_type: str, conc: float, unit: str) -> dict[str, Any]:
     """单次查询并组装结果字典。"""
+    logger.debug("物性查询，浓度类型=%s，浓度分数=%g，温度=%g %s", query_type, conc, temp, unit)
     mass, volume, freezing, boiling, rho, cp, k, mu, h = eg.props(temp, query_type, conc, temp_unit=unit)
     return {
         "temp": temp,
@@ -270,7 +271,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="egasp",
         description=(
             "[i]乙二醇水溶液物性查询：密度/比热容/焓/导热系数/动力粘度，附冰点、沸点。[/]\n"
-            "[i]浓度 0.1~0.9，温度 -35~125°C；无参数进入交互模式。[/]"
+            "[i]五物性体积浓度 0.1~0.9，温度 -35~125°C；无参数进入交互模式。[/]"
         ),
         formatter_class=RawDescriptionRichHelpFormatter,
         epilog=(
@@ -279,7 +280,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  egasp 25                         # 体积浓度 50%，25°C\n"
             "  egasp -qt mass -qv 0.3 10 20 30  # 质量浓度 30%，多温度查询\n"
             "  egasp -u K --format json 298.15  # 开尔文输入，JSON 输出\n"
-            "  egasp --excel --single --prop rho # Excel/WPS 集成接口"
+            "  egasp -vb 25                     # 查询并输出 DEBUG 日志"
         ),
     )
 
@@ -301,7 +302,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=_conc_value,
         default=0.5,
         metavar="FRACTION",
-        help="浓度小数分数 0.1~0.9，0.5 即 50%%，默认 0.5",
+        help="浓度小数分数（五物性体积域 0.1~0.9），0.5 即 50%%，默认 0.5",
     )
     g_input.add_argument(
         "-u",
@@ -327,17 +328,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     g_output.add_argument(
         "--verbose",
-        "-v",
+        "-vb",
         action="store_true",
-        help="输出 DEBUG/INFO 详细日志",
+        help="将 DEBUG 及以上级别的日志输出到标准错误",
     )
 
     g_other.add_argument(
-        "--excel",
-        action="store_true",
-        help="转入 Excel/WPS 子进程旁路，旁路参数见该模式下 -h",
+        "--version", "-v", "-V", action="version", version=f"{__project_name__} {__version__}",
+        help="显示版本号并退出",
     )
-    g_other.add_argument("--version", "-V", action="version", version=f"{__project_name__} {__version__}")
     return parser
 
 
@@ -347,6 +346,12 @@ def cli_main(args: argparse.Namespace) -> int:
         raise InvalidInputError("请提供至少一个查询温度（见 egasp -h）")
 
     _validate_temps(args.query_temp, unit)
+    results = [_query_one(temp, args.query_type, args.query_value, unit) for temp in args.query_temp]
+
+    if args.format == "json":
+        payload = _build_payload(results, args.query_type, args.query_value, args.query_temp, unit)
+        print(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False))
+        return 0
 
     console = Console(width=59)
     console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
@@ -356,12 +361,7 @@ def cli_main(args: argparse.Namespace) -> int:
     console.print(f"查询温度: {args.query_temp} {_TEMP_UNIT_SUFFIX[unit]}")
     console.print("-----+--------------------------------------------+-----")
 
-    results = [_query_one(temp, args.query_type, args.query_value, unit) for temp in args.query_temp]
-
-    if args.format == "json":
-        payload = _build_payload(results, args.query_type, args.query_value, args.query_temp, unit)
-        Console().print_json(json.dumps(payload, ensure_ascii=False, indent=2))
-    elif len(results) > 1:
+    if len(results) > 1:
         print_multi_temp_table(results, args.query_type, unit)
     else:
         print_single_table(results[0], unit)
@@ -380,18 +380,18 @@ def _ask_query_type() -> str:
         try:
             return normalize_query_type(value)
         except InvalidInputError:
-            Console().print("[red]无效类型，请输入 volume/v/mass/m[/red]")
+            console.print("[red]无效类型，请输入 volume/v/mass/m[/red]")
 
 
 def _ask_concentration() -> float:
     while True:
-        raw = Prompt.ask("[bold]2. 输入浓度 [dim](0.1~0.9，0.5 即 50%)[/]", default="0.5")
+        raw = Prompt.ask("[bold]2. 输入浓度 [dim](小数分数，0.5 即 50%)[/]", default="0.5")
         try:
-            return validate_concentration(float(raw))
+            return validate_fb_concentration(float(raw))
         except ValueError:
-            Console().print("[red]浓度必须是数字，请重新输入[/red]")
+            console.print("[red]浓度必须是数字，请重新输入[/red]")
         except PropertyOutOfRangeError as exc:
-            Console().print(f"[red]{exc!s}，请重新输入[/red]")
+            console.print(f"[red]{exc!s}，请重新输入[/red]")
 
 
 def _ask_temperature(unit: str) -> float:
@@ -403,9 +403,9 @@ def _ask_temperature(unit: str) -> float:
             validate_temperature(temp - (273.15 if unit == "K" else 0.0))
             return temp
         except ValueError:
-            Console().print("[red]温度必须是数字，请重新输入[/red]")
+            console.print("[red]温度必须是数字，请重新输入[/red]")
         except PropertyOutOfRangeError as exc:
-            Console().print(f"[red]{exc!s}，请重新输入[/red]")
+            console.print(f"[red]{exc!s}，请重新输入[/red]")
 
 
 def input_main() -> int:
@@ -447,42 +447,24 @@ def input_main() -> int:
 # ---------------------------------------------------------------------------
 
 
-def excel_entry() -> int:
-    """Excel/WPS 调用的入口函数；返回旁路进程退出码。"""
-    from egasp.excel_integration import excel_main
-
-    return excel_main()
-
-
 def main(argv: list[str] | None = None) -> int:
-    """CLI 总入口：分发到非交互查询 / 交互式查询 / Excel 集成旁路。"""
-    raw = sys.argv[1:] if argv is None else list(argv)
-
-    # --excel 旁路：先剥离标志，交由 Excel 模块自带的解析器处理
-    if "--excel" in raw:
-        raw.remove("--excel")
-        sys.argv = ["egasp", *raw]
-        try:
-            return excel_entry()
-        except EGASPError as exc:
-            Console().print(f"[red]错误:[/red] {exc!s}")
-            return 1
+    """按是否提供参数分发查询。"""
+    raw = sys.argv[1:] if argv is None else argv
 
     parser = build_parser()
     args = parser.parse_args(raw)
 
-    if args.verbose:
-        setup_logger(True)
+    setup_logger(args.verbose)
 
     try:
         if not raw:
             return input_main()
         return cli_main(args)
     except EGASPError as exc:
-        Console().print(f"[red]错误:[/red] {exc!s}")
+        console.print(f"[red]错误:[/red] {exc!s}")
         return 1
     except KeyboardInterrupt:
-        Console().print("\n[yellow]已中断[/yellow]")
+        console.print("\n[yellow]已中断[/yellow]")
         return 130
     except Exception:
         logger.exception("内部错误:")

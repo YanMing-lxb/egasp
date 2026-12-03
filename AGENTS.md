@@ -22,12 +22,13 @@
 ## 目录布局
 
 ```
-src/egasp/            # 运行时包：内核、CLI 旁路、数据、版本与日志配置
+src/egasp/            # 运行时包：内核、CLI、数据、版本与日志配置
   data/               # 乙二醇物性表与图标等数据资源
   locale/             # i18n：templates/*.pot 与 <locale>/LC_MESSAGES/*.po/.mo
+addin/                # 表格加载项的 VBA 模块与功能区 XML
 tools/
   shared/             # 路径/版本常量、console、性能计时、命令执行等公共件
-  build/             # PyInstaller 打包、便携 zip、多尺寸 ICO、VBA 加载项、完整应用 7z
+  build/             # 多尺寸 ICO、Excel/WPS 加载项与安装器
   i18n/              # Babel 四命令封装（pot / add-lang / update / mo）
   release/           # 标签推送与守卫、dry_run 触发、本地 wheel 安装、CI action 版本检查
 tests/
@@ -49,20 +50,16 @@ tests/
 - **运行时依赖保持精简**：第三方 `toml` 已由标准库 `tomllib` / `json` 替代，
   不得再加回运行时依赖；未使用的第三方包先确认无引用再移除。
 - 注释与日志以中文为主；对外命令行输出保持极简、表格对齐。
-- 仓库内不维护手写 winget / scoop 清单：权威清单由 `wingetcreate` 在
-  `microsoft/winget-pkgs` 生成（首次本地 `new`，后续 CI `update`）；发布流程与
-  排查见 `docs/winget_publish.md`。实际许可证为 `GPL-3.0-or-later`，清单与文档
-  不要写成 MIT。
+- 实际许可证为 `GPL-3.0-or-later`。发布流程见 `docs/release.md`。
 
 ## 常用工具入口
 
 - i18n 语言包：`tools/i18n/babel.py`（`make pot / add-lang / update / mo`）。
-- 打包：`make build`（onedir 二进制）、`make icon`（重生成多尺寸 ICO）、
-  `make excel-addin`（VBA 加载项）、`make app-builder`（完整应用 7z）、
-  `make zip`（winget 便携 zip）、`make whl`（sdist + wheel）。
+- 打包：`make build`（Excel/WPS 安装程序）、`make icon`（重生成多尺寸 ICO）、
+  `make whl`（sdist + wheel）、`make release-build`（安装程序与 Python 分发包）。
 - 发布辅助：`make dryrun` 触发 Release 工作流 dry_run（只构建不发布）；
   `make actions` 检查 CI action 版本（`ARGS=--apply` 升级 semver 引用）；
-  `make upload` 打标签并推送；`make inswhl` 本地安装 wheel。
+  `make upload` 打标签并推送；`make inswhl` 安装当前版本的本地 wheel，`ARGS=--check` 只检查。
 
 ## 验证
 

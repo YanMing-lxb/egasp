@@ -1,0 +1,17 @@
+﻿EGASP：安装后指南 / First-run guide
+
+中文
+1. Excel：退出并重开 Windows x64 Excel。若看不到 EGASP，在「文件 → 选项 → 加载项」中选择「Excel 加载项 → 转到」，检查 EGASP 是否启用。必要时浏览到本安装目录的 addin\EGASP.xlam。
+2. WPS：需要支持 VBA 的 x64 WPS 表格。退出并重开 WPS，在「工具 → 加载项」中检查 EGASP。若找不到该菜单或提示缺少 VBA，请确认当前 WPS 版本的 VBA 能力，再用安装器选择 WPS。也可在加载项对话框浏览到 addin\EGASP.xlam。
+3. 单元格输入 =EG_RHO("volume",50%,25)，预期 1071.11。若公式为 #NAME?，先检查加载项是否启用。功能区出现 EGASP 时，可用「运行诊断」查看实际路径、版本及失败原因。
+4. 若宿主拦截宏，请按组织信任策略核对发行来源，并联系管理员处理。日常使用不需要打开 VBA 工程对象模型访问权限。
+5. 命令行：如果安装时选了 PATH，完全退出终端后重新打开并运行 egasp --version。也可使用开始菜单里的 EGASP，或运行本安装目录下 addin\egasp.exe。
+6. WinGet / 静默安装完成后，仍需重启所选宿主并首次验证公式。静默安装不显示完成页。开始菜单的 EGASP - Setup Guide 可重新打开本文件。安装日志位于 %LOCALAPPDATA%\EGASP\Logs。
+
+English
+1. Excel: Restart Windows x64 Excel. If EGASP is missing, go to File > Options > Add-ins, select Excel Add-ins > Go, and check that EGASP is enabled. If needed, browse to addin\EGASP.xlam in your installation folder.
+2. WPS: Use x64 WPS Spreadsheet with VBA support. Restart WPS and look for EGASP under Tools > Add-ins. If this menu or VBA is missing, confirm that your WPS edition supports VBA and rerun Setup with WPS selected. You can also browse to addin\EGASP.xlam in the add-ins dialog.
+3. Enter =EG_RHO("volume",50%,25). The expected result is 1071.11. For #NAME?, verify that the add-in is enabled. If the EGASP tab is visible, use its diagnostics button to check the loaded path, version, and any error.
+4. If macros are blocked, verify the release source and follow your organization's trust policy. Contact IT if required. Routine use does not require access to the VBA project object model.
+5. CLI: If you selected PATH integration, close and reopen your terminal, then run egasp --version. You can also use EGASP in the Start menu or run addin\egasp.exe directly.
+6. After a WinGet or silent installation, restart the selected hosts and test the formula. The silent installer skips the finish page. Open EGASP - Setup Guide from Start to read this file again. Setup logs are stored at %LOCALAPPDATA%\EGASP\Logs.

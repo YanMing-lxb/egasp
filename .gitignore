@@ -32,11 +32,6 @@ MANIFEST
 *.manifest
 *.spec
 
-# 便携打包临时目录与根目录发布 zip（winget 安装源产物，不纳入版本控制）
-/staging_release/
-/egasp-*-windows-x64.zip
-/wingetcreate.exe
-
 # Installer logs
 pip-log.txt
 pip-delete-this-directory.txt

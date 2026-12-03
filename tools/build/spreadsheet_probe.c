@@ -1,0 +1,50 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <wchar.h>
+
+typedef int32_t (*version_fn)(void);
+typedef int32_t (*evaluate_fn)(int32_t, int32_t, double, double, double *);
+
+int wmain(int argc, wchar_t **argv)
+{
+    if (argc != 2) {
+        fwprintf(stderr, L"Usage: egasp_probe.exe <absolute DLL path>\n");
+        return 1;
+    }
+    HMODULE library = LoadLibraryExW(argv[1], NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!library) {
+        fwprintf(stderr, L"LoadLibraryExW: %lu\n", GetLastError());
+        return 2;
+    }
+    version_fn version = (version_fn)GetProcAddress(library, "egasp_abi_version");
+    evaluate_fn evaluate = (evaluate_fn)GetProcAddress(library, "egasp_eval");
+    if (!version || !evaluate || version() != 1) {
+        fputs("ABI unavailable\n", stderr);
+        return 3;
+    }
+    wchar_t python_path[32768];
+    HMODULE python = GetModuleHandleW(L"python315.dll");
+    DWORD length = python ? GetModuleFileNameW(python, python_path, ARRAYSIZE(python_path)) : 0;
+    const wchar_t *dll_name = wcsrchr(argv[1], L'\\');
+    if (!length || length >= ARRAYSIZE(python_path) || !dll_name ||
+        _wcsnicmp(python_path, argv[1], (size_t)(dll_name - argv[1]) + 1) != 0 ||
+        _wcsicmp(python_path + (dll_name - argv[1]) + 1, L"python315.dll") != 0) {
+        fputs("Unexpected Python runtime location\n", stderr);
+        return 6;
+    }
+
+    double value = 0.0;
+    int32_t status = evaluate(1, 1, 0.5, 25.0, &value);
+    if (status != 1 || !isfinite(value) || fabs(value - 1071.11) > 1e-10) {
+        fprintf(stderr, "Unexpected density: status=%d value=%.12g\n", status, value);
+        return 4;
+    }
+    if (evaluate(1, 1, 0.5, 999.0, &value) != 3 || fabs(value - 1071.11) > 1e-10) {
+        fputs("Invalid input did not preserve output\n", stderr);
+        return 5;
+    }
+    return 0;
+}

@@ -8,6 +8,9 @@
 
 name: CI Build
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -34,20 +37,28 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
-
-      - name: Set up Python 3.15
-        # requires-python = ">=3.15"：显式钉住 3.15，避免解释器解析漂到更新的小版本
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.15"
-          allow-prereleases: true   # 3.15 若仍是预发布版，setup-python 需要这一项才能装
+          python-version: "3.15.2"
 
       - name: Install dependencies
         run: uv sync --locked --dev
 
       - name: Lint (ruff, target-version=py315)
-        run: uv run --with ruff ruff check src tools tests
+        run: uv run --locked --with ruff ruff check src tools tests
 
       - name: Run tests (pytest on 3.15)
         # 失败回显全部警告：3.15 的 DeprecationWarning 是迁移哨兵
-        run: uv run pytest -q -W default
+        run: uv run --locked pytest -q -W default
+
+      - name: Validate Windows spreadsheet DLL
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/build-spreadsheet
+
+  workflow-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
