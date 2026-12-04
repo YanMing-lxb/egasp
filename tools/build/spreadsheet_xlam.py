@@ -12,6 +12,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 ADDIN_SOURCE = ROOT / "addin"
 HELP_SOURCE = ROOT / "docs/EGASP-Spreadsheet-Help.html"
+LOGO_SOURCE = ADDIN_SOURCE / "egasp-logo.bmp"
 
 
 def _step(message: str) -> None:
@@ -28,64 +29,97 @@ DCTERMS_NS = "http://purl.org/dc/terms/"
 
 HELPERS_MODULE = "EGASP_QueryHelpers"
 FORM_NAME = "frmEGASPQuery"
-FORM_WIDTH = 560
-FORM_HEIGHT = 540
+FORM_WIDTH = 660
+FORM_HEIGHT = 452
 
 # (kind, name, container, left, top, width, height, caption-or-value)
 FORM_CONTROLS = (
-    ("Frame", "fraBanner", None, 0, 0, 560, 56, None),
-    ("Label", "lblBrand", "fraBanner", 16, 6, 360, 22, "EGASP"),
-    ("Label", "lblSubtitle", "fraBanner", 16, 30, 430, 16, ""),
-    ("CommandButton", "btnLang", "fraBanner", 486, 12, 58, 24, "EN"),
-    ("Frame", "fraGroup", None, 12, 60, 536, 152, None),
-    ("Label", "lblGroupTitle", "fraGroup", 10, 5, 300, 16, ""),
-    ("Label", "lblGroup", "fraGroup", 10, 26, 34, 16, ""),
-    ("ComboBox", "cboGroup", "fraGroup", 46, 23, 194, 22, None),
-    ("CommandButton", "btnSaveGroup", "fraGroup", 244, 23, 70, 22, ""),
-    ("CommandButton", "btnDeleteGroup", "fraGroup", 318, 23, 58, 22, ""),
-    ("CommandButton", "btnSelectAll", "fraGroup", 380, 23, 44, 22, ""),
-    ("CommandButton", "btnReset", "fraGroup", 428, 23, 84, 22, ""),
-    ("CheckBox", "chkProp0", "fraGroup", 16, 48, 160, 20, "rho"),
-    ("CheckBox", "chkProp1", "fraGroup", 186, 48, 160, 20, "cp"),
-    ("CheckBox", "chkProp2", "fraGroup", 356, 48, 160, 20, "h"),
-    ("CheckBox", "chkProp3", "fraGroup", 16, 78, 160, 20, "k"),
-    ("CheckBox", "chkProp4", "fraGroup", 186, 78, 160, 20, "mu"),
-    ("CheckBox", "chkProp5", "fraGroup", 356, 78, 160, 20, "tf"),
-    ("CheckBox", "chkProp6", "fraGroup", 16, 108, 160, 20, "tb"),
-    ("CheckBox", "chkProp7", "fraGroup", 186, 108, 160, 20, "mf"),
-    ("CheckBox", "chkProp8", "fraGroup", 356, 108, 160, 20, "vf"),
-    ("Label", "lblGroupHint", "fraGroup", 10, 132, 516, 16, ""),
-    ("Frame", "fraInput", None, 12, 218, 536, 146, None),
-    ("Label", "lblInputTitle", "fraInput", 10, 5, 300, 16, ""),
-    ("Label", "lblBasis", "fraInput", 10, 27, 58, 16, ""),
-    ("ComboBox", "cboBasis", "fraInput", 72, 24, 66, 22, None),
-    ("CheckBox", "chkCellBasis", "fraInput", 144, 24, 96, 22, ""),
-    ("TextBox", "txtBasis", "fraInput", 72, 46, 390, 22, ""),
-    ("CommandButton", "btnPickBasis", "fraInput", 468, 45, 56, 22, ""),
-    ("Label", "lblConc", "fraInput", 10, 71, 58, 16, ""),
-    ("TextBox", "txtConc", "fraInput", 72, 68, 390, 22, "0.5"),
-    ("CommandButton", "btnPickConc", "fraInput", 468, 67, 56, 22, ""),
-    ("Label", "lblTemp", "fraInput", 10, 93, 58, 16, ""),
-    ("TextBox", "txtTemp", "fraInput", 72, 90, 130, 22, "25"),
-    ("CommandButton", "btnPickTemp", "fraInput", 208, 89, 56, 22, ""),
-    ("Label", "lblUnit", "fraInput", 270, 93, 44, 16, ""),
-    ("ComboBox", "cboUnit", "fraInput", 318, 90, 50, 22, None),
-    ("CheckBox", "chkAbsolute", "fraInput", 376, 90, 148, 22, ""),
-    ("Label", "lblTarget", "fraInput", 10, 115, 58, 16, ""),
-    ("TextBox", "txtTarget", "fraInput", 72, 112, 390, 22, ""),
-    ("CommandButton", "btnPickTarget", "fraInput", 468, 111, 56, 22, ""),
-    ("Frame", "fraPreview", None, 12, 370, 536, 108, None),
-    ("Label", "lblPreviewTitle", "fraPreview", 10, 5, 280, 16, ""),
-    ("Label", "lblLayout", "fraPreview", 10, 24, 42, 16, ""),
-    ("ComboBox", "cboLayout", "fraPreview", 56, 21, 110, 22, None),
-    ("CheckBox", "chkIncludeHeader", "fraPreview", 174, 23, 120, 22, ""),
-    ("Label", "lblResultValue", "fraPreview", 300, 22, 226, 20, ""),
-    ("TextBox", "txtPreview", "fraPreview", 10, 46, 516, 52, ""),
-    ("Label", "lblHint", None, 12, 482, 340, 18, ""),
-    ("CheckBox", "chkKeepOpen", None, 360, 483, 188, 18, ""),
-    ("CommandButton", "btnInsert", None, 12, 504, 150, 26, ""),
-    ("CommandButton", "btnInsertValue", None, 170, 504, 130, 26, ""),
-    ("CommandButton", "btnClose", None, 468, 504, 80, 26, ""),
+    ("Frame", "fraBanner", None, 0, 0, 660, 54, None),
+    ("Image", "imgLogo", "fraBanner", 12, 6, 42, 42, None),
+    ("Label", "lblLogoFallback", "fraBanner", 12, 6, 42, 42, ""),
+    ("Label", "lblBrand", "fraBanner", 62, 8, 300, 20, "EGASP"),
+    ("Label", "lblSubtitle", "fraBanner", 62, 29, 380, 16, ""),
+    ("CommandButton", "btnLang", "fraBanner", 586, 13, 58, 26, "EN"),
+    ("Frame", "fraGroup", None, 12, 60, 346, 182, None),
+    ("Label", "lblGroupTitle", "fraGroup", 8, 5, 180, 16, ""),
+    ("Label", "lblGroupHint", "fraGroup", 200, 6, 138, 16, ""),
+    ("Label", "lblGroup", "fraGroup", 8, 30, 38, 16, ""),
+    ("ComboBox", "cboGroup", "fraGroup", 48, 27, 96, 22, None),
+    ("CommandButton", "btnSaveGroup", "fraGroup", 148, 27, 56, 22, ""),
+    ("CommandButton", "btnDeleteGroup", "fraGroup", 208, 27, 46, 22, ""),
+    ("CommandButton", "btnSelectAll", "fraGroup", 258, 27, 36, 22, ""),
+    ("CommandButton", "btnReset", "fraGroup", 298, 27, 38, 22, ""),
+    ("Frame", "fraProp0", "fraGroup", 8, 54, 106, 34, None),
+    ("CheckBox", "chkProp0", "fraProp0", 4, 6, 16, 16, ""),
+    ("Label", "lblPropName0", "fraProp0", 24, 3, 78, 14, "rho"),
+    ("Label", "lblPropCode0", "fraProp0", 24, 17, 78, 12, "rho"),
+    ("Frame", "fraProp1", "fraGroup", 118, 54, 106, 34, None),
+    ("CheckBox", "chkProp1", "fraProp1", 4, 6, 16, 16, ""),
+    ("Label", "lblPropName1", "fraProp1", 24, 3, 78, 14, "cp"),
+    ("Label", "lblPropCode1", "fraProp1", 24, 17, 78, 12, "cp"),
+    ("Frame", "fraProp2", "fraGroup", 228, 54, 106, 34, None),
+    ("CheckBox", "chkProp2", "fraProp2", 4, 6, 16, 16, ""),
+    ("Label", "lblPropName2", "fraProp2", 24, 3, 78, 14, "h"),
+    ("Label", "lblPropCode2", "fraProp2", 24, 17, 78, 12, "h"),
+    ("Frame", "fraProp3", "fraGroup", 8, 92, 106, 34, None),
+    ("CheckBox", "chkProp3", "fraProp3", 4, 6, 16, 16, ""),
+    ("Label", "lblPropName3", "fraProp3", 24, 3, 78, 14, "k"),
+    ("Label", "lblPropCode3", "fraProp3", 24, 17, 78, 12, "k"),
+    ("Frame", "fraProp4", "fraGroup", 118, 92, 106, 34, None),
+    ("CheckBox", "chkProp4", "fraProp4", 4, 6, 16, 16, ""),
+    ("Label", "lblPropName4", "fraProp4", 24, 3, 78, 14, "mu"),
+    ("Label", "lblPropCode4", "fraProp4", 24, 17, 78, 12, "mu"),
+    ("Frame", "fraProp5", "fraGroup", 228, 92, 106, 34, None),
+    ("CheckBox", "chkProp5", "fraProp5", 4, 6, 16, 16, ""),
+    ("Label", "lblPropName5", "fraProp5", 24, 3, 78, 14, "tf"),
+    ("Label", "lblPropCode5", "fraProp5", 24, 17, 78, 12, "tf"),
+    ("Frame", "fraProp6", "fraGroup", 8, 130, 106, 34, None),
+    ("CheckBox", "chkProp6", "fraProp6", 4, 6, 16, 16, ""),
+    ("Label", "lblPropName6", "fraProp6", 24, 3, 78, 14, "tb"),
+    ("Label", "lblPropCode6", "fraProp6", 24, 17, 78, 12, "tb"),
+    ("Frame", "fraProp7", "fraGroup", 118, 130, 106, 34, None),
+    ("CheckBox", "chkProp7", "fraProp7", 4, 6, 16, 16, ""),
+    ("Label", "lblPropName7", "fraProp7", 24, 3, 78, 14, "mf"),
+    ("Label", "lblPropCode7", "fraProp7", 24, 17, 78, 12, "mf"),
+    ("Frame", "fraProp8", "fraGroup", 228, 130, 106, 34, None),
+    ("CheckBox", "chkProp8", "fraProp8", 4, 6, 16, 16, ""),
+    ("Label", "lblPropName8", "fraProp8", 24, 3, 78, 14, "vf"),
+    ("Label", "lblPropCode8", "fraProp8", 24, 17, 78, 12, "vf"),
+    ("Frame", "fraInput", None, 370, 60, 278, 182, None),
+    ("Label", "lblInputTitle", "fraInput", 8, 5, 200, 16, ""),
+    ("Label", "lblBasis", "fraInput", 8, 31, 60, 16, ""),
+    ("ComboBox", "cboBasis", "fraInput", 72, 27, 120, 22, None),
+    ("CheckBox", "chkCellBasis", "fraInput", 196, 27, 74, 22, ""),
+    ("TextBox", "txtBasis", "fraInput", 72, 52, 156, 22, ""),
+    ("CommandButton", "btnPickBasis", "fraInput", 232, 51, 38, 22, ""),
+    ("Label", "lblConc", "fraInput", 8, 83, 60, 16, ""),
+    ("TextBox", "txtConc", "fraInput", 72, 80, 156, 22, "0.5"),
+    ("CommandButton", "btnPickConc", "fraInput", 232, 79, 38, 22, ""),
+    ("Label", "lblTemp", "fraInput", 8, 109, 60, 16, ""),
+    ("TextBox", "txtTemp", "fraInput", 72, 106, 104, 22, "25"),
+    ("ComboBox", "cboUnit", "fraInput", 180, 106, 48, 22, None),
+    ("CommandButton", "btnPickTemp", "fraInput", 232, 105, 38, 22, ""),
+    ("Label", "lblTarget", "fraInput", 8, 135, 60, 16, ""),
+    ("TextBox", "txtTarget", "fraInput", 72, 132, 156, 22, ""),
+    ("CommandButton", "btnPickTarget", "fraInput", 232, 131, 38, 22, ""),
+    ("CheckBox", "chkAbsolute", "fraInput", 72, 158, 196, 18, ""),
+    ("Frame", "fraPreview", None, 12, 248, 636, 120, None),
+    ("Label", "lblPreviewTitle", "fraPreview", 8, 4, 200, 16, ""),
+    ("Label", "lblPreviewName", "fraPreview", 10, 24, 196, 14, ""),
+    ("Label", "lblResultValue", "fraPreview", 10, 38, 196, 34, ""),
+    ("Label", "lblDivider", "fraPreview", 216, 24, 1, 54, ""),
+    ("Label", "lblFormulaTitle", "fraPreview", 224, 24, 300, 14, ""),
+    ("TextBox", "txtPreview", "fraPreview", 224, 38, 402, 42, ""),
+    ("Label", "lblBatchSep", "fraPreview", 10, 84, 616, 1, ""),
+    ("Label", "lblLayout", "fraPreview", 10, 92, 50, 16, ""),
+    ("ComboBox", "cboLayout", "fraPreview", 64, 88, 92, 22, None),
+    ("CheckBox", "chkIncludeHeader", "fraPreview", 162, 88, 124, 22, ""),
+    ("Label", "lblBatchHint", "fraPreview", 292, 92, 334, 16, ""),
+    ("Frame", "fraFooter", None, 0, 376, 660, 76, None),
+    ("CheckBox", "chkKeepOpen", "fraFooter", 14, 28, 180, 20, ""),
+    ("CommandButton", "btnClose", "fraFooter", 380, 22, 68, 32, ""),
+    ("CommandButton", "btnInsertValue", "fraFooter", 454, 22, 94, 32, ""),
+    ("CommandButton", "btnInsert", "fraFooter", 554, 22, 92, 32, ""),
 )
 
 FORM_CONTROL_NAMES = tuple(control[1] for control in FORM_CONTROLS)
@@ -182,7 +216,16 @@ def check_query_panel(workbook) -> None:
         raise ValueError("自检未通过：窗体代码丢失 Attribute VB_* 头部")
     if "UserForm_Initialize" not in code:
         raise ValueError("自检未通过：窗体代码未写入初始化事件")
-    for symbol in ("InsertBatch", "SaveGroupForTest", "ApplyTheme", "chkProp0"):
+    for symbol in (
+        "InsertBatch",
+        "SaveGroupForTest",
+        "ApplyTheme",
+        "ApplyLogo",
+        "LayoutInputRows",
+        "UpdatePropertyCards",
+        "chkProp0",
+        "imgLogo",
+    ):
         if symbol not in code:
             raise ValueError(f"自检未通过：窗体代码缺少 {symbol}")
     forms = {form.name: form for form in workbook.forms()}
@@ -208,11 +251,15 @@ def build_xlam(output: Path) -> None:
     from pyopenvba import ExcelFile
 
     version = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
+    if not LOGO_SOURCE.is_file():
+        raise ValueError(f"缺少加载项 Logo：{LOGO_SOURCE}，请先运行 generate_icon.py --logo-only")
     with TemporaryDirectory(dir=output.parent) as staging:
         stage = Path(staging)
         addin = stage / output.name
         help_file = stage / HELP_SOURCE.name
+        logo_file = stage / LOGO_SOURCE.name
         shutil.copyfile(HELP_SOURCE, help_file)
+        shutil.copyfile(LOGO_SOURCE, logo_file)
         with ExcelFile.create_new(addin) as workbook:
             workbook.vba_project().rename_module("Module1", "EGASP_Native")
             workbook.set_module("EGASP_Native", (ADDIN_SOURCE / "EGASP_Native.bas").read_text(encoding="ascii"))
@@ -231,6 +278,7 @@ def build_xlam(output: Path) -> None:
                 raise ValueError("自检未通过：加载项未写入表格帮助回调")
             check_query_panel(workbook)
         help_file.replace(output.parent / help_file.name)
+        logo_file.replace(output.parent / logo_file.name)
         addin.replace(output)
 
 

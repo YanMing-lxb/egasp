@@ -512,6 +512,115 @@ Failed:
     EGASP_ThemeForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
+Public Function EGASP_InitErrorForTest() As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    EGASP_InitErrorForTest = "OK|" & frmEGASPQuery.InitErrorForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_InitErrorForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_LogoForTest() As String
+    Dim defaultState As String
+    Dim fallbackState As String
+    Dim restoredState As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    defaultState = frmEGASPQuery.LogoForTest()
+    fallbackState = frmEGASPQuery.LogoFromPathForTest("Z:\EGASP-missing\egasp-logo.bmp")
+    restoredState = frmEGASPQuery.LogoFromPathForTest(ThisWorkbook.Path & "\egasp-logo.bmp")
+    EGASP_LogoForTest = "OK|" & defaultState & "|" & fallbackState & "|" & restoredState
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_LogoForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_InputLayoutForTest() As String
+    Dim collapsed As String
+    Dim expanded As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetInputsForTest "rho", "vf", "0.5", "25", "C"
+    collapsed = frmEGASPQuery.InputLayoutForTest()
+    frmEGASPQuery.SetParametersForTest "$B$1", "0.5", "25", "C"
+    expanded = frmEGASPQuery.InputLayoutForTest()
+    EGASP_InputLayoutForTest = "OK|" & collapsed & "|" & expanded
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_InputLayoutForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_CardStateForTest() As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetInputsForTest "rho", "vf", "0.5", "25", "C"
+    EGASP_CardStateForTest = "OK|" & frmEGASPQuery.CardStateForTest(0) & "|" & frmEGASPQuery.CardStateForTest(1)
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_CardStateForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_BasisComboForTest() As String
+    Dim first As String
+    Dim second As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    first = frmEGASPQuery.BasisComboForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    second = frmEGASPQuery.BasisComboForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    EGASP_BasisComboForTest = "OK|" & first & "|" & second
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_BasisComboForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_BatchHeadersForTest() As String
+    Dim first As String
+    Dim second As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    first = frmEGASPQuery.BatchHeadersForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    second = frmEGASPQuery.BatchHeadersForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    EGASP_BatchHeadersForTest = "OK|" & first & "|" & second
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_BatchHeadersForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_TabOrderForTest() As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    EGASP_TabOrderForTest = "OK|" & frmEGASPQuery.TabOrderForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_TabOrderForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
 Public Function EGASP_QueryPanelSelfTest() As String
     Dim book As Workbook
     Dim extra As Worksheet

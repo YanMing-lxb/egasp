@@ -98,7 +98,11 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             "SaveGroupForTest",
             "SelectPropertiesForTest",
             "ApplyTheme",
+            "ApplyLogo",
+            "LayoutInputRows",
+            "UpdatePropertyCards",
             "chkProp0",
+            "imgLogo",
             "cboGroup",
             "cboLayout",
             "chkIncludeHeader",
@@ -106,16 +110,21 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             assert symbol in code
         assert all(ord(character) < 128 for character in code)
 
-        assert xlam.FORM_WIDTH == 560
-        assert xlam.FORM_HEIGHT == 540
+        assert xlam.FORM_WIDTH == 660
+        assert xlam.FORM_HEIGHT == 452
+        assert (tmp_path / "egasp-logo.bmp").is_file()
+        assert (tmp_path / "egasp-logo.bmp").read_bytes()[:2] == b"BM"
         forms = {form.name: form for form in workbook.forms()}
         controls = {control.name for control in forms["frmEGASPQuery"].walk()}
         assert set(xlam.FORM_CONTROL_NAMES) <= controls
         assert {
             "fraBanner",
+            "imgLogo",
+            "lblLogoFallback",
             "fraGroup",
             "fraInput",
             "fraPreview",
+            "fraFooter",
             "cboGroup",
             "cboLayout",
             "chkIncludeHeader",
@@ -124,6 +133,9 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             "btnSelectAll",
             "btnReset",
         } <= controls
+        assert {f"fraProp{index}" for index in range(9)} <= controls
         assert {f"chkProp{index}" for index in range(9)} <= controls
+        assert {f"lblPropName{index}" for index in range(9)} <= controls
+        assert {f"lblPropCode{index}" for index in range(9)} <= controls
         assert {"cboOut", "txtFormula", "lblOutInfo"}.isdisjoint(controls)
         assert "MSForms" in {reference.name for reference in workbook.references()}

@@ -29,6 +29,8 @@ Private mCurrentGroupKey As String
 Private mBatchWritten As Long
 Private mBatchSkipped As Long
 Private mBatchFailed As Long
+Private mLogoState As String
+Private mInitError As String
 
 Private Function W(ByVal code As Long) As String
     W = ChrW$(code)
@@ -60,17 +62,33 @@ End Function
 Private Function Zh(ByVal key As String) As String
     Select Case key
         Case "title"
-            Zh = "EGASP " & W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2)
+            Zh = W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2)
         Case "subtitle"
-            Zh = W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2) & W(&H4E0E) & W(&H516C) & W(&H5F0F) & W(&H63D2) & W(&H5165)
+            Zh = W(&H4E59) & W(&H4E8C) & W(&H9187) & W(&H6C34) & W(&H6EB6) & W(&H6DB2) & " " & W(&H00B7) & " " & W(&H516C) & W(&H5F0F) & W(&H63D2) & W(&H5165)
         Case "group_card"
-            Zh = W(&H7269) & W(&H6027) & W(&H7EC4) & W(&H4E0E) & W(&H7269) & W(&H6027) & W(&H9009) & W(&H62E9)
+            Zh = W(&H7269) & W(&H6027) & W(&H4E0E) & W(&H5206) & W(&H7EC4)
         Case "input_card"
-            Zh = W(&H5DE5) & W(&H51B5) & W(&H53C2) & W(&H6570) & W(&H4E0E) & W(&H76EE) & W(&H6807) & W(&H8F93) & W(&H51FA)
+            Zh = W(&H5DE5) & W(&H51B5) & W(&H4E0E) & W(&H5199) & W(&H5165) & W(&H4F4D) & W(&H7F6E)
         Case "preview_card"
-            Zh = W(&H5B9E) & W(&H65F6) & W(&H67E5) & W(&H8BE2) & W(&H4E0E) & W(&H516C) & W(&H5F0F) & W(&H9884) & W(&H89C8)
+            Zh = W(&H5B9E) & W(&H65F6) & W(&H9884) & W(&H89C8)
+        Case "formula_title"
+            Zh = W(&H5199) & W(&H5165) & W(&H516C) & W(&H5F0F)
+        Case "formula_title_batch"
+            Zh = W(&H5B9E) & W(&H65F6) & W(&H7ED3) & W(&H679C) & W(&H4E0E) & W(&H516C) & W(&H5F0F)
+        Case "batch_value"
+            Zh = W(&H6570) & W(&H503C)
+        Case "batch_adjust_hint"
+            Zh = W(&H9009) & W(&H62E9) & W(&H81F3) & W(&H5C11) & " 2 " & W(&H9879) & W(&H540E) & W(&H53EF) & W(&H8C03) & W(&H6574)
+        Case "basis_vf"
+            Zh = "vf " & W(&H00B7) & " " & W(&H4F53) & W(&H79EF) & W(&H5206) & W(&H6570)
+        Case "basis_mf"
+            Zh = "mf " & W(&H00B7) & " " & W(&H8D28) & W(&H91CF) & W(&H5206) & W(&H6570)
+        Case "dimensionless"
+            Zh = W(&H65E0) & W(&H91CF) & W(&H7EB2)
+        Case "selected_items"
+            Zh = W(&H5DF2) & W(&H9009) & " %1 " & W(&H9879)
         Case "group"
-            Zh = W(&H7EC4)
+            Zh = W(&H7269) & W(&H6027) & W(&H7EC4)
         Case "save_group"
             Zh = W(&H4FDD) & W(&H5B58) & W(&H4E3A) & W(&H7EC4)
         Case "delete_group"
@@ -80,7 +98,7 @@ Private Function Zh(ByVal key As String) As String
         Case "reset"
             Zh = W(&H91CD) & W(&H7F6E)
         Case "layout"
-            Zh = W(&H6392) & W(&H5217)
+            Zh = W(&H6279) & W(&H91CF) & W(&H6392) & W(&H5217)
         Case "layout_vertical"
             Zh = W(&H7EB5) & W(&H5411) & W(&HFF08) & W(&H6309) & W(&H884C) & W(&HFF09)
         Case "layout_horizontal"
@@ -98,13 +116,11 @@ Private Function Zh(ByVal key As String) As String
         Case "group_none"
             Zh = W(&H8BF7) & W(&H81F3) & W(&H5C11) & W(&H52FE) & W(&H9009) & W(&H4E00) & W(&H9879) & W(&H7269) & W(&H6027)
         Case "group_single_mode"
-            Zh = W(&H5DF2) & W(&H9009) & " %1 " & W(&H9879) & " " & W(&H00B7) & " " & W(&H5355) & W(&H7269) & W(&H6027) & W(&H6A21) & W(&H5F0F)
+            Zh = W(&H5DF2) & W(&H9009) & " %1 " & W(&H9879) & " " & W(&H00B7) & " " & W(&H5355) & W(&H7269) & W(&H6027)
         Case "group_batch_mode"
             Zh = W(&H5DF2) & W(&H9009) & " %1 " & W(&H9879) & " " & W(&H00B7) & " " & W(&H6279) & W(&H91CF) & W(&H6A21) & W(&H5F0F)
         Case "batch_name"
             Zh = W(&H7269) & W(&H6027) & W(&H540D)
-        Case "batch_formula"
-            Zh = W(&H516C) & W(&H5F0F) & W(&H6216) & W(&H6570) & W(&H503C)
         Case "batch_unit"
             Zh = W(&H5355) & W(&H4F4D)
         Case "items"
@@ -204,17 +220,25 @@ End Function
 
 Private Function En(ByVal key As String) As String
     Select Case key
-        Case "title": En = "EGASP Property Query"
-        Case "subtitle": En = "Property query & formula insert"
-        Case "group_card": En = "Property group & selection"
-        Case "input_card": En = "Conditions & target output"
-        Case "preview_card": En = "Live result & formula preview"
+        Case "title": En = "Property query"
+        Case "subtitle": En = "Glycol solution " & W(&H00B7) & " formula insert"
+        Case "group_card": En = "Properties & groups"
+        Case "input_card": En = "Conditions & target"
+        Case "preview_card": En = "Live preview"
+        Case "formula_title": En = "Write formula"
+        Case "formula_title_batch": En = "Live results & formulas"
+        Case "batch_value": En = "Value"
+        Case "batch_adjust_hint": En = "Select 2 or more to adjust"
+        Case "basis_vf": En = "vf " & W(&H00B7) & " Volume fraction"
+        Case "basis_mf": En = "mf " & W(&H00B7) & " Mass fraction"
+        Case "dimensionless": En = "dimensionless"
+        Case "selected_items": En = "%1 selected"
         Case "group": En = "Group"
         Case "save_group": En = "Save"
         Case "delete_group": En = "Delete"
         Case "select_all": En = "All"
         Case "reset": En = "Reset"
-        Case "layout": En = "Layout"
+        Case "layout": En = "Batch layout"
         Case "layout_vertical": En = "Vertical (by row)"
         Case "layout_horizontal": En = "Horizontal (by column)"
         Case "include_header": En = "Names & units"
@@ -223,10 +247,9 @@ Private Function En(ByVal key As String) As String
         Case "group_phase": En = "Phase & conc."
         Case "group_single": En = "Single"
         Case "group_none": En = "Select at least one property."
-        Case "group_single_mode": En = "%1 selected - single-property mode"
-        Case "group_batch_mode": En = "%1 selected - batch mode"
+        Case "group_single_mode": En = "%1 selected " & W(&H00B7) & " single"
+        Case "group_batch_mode": En = "%1 selected " & W(&H00B7) & " batch"
         Case "batch_name": En = "Property"
-        Case "batch_formula": En = "Formula or value"
         Case "batch_unit": En = "Unit"
         Case "items": En = "items"
         Case "group_name": En = "Group name"
@@ -301,6 +324,28 @@ Private Function PropLabel(ByVal index As Long) As String
     PropLabel = PropName(index) & " (" & mCodes(index) & ") " & mUnits(index)
 End Function
 
+Private Function PropCodeLabel(ByVal index As Long) As String
+    Dim unitText As String
+    If mCodes(index) = "mf" Or mCodes(index) = "vf" Then
+        unitText = L("dimensionless")
+    Else
+        unitText = mUnits(index)
+    End If
+    PropCodeLabel = mCodes(index) & " " & W(&H00B7) & " " & unitText
+End Function
+
+Private Function PropCard(ByVal index As Long) As Object
+    Set PropCard = fraGroup.Controls("fraProp" & CStr(index))
+End Function
+
+Private Function PropNameLabel(ByVal index As Long) As Object
+    Set PropNameLabel = fraGroup.Controls("lblPropName" & CStr(index))
+End Function
+
+Private Function PropCodeLabelControl(ByVal index As Long) As Object
+    Set PropCodeLabelControl = fraGroup.Controls("lblPropCode" & CStr(index))
+End Function
+
 Private Function UnitOf(ByVal index As Long) As String
     UnitOf = mUnits(index)
 End Function
@@ -317,7 +362,7 @@ Private Function CodeIndexOf(ByVal code As String) As Long
 End Function
 
 Private Function PropCheckBox(ByVal index As Long) As Object
-    Set PropCheckBox = fraGroup.Controls("chkProp" & CStr(index))
+    Set PropCheckBox = PropCard(index).Controls("chkProp" & CStr(index))
 End Function
 
 Private Function IsSelected(ByVal index As Long) As Boolean
@@ -375,7 +420,7 @@ Private Function CurrentBasis() As String
     If chkCellBasis.Value = True Then
         CurrentBasis = Trim$(txtBasis.Text)
     Else
-        CurrentBasis = Trim$(cboBasis.Value)
+        CurrentBasis = BasisToken(cboBasis.Value)
     End If
 End Function
 
@@ -423,8 +468,8 @@ End Function
 
 Private Sub ApplyLanguage()
     Dim index As Long
-    Me.Caption = L("title")
-    lblBrand.Caption = "EGASP"
+    Me.Caption = "EGASP " & L("title")
+    lblBrand.Caption = L("title")
     lblSubtitle.Caption = L("subtitle")
     btnLang.Caption = L("lang")
     lblGroupTitle.Caption = L("group_card")
@@ -434,19 +479,21 @@ Private Sub ApplyLanguage()
     btnSelectAll.Caption = L("select_all")
     btnReset.Caption = L("reset")
     For index = 0 To PROP_COUNT - 1
-        PropCheckBox(index).Caption = PropLabel(index)
+        PropCheckBox(index).Caption = ""
+        PropNameLabel(index).Caption = PropName(index)
+        PropCodeLabelControl(index).Caption = PropCodeLabel(index)
     Next index
     lblInputTitle.Caption = L("input_card")
     lblBasis.Caption = L("basis")
     chkCellBasis.Caption = L("cellref")
     lblConc.Caption = L("conc")
     lblTemp.Caption = L("temp")
-    lblUnit.Caption = L("unit")
     chkAbsolute.Caption = L("absolute")
     lblTarget.Caption = L("target")
     lblPreviewTitle.Caption = L("preview_card")
     lblLayout.Caption = L("layout")
     chkIncludeHeader.Caption = L("include_header")
+    lblBatchHint.Caption = L("batch_adjust_hint")
     chkKeepOpen.Caption = L("keepopen")
     btnInsert.Caption = L("insert")
     btnInsertValue.Caption = L("insertvalue")
@@ -455,7 +502,7 @@ Private Sub ApplyLanguage()
     btnPickConc.Caption = L("pick")
     btnPickTemp.Caption = L("pick")
     btnPickTarget.Caption = L("pick")
-    lblHint.Caption = L("hint")
+    RebuildBasisCombo
     ApplyLayoutItems
     RebuildGroupCombo
     UpdateGroupHint
@@ -471,11 +518,53 @@ Private Sub ApplyLayoutItems()
     cboLayout.ListIndex = layoutIndex
 End Sub
 
-Private Sub StyleCard(ByVal card As Object, ByVal backColor As Long)
+Private Function BasisToken(ByVal text As String) As String
+    Dim token As String
+    Dim spaceAt As Long
+    token = Trim$(text)
+    spaceAt = InStr(token, " ")
+    If spaceAt > 0 Then token = Left$(token, spaceAt - 1)
+    BasisToken = EGASP_CanonicalBasis(token)
+End Function
+
+Private Sub SetBasisCombo(ByVal token As String)
+    Dim index As Long
+    For index = 0 To cboBasis.ListCount - 1
+        If BasisToken(cboBasis.List(index)) = LCase$(token) Then
+            cboBasis.ListIndex = index
+            Exit Sub
+        End If
+    Next index
+    cboBasis.ListIndex = 0
+End Sub
+
+Private Sub RebuildBasisCombo()
+    Dim token As String
+    token = BasisToken(cboBasis.Value)
+    cboBasis.Clear
+    cboBasis.AddItem L("basis_vf")
+    cboBasis.AddItem L("basis_mf")
+    If token = "mf" Then
+        cboBasis.ListIndex = 1
+    Else
+        cboBasis.ListIndex = 0
+    End If
+End Sub
+
+Private Sub SetUnitCombo(ByVal unit As String)
+    If UCase$(Trim$(unit)) = "K" Then
+        cboUnit.ListIndex = 1
+    Else
+        cboUnit.ListIndex = 0
+    End If
+End Sub
+
+Private Sub StyleCard(ByVal card As Object, ByVal backColor As Long, ByVal borderColor As Long)
     On Error Resume Next
+    card.Caption = ""
     card.BackColor = backColor
     card.BorderStyle = 1
-    card.BorderColor = RGB(214, 227, 218)
+    card.BorderColor = borderColor
     card.SpecialEffect = 0
     On Error GoTo 0
 End Sub
@@ -490,13 +579,28 @@ Private Sub StyleLabel(ByVal ctrl As Object, ByVal fontName As String, ByVal siz
     On Error GoTo 0
 End Sub
 
-Private Sub StyleButton(ByVal ctrl As Object, ByVal fontName As String, ByVal size As Single, ByVal bold As Boolean, ByVal backColor As Long, ByVal foreColor As Long)
+Private Sub StyleButton(ByVal ctrl As Object, ByVal fontName As String, ByVal size As Single, ByVal bold As Boolean, ByVal backColor As Long, ByVal foreColor As Long, ByVal borderColor As Long)
     On Error Resume Next
     ctrl.BackColor = backColor
     ctrl.ForeColor = foreColor
     ctrl.Font.Name = fontName
     ctrl.Font.Size = size
     ctrl.Font.Bold = bold
+    If borderColor >= 0 Then
+        ctrl.BorderStyle = 1
+        ctrl.BorderColor = borderColor
+    Else
+        ctrl.BorderStyle = 0
+    End If
+    On Error GoTo 0
+End Sub
+
+Private Sub StyleCheck(ByVal ctrl As Object, ByVal fontName As String, ByVal size As Single)
+    On Error Resume Next
+    ctrl.BackStyle = 0
+    ctrl.ForeColor = RGB(25, 57, 62)
+    ctrl.Font.Name = fontName
+    ctrl.Font.Size = size
     On Error GoTo 0
 End Sub
 
@@ -504,91 +608,118 @@ Private Sub StyleInput(ByVal ctrl As Object, ByVal fontName As String, ByVal siz
     On Error Resume Next
     ctrl.SpecialEffect = 0
     ctrl.BorderStyle = 1
-    ctrl.BorderColor = RGB(196, 212, 202)
+    ctrl.BorderColor = RGB(178, 200, 198)
     ctrl.BackColor = vbWhite
-    ctrl.ForeColor = RGB(20, 42, 40)
+    ctrl.ForeColor = RGB(25, 57, 62)
     ctrl.Font.Name = fontName
     ctrl.Font.Size = size
     On Error GoTo 0
+End Sub
+
+Private Sub UpdatePropertyCards()
+    Dim index As Long
+    Dim selected As Boolean
+    For index = 0 To PROP_COUNT - 1
+        selected = IsSelected(index)
+        On Error Resume Next
+        PropCard(index).BackColor = IIf(selected, RGB(232, 244, 240), RGB(251, 253, 252))
+        PropCard(index).BorderColor = IIf(selected, RGB(121, 169, 163), RGB(217, 229, 227))
+        PropNameLabel(index).ForeColor = RGB(25, 57, 62)
+        PropCodeLabelControl(index).ForeColor = RGB(77, 102, 106)
+        PropCheckBox(index).ForeColor = RGB(25, 57, 62)
+        On Error GoTo 0
+    Next index
 End Sub
 
 Private Sub ApplyTheme()
     Dim bodyFont As String
     Dim index As Long
     bodyFont = IIf(mChinese, "Microsoft YaHei UI", "Segoe UI")
-    Me.BackColor = RGB(244, 247, 243)
+    Me.BackColor = RGB(243, 247, 246)
 
-    fraBanner.BackColor = RGB(19, 61, 53)
+    fraBanner.Caption = ""
+    fraBanner.BackColor = RGB(18, 69, 77)
     fraBanner.BorderStyle = 0
     fraBanner.SpecialEffect = 0
-    StyleLabel lblBrand, bodyFont, 15, True, vbWhite
-    StyleLabel lblSubtitle, bodyFont, 8.5, True, RGB(214, 237, 228)
-    StyleButton btnLang, bodyFont, 8.5, True, RGB(220, 238, 228), RGB(19, 61, 53)
+    imgLogo.BackColor = RGB(250, 242, 223)
+    imgLogo.BorderStyle = 0
+    imgLogo.SpecialEffect = 0
+    imgLogo.PictureSizeMode = 3
+    lblLogoFallback.Caption = "EG" & vbCrLf & "ASP"
+    lblLogoFallback.BackColor = RGB(250, 242, 223)
+    lblLogoFallback.ForeColor = RGB(18, 69, 77)
+    lblLogoFallback.BorderStyle = 0
+    lblLogoFallback.TextAlign = 2
+    lblLogoFallback.Font.Name = bodyFont
+    lblLogoFallback.Font.Size = 8
+    lblLogoFallback.Font.Bold = True
+    StyleLabel lblBrand, bodyFont, 16, True, RGB(250, 242, 223)
+    StyleLabel lblSubtitle, bodyFont, 8.5, False, RGB(212, 229, 226)
+    StyleButton btnLang, bodyFont, 8.5, True, RGB(18, 69, 77), RGB(250, 242, 223), RGB(136, 170, 168)
 
-    StyleCard fraGroup, vbWhite
-    StyleCard fraInput, vbWhite
-    StyleCard fraPreview, RGB(233, 244, 236)
-    StyleLabel lblGroupTitle, bodyFont, 9.5, True, RGB(19, 61, 53)
-    StyleLabel lblInputTitle, bodyFont, 9.5, True, RGB(19, 61, 53)
-    StyleLabel lblPreviewTitle, bodyFont, 9.5, True, RGB(19, 61, 53)
-    StyleLabel lblGroupHint, bodyFont, 8.5, False, RGB(74, 98, 91)
+    StyleCard fraGroup, vbWhite, RGB(217, 229, 227)
+    StyleCard fraInput, vbWhite, RGB(217, 229, 227)
+    StyleCard fraPreview, RGB(232, 244, 240), RGB(209, 230, 223)
+    StyleCard fraFooter, vbWhite, RGB(217, 229, 227)
+    StyleLabel lblGroupTitle, bodyFont, 11, True, RGB(18, 69, 77)
+    StyleLabel lblInputTitle, bodyFont, 11, True, RGB(18, 69, 77)
+    StyleLabel lblPreviewTitle, bodyFont, 11, True, RGB(18, 69, 77)
+    StyleLabel lblGroupHint, bodyFont, 8, False, RGB(77, 102, 106)
+    lblGroupHint.TextAlign = 3
 
-    StyleLabel lblGroup, bodyFont, 9, False, RGB(20, 42, 40)
-    StyleLabel lblBasis, bodyFont, 9, False, RGB(20, 42, 40)
-    StyleLabel lblConc, bodyFont, 9, False, RGB(20, 42, 40)
-    StyleLabel lblTemp, bodyFont, 9, False, RGB(20, 42, 40)
-    StyleLabel lblUnit, bodyFont, 9, False, RGB(20, 42, 40)
-    StyleLabel lblTarget, bodyFont, 9, False, RGB(20, 42, 40)
-    StyleLabel lblLayout, bodyFont, 9, False, RGB(20, 42, 40)
-    StyleLabel lblHint, bodyFont, 8.5, False, RGB(74, 98, 91)
-    StyleLabel lblResultValue, bodyFont, 11, True, RGB(23, 106, 87)
+    StyleLabel lblGroup, bodyFont, 8.5, False, RGB(25, 57, 62)
+    StyleLabel lblBasis, bodyFont, 8.5, True, RGB(25, 57, 62)
+    StyleLabel lblConc, bodyFont, 8.5, True, RGB(25, 57, 62)
+    StyleLabel lblTemp, bodyFont, 8.5, True, RGB(25, 57, 62)
+    StyleLabel lblTarget, bodyFont, 8.5, True, RGB(25, 57, 62)
+    StyleLabel lblLayout, bodyFont, 8, False, RGB(77, 102, 106)
+    StyleLabel lblPreviewName, bodyFont, 8, False, RGB(77, 102, 106)
+    StyleLabel lblFormulaTitle, bodyFont, 8, False, RGB(77, 102, 106)
+    StyleLabel lblBatchHint, bodyFont, 8, False, RGB(77, 102, 106)
+    StyleLabel lblResultValue, bodyFont, 18, True, RGB(18, 69, 77)
     lblResultValue.TextAlign = 1
 
-    For index = 0 To PROP_COUNT - 1
-        PropCheckBox(index).BackColor = vbWhite
-        PropCheckBox(index).ForeColor = RGB(20, 42, 40)
-        PropCheckBox(index).Font.Name = bodyFont
-        PropCheckBox(index).Font.Size = 8.5
-    Next index
-    chkCellBasis.BackColor = vbWhite
-    chkCellBasis.ForeColor = RGB(20, 42, 40)
-    chkCellBasis.Font.Name = bodyFont
-    chkCellBasis.Font.Size = 8.5
-    chkAbsolute.BackColor = vbWhite
-    chkAbsolute.ForeColor = RGB(20, 42, 40)
-    chkAbsolute.Font.Name = bodyFont
-    chkAbsolute.Font.Size = 8.5
-    chkIncludeHeader.BackColor = RGB(233, 244, 236)
-    chkIncludeHeader.ForeColor = RGB(20, 42, 40)
-    chkIncludeHeader.Font.Name = bodyFont
-    chkIncludeHeader.Font.Size = 8.5
-    chkKeepOpen.BackColor = RGB(244, 247, 243)
-    chkKeepOpen.ForeColor = RGB(20, 42, 40)
-    chkKeepOpen.Font.Name = bodyFont
-    chkKeepOpen.Font.Size = 8.5
+    lblDivider.Caption = ""
+    lblDivider.BackStyle = 1
+    lblDivider.BackColor = RGB(191, 216, 210)
+    lblBatchSep.Caption = ""
+    lblBatchSep.BackStyle = 1
+    lblBatchSep.BackColor = RGB(200, 222, 216)
 
-    StyleInput cboGroup, bodyFont, 9
-    StyleInput cboBasis, bodyFont, 9
-    StyleInput cboUnit, bodyFont, 9
-    StyleInput cboLayout, bodyFont, 9
-    StyleInput txtBasis, bodyFont, 9
-    StyleInput txtConc, bodyFont, 9
-    StyleInput txtTemp, bodyFont, 9
-    StyleInput txtTarget, bodyFont, 9
-    StyleInput txtPreview, "Consolas", 9
+    For index = 0 To PROP_COUNT - 1
+        StyleCard PropCard(index), RGB(251, 253, 252), RGB(217, 229, 227)
+        StyleCheck PropCheckBox(index), bodyFont, 8.5
+        StyleLabel PropNameLabel(index), bodyFont, 8.5, True, RGB(25, 57, 62)
+        StyleLabel PropCodeLabelControl(index), bodyFont, 7, False, RGB(77, 102, 106)
+    Next index
+    UpdatePropertyCards
+    StyleCheck chkCellBasis, bodyFont, 8
+    StyleCheck chkAbsolute, bodyFont, 8
+    StyleCheck chkIncludeHeader, bodyFont, 8
+    StyleCheck chkKeepOpen, bodyFont, 8.5
+
+    StyleInput cboGroup, bodyFont, 8.5
+    StyleInput cboBasis, bodyFont, 8.5
+    StyleInput cboUnit, bodyFont, 8.5
+    StyleInput cboLayout, bodyFont, 8
+    StyleInput txtBasis, bodyFont, 8.5
+    StyleInput txtConc, bodyFont, 8.5
+    StyleInput txtTemp, bodyFont, 8.5
+    StyleInput txtTarget, bodyFont, 8.5
+    StyleInput txtPreview, "Consolas", 8.5
     txtPreview.BackColor = vbWhite
 
-    StyleButton btnSaveGroup, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
-    StyleButton btnDeleteGroup, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
-    StyleButton btnSelectAll, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
-    StyleButton btnReset, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
-    StyleButton btnPickBasis, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
-    StyleButton btnPickConc, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
-    StyleButton btnPickTemp, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
-    StyleButton btnPickTarget, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
-    StyleButton btnInsert, bodyFont, 9, True, RGB(23, 106, 87), vbWhite
-    StyleButton btnInsertValue, bodyFont, 9, False, RGB(220, 238, 228), RGB(19, 61, 53)
-    StyleButton btnClose, bodyFont, 9, False, vbWhite, RGB(20, 42, 40)
+    StyleButton btnSaveGroup, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(217, 229, 227)
+    StyleButton btnDeleteGroup, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(217, 229, 227)
+    StyleButton btnSelectAll, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(217, 229, 227)
+    StyleButton btnReset, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(217, 229, 227)
+    StyleButton btnPickBasis, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(178, 200, 198)
+    StyleButton btnPickConc, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(178, 200, 198)
+    StyleButton btnPickTemp, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(178, 200, 198)
+    StyleButton btnPickTarget, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(178, 200, 198)
+    StyleButton btnInsert, bodyFont, 9, True, RGB(18, 69, 77), vbWhite, RGB(18, 69, 77)
+    StyleButton btnInsertValue, bodyFont, 9, False, vbWhite, RGB(25, 57, 62), RGB(178, 200, 198)
+    StyleButton btnClose, bodyFont, 9, False, vbWhite, RGB(77, 102, 106), -1
 End Sub
 
 Private Sub UpdateGroupHint()
@@ -620,14 +751,52 @@ Private Sub UpdateControls()
     btnPickBasis.Enabled = useCell
     cboLayout.Enabled = batch
     chkIncludeHeader.Enabled = batch
+    LayoutInputRows
+    UpdatePropertyCards
+    UpdateBatchHintText
+End Sub
+
+Private Sub LayoutInputRows()
+    Dim rowTop As Single
+    Dim expanded As Boolean
+    expanded = (chkCellBasis.Value = True)
+    txtBasis.Visible = expanded
+    btnPickBasis.Visible = expanded
+    txtBasis.Top = 52
+    btnPickBasis.Top = 51
+    If expanded Then
+        rowTop = 80
+    Else
+        rowTop = 54
+    End If
+    lblConc.Top = rowTop + 3
+    txtConc.Top = rowTop
+    btnPickConc.Top = rowTop - 1
+    lblTemp.Top = rowTop + 29
+    txtTemp.Top = rowTop + 26
+    cboUnit.Top = rowTop + 26
+    btnPickTemp.Top = rowTop + 25
+    lblTarget.Top = rowTop + 55
+    txtTarget.Top = rowTop + 52
+    btnPickTarget.Top = rowTop + 51
+    chkAbsolute.Top = rowTop + 78
+End Sub
+
+Private Sub UpdateBatchHintText()
+    If SelectedCount() >= 2 Then
+        lblBatchHint.Caption = L("batch_hint")
+    Else
+        lblBatchHint.Caption = L("batch_adjust_hint")
+    End If
+    lblBatchHint.ForeColor = RGB(77, 102, 106)
 End Sub
 
 Private Sub Hint(ByVal message As String, ByVal isError As Boolean)
-    lblHint.Caption = message
+    lblBatchHint.Caption = message
     If isError Then
-        lblHint.ForeColor = RGB(192, 0, 0)
+        lblBatchHint.ForeColor = RGB(192, 0, 0)
     Else
-        lblHint.ForeColor = RGB(74, 98, 91)
+        lblBatchHint.ForeColor = RGB(77, 102, 106)
     End If
 End Sub
 
@@ -766,11 +935,15 @@ End Function
 
 Private Sub RefreshPreview()
     If mLoading Then Exit Sub
+    UpdatePropertyCards
     If SelectedCount() = 0 Then
         txtPreview.Text = L("group_none")
+        lblPreviewName.Caption = ""
+        lblFormulaTitle.Caption = L("formula_title")
+        lblResultValue.Font.Size = 10
         lblResultValue.Caption = "-"
-        Hint L("group_none"), True
         UpdateGroupHint
+        UpdateBatchHintText
         Exit Sub
     End If
     If SelectedCount() = 1 Then
@@ -779,33 +952,42 @@ Private Sub RefreshPreview()
         RefreshBatchPreview
     End If
     UpdateGroupHint
+    UpdateBatchHintText
 End Sub
 
 Private Sub RefreshSinglePreview()
     Dim formula As String
     Dim state As String
     Dim result As Variant
+    Dim propertyIndex As Long
     formula = BuildCurrentFormula()
     txtPreview.Text = formula
+    propertyIndex = CodeIndexOf(CurrentCode())
+    If propertyIndex >= 0 Then
+        lblPreviewName.Caption = PropName(propertyIndex)
+    Else
+        lblPreviewName.Caption = ""
+    End If
+    lblFormulaTitle.Caption = L("formula_title")
     result = ComputePreview(state)
+    lblResultValue.Font.Size = 18
     Select Case state
         Case "basis"
-            lblResultValue.Caption = "-"
-            Hint L("basis_invalid"), True
+            lblResultValue.Font.Size = 10
+            lblResultValue.Caption = L("basis_invalid")
         Case "temp"
-            lblResultValue.Caption = "-"
-            Hint L("temp_missing"), True
+            lblResultValue.Font.Size = 10
+            lblResultValue.Caption = L("temp_missing")
         Case "ok"
             If IsError(result) Then
+                lblResultValue.Font.Size = 10
                 lblResultValue.Caption = ErrorText(result)
-                Hint ErrorText(result), True
             Else
                 lblResultValue.Caption = FormatResult(CDbl(result), CurrentCode())
-                Hint L("single_hint"), False
             End If
         Case Else
-            lblResultValue.Caption = "-"
-            Hint L("incomplete"), True
+            lblResultValue.Font.Size = 10
+            lblResultValue.Caption = L("incomplete")
     End Select
 End Sub
 
@@ -848,8 +1030,10 @@ Private Sub RefreshBatchPreview()
         End If
     Next index
     txtPreview.Text = Join(lines, vbCrLf)
+    lblPreviewName.Caption = Replace(L("selected_items"), "%1", CStr(itemCount))
+    lblFormulaTitle.Caption = L("formula_title_batch")
+    lblResultValue.Font.Size = 18
     lblResultValue.Caption = CStr(itemCount) & " " & L("items")
-    Hint L("batch_hint"), False
 End Sub
 
 Private Sub SetAllSelected(ByVal value As Boolean)
@@ -1167,7 +1351,7 @@ Private Sub LoadFromActiveCell()
     basisCode = EGASP_CanonicalBasis(basis)
     If basisCode <> "" Then
         chkCellBasis.Value = False
-        cboBasis.Value = basisCode
+        SetBasisCombo basisCode
         txtBasis.Text = ""
     Else
         chkCellBasis.Value = True
@@ -1175,14 +1359,71 @@ Private Sub LoadFromActiveCell()
     End If
     txtConc.Text = conc
     txtTemp.Text = temp
-    If UCase$(unit) = "K" Then
-        cboUnit.Value = "K"
-    Else
-        cboUnit.Value = "C"
-    End If
+    SetUnitCombo unit
     mLoading = wasLoading
     SyncGroupSelection
     UpdateControls
+End Sub
+
+Private Function ApplyLogo(ByVal path As String) As String
+    Dim loaded As Boolean
+    loaded = False
+    On Error Resume Next
+    Set imgLogo.Picture = Nothing
+    If path <> "" Then
+        If Len(Dir$(path)) > 0 Then
+            Set imgLogo.Picture = LoadPicture(path)
+            If Err.Number = 0 Then loaded = True
+        End If
+    End If
+    Err.Clear
+    On Error GoTo 0
+    imgLogo.Visible = loaded
+    lblLogoFallback.Visible = Not loaded
+    If loaded Then
+        ApplyLogo = "loaded"
+    Else
+        ApplyLogo = "fallback"
+    End If
+End Function
+
+Private Sub ApplyTabOrder()
+    Dim index As Long
+    On Error Resume Next
+    fraBanner.TabIndex = 0
+    fraGroup.TabIndex = 1
+    fraInput.TabIndex = 2
+    fraPreview.TabIndex = 3
+    fraFooter.TabIndex = 4
+    btnLang.TabIndex = 0
+    cboGroup.TabIndex = 0
+    btnSaveGroup.TabIndex = 1
+    btnDeleteGroup.TabIndex = 2
+    btnSelectAll.TabIndex = 3
+    btnReset.TabIndex = 4
+    For index = 0 To PROP_COUNT - 1
+        PropCard(index).TabIndex = 5 + index
+        PropCheckBox(index).TabIndex = 0
+    Next index
+    cboBasis.TabIndex = 0
+    chkCellBasis.TabIndex = 1
+    txtBasis.TabIndex = 2
+    btnPickBasis.TabIndex = 3
+    txtConc.TabIndex = 4
+    btnPickConc.TabIndex = 5
+    txtTemp.TabIndex = 6
+    cboUnit.TabIndex = 7
+    btnPickTemp.TabIndex = 8
+    txtTarget.TabIndex = 9
+    btnPickTarget.TabIndex = 10
+    chkAbsolute.TabIndex = 11
+    cboLayout.TabIndex = 0
+    chkIncludeHeader.TabIndex = 1
+    chkKeepOpen.TabIndex = 0
+    btnClose.TabIndex = 1
+    btnInsertValue.TabIndex = 2
+    btnInsert.TabIndex = 3
+    On Error GoTo 0
 End Sub
 
 Private Sub ConfigureRuntime()
@@ -1197,9 +1438,12 @@ Private Sub ConfigureRuntime()
     btnInsert.Default = True
     btnClose.Cancel = True
     ApplyTheme
+    ApplyTabOrder
+    mLogoState = ApplyLogo(ThisWorkbook.Path & "\egasp-logo.bmp")
 End Sub
 
 Private Sub UserForm_Initialize()
+    On Error GoTo Failed
     mLoading = True
     mPendingPick = ""
     mCloseRequested = False
@@ -1208,21 +1452,19 @@ Private Sub UserForm_Initialize()
     mBatchWritten = 0
     mBatchSkipped = 0
     mBatchFailed = 0
+    mInitError = ""
     mChinese = DetectChinese()
     On Error Resume Next
     Set mHomeSheet = ActiveSheet
-    On Error GoTo 0
+    On Error GoTo Failed
     ConfigureRuntime
     InitProperties
     ApplyLanguage
     LoadCustomGroups
     RebuildGroupCombo
-    cboBasis.Clear
-    cboBasis.AddItem "vf"
-    cboBasis.AddItem "mf"
-    cboBasis.ListIndex = 0
+    RebuildBasisCombo
     cboUnit.Clear
-    cboUnit.AddItem "C"
+    cboUnit.AddItem W(&HB0) & "C"
     cboUnit.AddItem "K"
     cboUnit.ListIndex = 0
     chkAbsolute.Value = True
@@ -1234,7 +1476,7 @@ Private Sub UserForm_Initialize()
     txtTemp.Text = "25"
     On Error Resume Next
     txtTarget.Text = ActiveCell.Address
-    On Error GoTo 0
+    On Error GoTo Failed
     If txtTarget.Text = "" Then txtTarget.Text = "$A$1"
     SetSelectionCodes "rho"
     mCurrentGroupKey = GROUP_SINGLE
@@ -1244,7 +1486,15 @@ Private Sub UserForm_Initialize()
     UpdateControls
     mLoading = False
     RefreshPreview
+    Exit Sub
+Failed:
+    mInitError = CStr(Err.Number) & "|" & Err.Description
+    mLoading = False
 End Sub
+
+Public Function InitErrorForTest() As String
+    InitErrorForTest = mInitError
+End Function
 
 Private Sub btnLang_Click()
     mChinese = Not mChinese
@@ -1260,11 +1510,11 @@ Private Sub PropertyToggled()
     If SelectedCount() = 1 Then
         code = CurrentCode()
         If (code = "vf" Or code = "mf") And chkCellBasis.Value <> True Then
-            If LCase$(cboBasis.Value) = code Then
+            If BasisToken(cboBasis.Value) = code Then
                 If code = "vf" Then
-                    cboBasis.Value = "mf"
+                    SetBasisCombo "mf"
                 Else
-                    cboBasis.Value = "vf"
+                    SetBasisCombo "vf"
                 End If
             End If
         End If
@@ -1308,6 +1558,120 @@ End Sub
 
 Private Sub chkProp8_Click()
     PropertyToggled
+End Sub
+
+Private Sub TogglePropertyCard(ByVal index As Long)
+    If mLoading Then Exit Sub
+    PropCheckBox(index).Value = Not PropCheckBox(index).Value
+    PropertyToggled
+End Sub
+
+Private Sub fraProp0_Click()
+    TogglePropertyCard 0
+End Sub
+
+Private Sub lblPropName0_Click()
+    TogglePropertyCard 0
+End Sub
+
+Private Sub lblPropCode0_Click()
+    TogglePropertyCard 0
+End Sub
+
+Private Sub fraProp1_Click()
+    TogglePropertyCard 1
+End Sub
+
+Private Sub lblPropName1_Click()
+    TogglePropertyCard 1
+End Sub
+
+Private Sub lblPropCode1_Click()
+    TogglePropertyCard 1
+End Sub
+
+Private Sub fraProp2_Click()
+    TogglePropertyCard 2
+End Sub
+
+Private Sub lblPropName2_Click()
+    TogglePropertyCard 2
+End Sub
+
+Private Sub lblPropCode2_Click()
+    TogglePropertyCard 2
+End Sub
+
+Private Sub fraProp3_Click()
+    TogglePropertyCard 3
+End Sub
+
+Private Sub lblPropName3_Click()
+    TogglePropertyCard 3
+End Sub
+
+Private Sub lblPropCode3_Click()
+    TogglePropertyCard 3
+End Sub
+
+Private Sub fraProp4_Click()
+    TogglePropertyCard 4
+End Sub
+
+Private Sub lblPropName4_Click()
+    TogglePropertyCard 4
+End Sub
+
+Private Sub lblPropCode4_Click()
+    TogglePropertyCard 4
+End Sub
+
+Private Sub fraProp5_Click()
+    TogglePropertyCard 5
+End Sub
+
+Private Sub lblPropName5_Click()
+    TogglePropertyCard 5
+End Sub
+
+Private Sub lblPropCode5_Click()
+    TogglePropertyCard 5
+End Sub
+
+Private Sub fraProp6_Click()
+    TogglePropertyCard 6
+End Sub
+
+Private Sub lblPropName6_Click()
+    TogglePropertyCard 6
+End Sub
+
+Private Sub lblPropCode6_Click()
+    TogglePropertyCard 6
+End Sub
+
+Private Sub fraProp7_Click()
+    TogglePropertyCard 7
+End Sub
+
+Private Sub lblPropName7_Click()
+    TogglePropertyCard 7
+End Sub
+
+Private Sub lblPropCode7_Click()
+    TogglePropertyCard 7
+End Sub
+
+Private Sub fraProp8_Click()
+    TogglePropertyCard 8
+End Sub
+
+Private Sub lblPropName8_Click()
+    TogglePropertyCard 8
+End Sub
+
+Private Sub lblPropCode8_Click()
+    TogglePropertyCard 8
 End Sub
 
 Private Sub cboGroup_Change()
@@ -1547,7 +1911,7 @@ Private Function InsertBatch(ByVal valuesOnly As Boolean) As Boolean
     header = (chkIncludeHeader.Value = True)
     If header And vertical Then
         WriteTextCell start, L("batch_name")
-        WriteTextCell start.Offset(0, 1), L("batch_formula")
+        WriteTextCell start.Offset(0, 1), L("batch_value")
         WriteTextCell start.Offset(0, 2), L("batch_unit")
     End If
     For index = 0 To count - 1
@@ -1811,7 +2175,7 @@ Public Sub SetParametersForTest(ByVal basis As String, ByVal conc As String, ByV
     canonicalBasis = EGASP_CanonicalBasis(basis)
     If canonicalBasis <> "" Then
         chkCellBasis.Value = False
-        cboBasis.Value = canonicalBasis
+        SetBasisCombo canonicalBasis
         txtBasis.Text = ""
     Else
         chkCellBasis.Value = True
@@ -1819,11 +2183,7 @@ Public Sub SetParametersForTest(ByVal basis As String, ByVal conc As String, ByV
     End If
     txtConc.Text = conc
     txtTemp.Text = temp
-    If UCase$(unit) = "K" Then
-        cboUnit.Value = "K"
-    Else
-        cboUnit.Value = "C"
-    End If
+    SetUnitCombo unit
     mLoading = False
     UpdateControls
     RefreshPreview
@@ -1887,7 +2247,7 @@ Public Function TogglePropertyForTest(ByVal index As Long, ByVal value As Boolea
     PropCheckBox(index).Value = value
     mLoading = False
     PropertyToggled
-    TogglePropertyForTest = SelectedCodesForTest() & "|" & cboBasis.Value
+    TogglePropertyForTest = SelectedCodesForTest() & "|" & BasisToken(cboBasis.Value)
 End Function
 
 Public Function SingleSelectForTest(ByVal index As Long) As String
@@ -1896,11 +2256,48 @@ Public Function SingleSelectForTest(ByVal index As Long) As String
     If index >= 0 And index <= PROP_COUNT - 1 Then PropCheckBox(index).Value = True
     mLoading = False
     PropertyToggled
-    SingleSelectForTest = SelectedCodesForTest() & "|" & cboBasis.Value
+    SingleSelectForTest = SelectedCodesForTest() & "|" & BasisToken(cboBasis.Value)
 End Function
 
 Public Function ThemeForTest() As String
-    ThemeForTest = CStr(Me.BackColor) & "|" & CStr(fraBanner.BackColor) & "|" & CStr(fraGroup.BackColor) & "|" & CStr(fraPreview.BackColor) & "|" & CStr(btnInsert.BackColor) & "|" & CStr(btnInsertValue.BackColor) & "|" & txtPreview.Font.Name & "|" & lblGroupTitle.Font.Name & "|" & PropCheckBox(0).Font.Name
+    ThemeForTest = CStr(Me.BackColor) & "|" & CStr(fraBanner.BackColor) & "|" & CStr(fraGroup.BackColor) & "|" & CStr(fraPreview.BackColor) & "|" & CStr(btnInsert.BackColor) & "|" & CStr(btnInsertValue.BackColor) & "|" & txtPreview.Font.Name & "|" & lblGroupTitle.Font.Name & "|" & PropCheckBox(0).Font.Name & "|" & CStr(imgLogo.BackColor) & "|" & CStr(imgLogo.Visible)
+End Function
+
+Public Function LogoForTest() As String
+    LogoForTest = mLogoState & "|" & CStr(imgLogo.Visible) & "|" & CStr(lblLogoFallback.Visible)
+End Function
+
+Public Function LogoFromPathForTest(ByVal path As String) As String
+    mLogoState = ApplyLogo(path)
+    LogoFromPathForTest = mLogoState & "|" & CStr(imgLogo.Visible) & "|" & CStr(lblLogoFallback.Visible)
+End Function
+
+Public Function InputLayoutForTest() As String
+    InputLayoutForTest = CStr(txtBasis.Visible) & "|" & CStr(btnPickBasis.Visible) & "|" & CStr(CLng(txtConc.Top)) & "|" & CStr(CLng(txtTemp.Top)) & "|" & CStr(CLng(txtTarget.Top)) & "|" & CStr(CLng(chkAbsolute.Top)) & "|" & CStr(CLng(fraInput.Height)) & "|" & CStr(CLng(chkAbsolute.Top + chkAbsolute.Height))
+End Function
+
+Public Function CardStateForTest(ByVal index As Long) As String
+    CardStateForTest = CStr(PropCard(index).BackColor) & "|" & CStr(PropCard(index).BorderColor) & "|" & CStr(PropCheckBox(index).Value)
+End Function
+
+Public Function BasisComboForTest() As String
+    BasisComboForTest = cboBasis.Value & "|" & BasisToken(cboBasis.Value) & "|" & CStr(cboBasis.ListIndex)
+End Function
+
+Public Function BatchHeadersForTest() As String
+    BatchHeadersForTest = L("batch_name") & "|" & L("batch_value") & "|" & L("batch_unit")
+End Function
+
+Public Function TabOrderForTest() As String
+    Dim output As String
+    Dim index As Long
+    output = CStr(fraGroup.TabIndex) & "," & CStr(fraInput.TabIndex) & "," & CStr(fraPreview.TabIndex)
+    For index = 0 To PROP_COUNT - 1
+        output = output & "," & CStr(PropCard(index).TabIndex)
+    Next index
+    output = output & "|" & CStr(cboBasis.TabIndex) & "," & CStr(txtConc.TabIndex) & "," & CStr(txtTemp.TabIndex) & "," & CStr(txtTarget.TabIndex)
+    output = output & "|" & CStr(btnClose.TabIndex) & "," & CStr(btnInsertValue.TabIndex) & "," & CStr(btnInsert.TabIndex)
+    TabOrderForTest = output
 End Function
 
 Public Function GroupComboForTest() As String
@@ -1922,5 +2319,5 @@ Public Sub ToggleLanguageForTest()
 End Sub
 
 Public Function LanguageForTest() As String
-    LanguageForTest = CStr(mChinese) & "|" & lblGroupTitle.Caption & "|" & PropCheckBox(0).Caption & "|" & btnInsert.Caption & "|" & lblGroupTitle.Font.Name
+    LanguageForTest = CStr(mChinese) & "|" & lblGroupTitle.Caption & "|" & PropNameLabel(0).Caption & "|" & btnInsert.Caption & "|" & lblGroupTitle.Font.Name
 End Function
