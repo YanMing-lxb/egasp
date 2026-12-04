@@ -25,6 +25,50 @@ TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 RIBBON_PART = "customUI/customUI14.xml"
 DC_NS = "http://purl.org/dc/elements/1.1/"
 DCTERMS_NS = "http://purl.org/dc/terms/"
+
+HELPERS_MODULE = "EGASP_QueryHelpers"
+FORM_NAME = "frmEGASPQuery"
+FORM_WIDTH = 460
+FORM_HEIGHT = 490
+
+# (kind, name, left, top, width, height, caption-or-value)
+FORM_CONTROLS = (
+    ("Label", "lblTitle", 12, 10, 330, 18, "EGASP"),
+    ("CommandButton", "btnLang", 382, 8, 66, 22, "EN"),
+    ("Label", "lblOut", 12, 40, 88, 16, "Output property"),
+    ("ComboBox", "cboOut", 105, 36, 343, 20, None),
+    ("Label", "lblOutInfo", 105, 58, 343, 30, ""),
+    ("Label", "lblBasis", 12, 96, 88, 16, "Concentration basis"),
+    ("ComboBox", "cboBasis", 105, 92, 80, 20, None),
+    ("CheckBox", "chkCellBasis", 195, 92, 120, 20, "Cell reference"),
+    ("TextBox", "txtBasis", 105, 118, 280, 20, ""),
+    ("CommandButton", "btnPickBasis", 392, 117, 56, 22, "Pick"),
+    ("Label", "lblConc", 12, 146, 88, 16, "Concentration"),
+    ("TextBox", "txtConc", 105, 142, 280, 20, "0.5"),
+    ("CommandButton", "btnPickConc", 392, 141, 56, 22, "Pick"),
+    ("Label", "lblTemp", 12, 174, 88, 16, "Temperature"),
+    ("TextBox", "txtTemp", 105, 170, 280, 20, "25"),
+    ("CommandButton", "btnPickTemp", 392, 169, 56, 22, "Pick"),
+    ("Label", "lblUnit", 12, 202, 88, 16, "Temperature unit"),
+    ("ComboBox", "cboUnit", 105, 198, 70, 20, None),
+    ("CheckBox", "chkAbsolute", 195, 198, 200, 20, "Absolute refs $A$1"),
+    ("Label", "lblTarget", 12, 234, 88, 16, "Target cell"),
+    ("TextBox", "txtTarget", 105, 230, 280, 20, ""),
+    ("CommandButton", "btnPickTarget", 392, 229, 56, 22, "Pick"),
+    ("Label", "lblFormula", 12, 264, 88, 16, "Formula preview"),
+    ("TextBox", "txtFormula", 12, 280, 436, 40, ""),
+    ("Label", "lblResult", 12, 330, 88, 16, "Result"),
+    ("Label", "lblResultValue", 105, 328, 343, 20, ""),
+    ("CheckBox", "chkKeepOpen", 12, 356, 250, 18, "Keep panel open after insert"),
+    ("CommandButton", "btnInsert", 12, 382, 130, 30, "Insert formula"),
+    ("CommandButton", "btnInsertValue", 150, 382, 130, 30, "Insert value only"),
+    ("CommandButton", "btnClose", 392, 382, 56, 30, "Close"),
+    ("Label", "lblHint", 12, 420, 436, 50, ""),
+)
+
+FORM_CONTROL_NAMES = tuple(control[1] for control in FORM_CONTROLS)
+CAPTIONED_KINDS = frozenset({"Label", "CommandButton", "CheckBox"})
+
 OPEN_EVENT = """Option Explicit
 
 Private Sub Workbook_Open()
@@ -72,6 +116,59 @@ def add_ribbon(output: Path, version: str) -> None:
         temp.unlink(missing_ok=True)
 
 
+def add_query_form(workbook) -> None:
+    """Build the designer surface and install the ASCII code-behind."""
+    form = workbook.add_form(FORM_NAME, caption="EGASP", width=FORM_WIDTH, height=FORM_HEIGHT)
+    for kind, name, left, top, width, height, text in FORM_CONTROLS:
+        control = form.add_control(kind, name, left=left, top=top, width=width, height=height)
+        if text is None:
+            continue
+        control.set_property("Caption" if kind in CAPTIONED_KINDS else "Value", text)
+    workbook.set_module(FORM_NAME, (ADDIN_SOURCE / "frmEGASPQuery.bas").read_text(encoding="ascii"))
+
+
+def check_query_panel(workbook) -> None:
+    """Fail the build when the query panel or its entry point went missing."""
+    native = workbook.get_module("EGASP_Native")
+    if "EGASP_OpenQueryPanel" not in native:
+        raise ValueError("自检未通过：EGASP_Native 缺少 EGASP_OpenQueryPanel")
+    if "EGASP_BuildFormula" in native:
+        raise ValueError("自检未通过：公式辅助函数未隔离到 EGASP_QueryHelpers")
+    helpers = workbook.get_module(HELPERS_MODULE)
+    if "Option Private Module" not in helpers:
+        raise ValueError("自检未通过：EGASP_QueryHelpers 缺少 Option Private Module")
+    for symbol in (
+        "EGASP_BuildFormula",
+        "EGASP_ParseFormula",
+        "EGASP_NormalizeNumber",
+        "EGASP_QueryPanelSelfTest",
+    ):
+        if symbol not in helpers:
+            raise ValueError(f"自检未通过：EGASP_QueryHelpers 缺少 {symbol}")
+    code = workbook.get_module(FORM_NAME)
+    if "Attribute VB_Name" not in code:
+        raise ValueError("自检未通过：窗体代码丢失 Attribute VB_* 头部")
+    if "UserForm_Initialize" not in code:
+        raise ValueError("自检未通过：窗体代码未写入初始化事件")
+    forms = {form.name: form for form in workbook.forms()}
+    if FORM_NAME not in forms:
+        raise ValueError("自检未通过：加载项缺少 frmEGASPQuery 窗体")
+    controls = {control.name for control in forms[FORM_NAME].walk()}
+    missing = sorted(set(FORM_CONTROL_NAMES) - controls)
+    if missing:
+        raise ValueError(f"自检未通过：窗体缺少控件 {', '.join(missing)}")
+    if not any(reference.name == "MSForms" for reference in workbook.references()):
+        raise ValueError("自检未通过：加载项缺少 MSForms 引用")
+
+
+def check_ribbon(path: Path) -> None:
+    """Fail the build when the ribbon entry point is not wired up."""
+    with ZipFile(path) as bundle:
+        ribbon = bundle.read(RIBBON_PART).decode("utf-8")
+    if "EGASP_QueryGroup" not in ribbon or 'onAction="EGASP_OpenQueryPanel"' not in ribbon:
+        raise ValueError("自检未通过：功能区未接入 EGASP_OpenQueryPanel")
+
+
 def build_xlam(output: Path) -> None:
     from pyopenvba import ExcelFile
 
@@ -84,14 +181,20 @@ def build_xlam(output: Path) -> None:
         with ExcelFile.create_new(addin) as workbook:
             workbook.vba_project().rename_module("Module1", "EGASP_Native")
             workbook.set_module("EGASP_Native", (ADDIN_SOURCE / "EGASP_Native.bas").read_text(encoding="ascii"))
+            workbook.vba_project().add_module(
+                HELPERS_MODULE, (ADDIN_SOURCE / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")
+            )
             workbook.set_module("ThisWorkbook", OPEN_EVENT)
+            add_query_form(workbook)
             workbook.save()
         add_ribbon(addin, version)
+        check_ribbon(addin)
         with ExcelFile(addin) as workbook:
             if "Workbook_Open" not in workbook.get_module("ThisWorkbook"):
                 raise ValueError("自检未通过：Workbook_Open 启动事件未写入加载项")
             if "EGASP_HelpRibbon" not in workbook.get_module("EGASP_Native"):
                 raise ValueError("自检未通过：加载项未写入表格帮助回调")
+            check_query_panel(workbook)
         help_file.replace(output.parent / help_file.name)
         addin.replace(output)
 

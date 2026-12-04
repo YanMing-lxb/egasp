@@ -130,6 +130,7 @@
         <button class="toggle" type="button" data-topic="arguments" aria-controls="zh-arguments" aria-pressed="true">公式参数</button>
         <button class="toggle" type="button" data-topic="properties" aria-controls="zh-properties" aria-pressed="false">物性代码</button>
         <button class="toggle" type="button" data-topic="patterns" aria-controls="zh-patterns" aria-pressed="false">常用公式</button>
+        <button class="toggle" type="button" data-topic="panel" aria-controls="zh-panel" aria-pressed="false">可视化面板</button>
         <button class="toggle" type="button" data-topic="errors" aria-controls="zh-errors" aria-pressed="false">错误与范围</button>
       </div>
       <section id="zh-arguments" class="content">
@@ -174,6 +175,22 @@
           <div class="pattern"><h3>横向计算多项物性</h3><pre><code>=EGASP(C$4,$B$1,$B$2,$A5)</code></pre><p>C4、D4 分别填 <code>cp</code>、<code>h</code>。从 C5 向右、向下填充。</p></div>
         </div>
       </section>
+      <section id="zh-panel" class="content">
+        <h2>可视化查询面板</h2>
+        <p>在功能区点击 <strong>EGASP → 插入公式</strong> 打开面板。它按 <code>EGASP(hOut, basis, conc, [temp], [unit])</code> 的参数顺序排列字段，生成的公式与手写完全一致。</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">区域</th><th scope="col">用法</th></tr></thead>
+          <tbody>
+            <tr><td>输出物性</td><td>下拉选择 9 项物性之一，面板同步显示单位和适用范围。</td></tr>
+            <tr><td>浓度基准</td><td>固定选择 <code>vf</code> / <code>mf</code>；勾选「单元格引用」后可输入或拾取单元格，例如 <code>$B$1</code>。</td></tr>
+            <tr><td>浓度值</td><td>输入 <code>0.5</code>、<code>50%</code> 或单元格引用。百分比会在公式里规范为小数。</td></tr>
+            <tr><td>温度</td><td>输入数值或单元格引用；单位可选 <code>C</code> / <code>K</code>。</td></tr>
+            <tr><td>目标单元格</td><td>默认为当前活动单元格；若其中已有 <code>=EGASP(...)</code>，打开时会回填参数。</td></tr>
+          </tbody>
+        </table></div>
+        <p><strong>拾取</strong> 按钮会先隐藏面板，再调用 <code>Application.InputBox(..., Type:=8)</code> 选择区域，不使用 <code>RefEdit</code>，因此 Excel x64 和 WPS x64 都能使用。勾选「绝对引用 $A$1」可让拾取结果写成 <code>$A$1</code> 形式。</p>
+        <p class="note">选择 <code>tf</code> / <code>tb</code> 时温度输入自动禁用；选择 <code>mf</code> / <code>vf</code> 时温度与单位禁用，并在浓度基准相同时自动换到另一基准。面板实时预览公式和数值，异常时在面板内提示 <code>#NUM!</code>、<code>#VALUE!</code> 或 <code>#N/A</code>。<strong>插入公式</strong> 写入公式，<strong>仅插入数值</strong> 写入当前结果。</p>
+      </section>
       <section id="zh-errors" class="content">
         <h2>错误与范围</h2>
         <div class="table-wrap"><table>
@@ -205,6 +222,7 @@
         <button class="toggle" type="button" data-topic="arguments" aria-controls="en-arguments" aria-pressed="true">Arguments</button>
         <button class="toggle" type="button" data-topic="properties" aria-controls="en-properties" aria-pressed="false">Property codes</button>
         <button class="toggle" type="button" data-topic="patterns" aria-controls="en-patterns" aria-pressed="false">Common formulas</button>
+        <button class="toggle" type="button" data-topic="panel" aria-controls="en-panel" aria-pressed="false">Visual panel</button>
         <button class="toggle" type="button" data-topic="errors" aria-controls="en-errors" aria-pressed="false">Errors and limits</button>
       </div>
       <section id="en-arguments" class="content">
@@ -248,6 +266,22 @@
           <div class="pattern"><h3>Use cell references</h3><pre><code>=EGASP("rho",$B$1,$B$2,A5)</code></pre><p>Put <code>mf</code> in B1 and <code>30%</code> in B2. Put temperatures in column A and fill the formula down.</p></div>
           <div class="pattern"><h3>Query several properties</h3><pre><code>=EGASP(C$4,$B$1,$B$2,$A5)</code></pre><p>Put <code>cp</code> in C4 and <code>h</code> in D4. Start in C5, then fill across and down.</p></div>
         </div>
+      </section>
+      <section id="en-panel" class="content">
+        <h2>Visual formula panel</h2>
+        <p>Click <strong>EGASP → Insert formula</strong> on the ribbon. The panel follows the argument order of <code>EGASP(hOut, basis, conc, [temp], [unit])</code> and produces the same formula you would type by hand.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Area</th><th scope="col">How to use it</th></tr></thead>
+          <tbody>
+            <tr><td>Output property</td><td>Pick one of the nine properties; the panel shows its unit and valid range.</td></tr>
+            <tr><td>Concentration basis</td><td>Choose <code>vf</code> or <code>mf</code>, or tick <em>Cell reference</em> and enter or pick a cell such as <code>$B$1</code>.</td></tr>
+            <tr><td>Concentration</td><td>Enter <code>0.5</code>, <code>50%</code>, or a cell reference. Percentages become decimals in the formula.</td></tr>
+            <tr><td>Temperature</td><td>Enter a number or a cell reference; choose <code>C</code> or <code>K</code>.</td></tr>
+            <tr><td>Target cell</td><td>Defaults to the active cell. If it already holds <code>=EGASP(...)</code>, the panel parses it back into the fields.</td></tr>
+          </tbody>
+        </table></div>
+        <p>The <strong>Pick</strong> buttons hide the panel and call <code>Application.InputBox(..., Type:=8)</code> instead of <code>RefEdit</code>, so they work in both Excel x64 and WPS x64. Tick <em>Absolute refs $A$1</em> to make picked addresses absolute.</p>
+        <p class="note">Temperature is disabled for <code>tf</code> and <code>tb</code>; temperature and unit are disabled for <code>mf</code> and <code>vf</code>, and the basis switches automatically when it matches the output property. The panel previews the formula and value live and reports <code>#NUM!</code>, <code>#VALUE!</code>, or <code>#N/A</code> inline. <strong>Insert formula</strong> writes the formula; <strong>Insert value only</strong> writes the current result.</p>
       </section>
       <section id="en-errors" class="content">
         <h2>Errors and limits</h2>

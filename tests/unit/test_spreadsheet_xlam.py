@@ -2,11 +2,15 @@
 
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 spec = spec_from_file_location("spreadsheet_xlam", Path(__file__).resolve().parents[2] / "tools/build/spreadsheet_xlam.py")
 xlam = module_from_spec(spec)
 spec.loader.exec_module(xlam)
+
+ROOT = Path(__file__).resolve().parents[2]
+ADDIN = ROOT / "addin"
 
 
 def test_xlam_core_properties_preserve_date_type(tmp_path):
@@ -24,3 +28,59 @@ def test_xlam_core_properties_preserve_date_type(tmp_path):
         assert b'xmlns:dcterms="http://purl.org/dc/terms/"' in data
         assert b'<dcterms:created xsi:type="dcterms:W3CDTF">' in data
         assert b"EGASP build 0.3.4" in data
+
+
+def test_vba_sources_stay_pure_ascii():
+    sources = sorted(ADDIN.glob("*.bas"))
+    assert {path.name for path in sources} >= {"EGASP_Native.bas", "EGASP_QueryHelpers.bas", "frmEGASPQuery.bas"}
+    for path in sources:
+        assert all(byte < 0x80 for byte in path.read_bytes()), f"{path.name} contains non-ASCII bytes"
+        path.read_text(encoding="ascii")
+
+
+def test_ribbon_declares_query_panel():
+    tree = ElementTree.parse(ADDIN / "customUI.xml")
+    buttons = {
+        button.get("onAction"): button
+        for button in tree.iter("{http://schemas.microsoft.com/office/2009/07/customui}button")
+    }
+    assert "EGASP_HelpRibbon" in buttons
+    assert buttons["EGASP_OpenQueryPanel"].get("id") == "EGASP_InsertFormula"
+
+
+def test_build_xlam_embeds_query_panel(tmp_path):
+    from pyopenvba import ExcelFile
+
+    output = tmp_path / "EGASP.xlam"
+    xlam.build_xlam(output)
+
+    with ZipFile(output) as bundle:
+        ribbon = bundle.read("customUI/customUI14.xml").decode("utf-8")
+    assert 'id="EGASP_QueryGroup"' in ribbon
+    assert 'onAction="EGASP_OpenQueryPanel"' in ribbon
+
+    with ExcelFile(output) as workbook:
+        native = workbook.get_module("EGASP_Native")
+        assert "EGASP_OpenQueryPanel" in native
+        assert "EGASP_BuildFormula" not in native
+        assert "Load frmEGASPQuery" in native and "frmEGASPQuery.ExecutePendingPick" in native
+        helpers = workbook.get_module("EGASP_QueryHelpers")
+        assert "Option Private Module" in helpers
+        for symbol in (
+            "EGASP_BuildFormula",
+            "EGASP_ParseFormula",
+            "EGASP_NormalizeNumber",
+            "EGASP_QueryPanelSelfTest",
+        ):
+            assert symbol in helpers
+        code = workbook.get_module("frmEGASPQuery")
+        assert code.startswith('Attribute VB_Name = "frmEGASPQuery"')
+        assert "UserForm_Initialize" in code
+        for symbol in ("ExecutePendingPick", "ApplyPickedRange", "RequestClose", "InsertFormulaForTest"):
+            assert symbol in code
+        assert all(ord(character) < 128 for character in code)
+
+        forms = {form.name: form for form in workbook.forms()}
+        controls = {control.name for control in forms["frmEGASPQuery"].walk()}
+        assert set(xlam.FORM_CONTROL_NAMES) <= controls
+        assert "MSForms" in {reference.name for reference in workbook.references()}
