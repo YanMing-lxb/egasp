@@ -5,9 +5,15 @@ Option Explicit
 ' with ChrW$ at run time, so CP936 and CP1252 hosts show the same text.
 
 Private Const PROP_COUNT As Long = 9
+Private Const GROUP_ALL As String = "#all"
+Private Const GROUP_THERMAL As String = "#thermal"
+Private Const GROUP_PHASE As String = "#phase"
+Private Const GROUP_SINGLE As String = "#single"
+Private Const CUSTOM_PREFIX As String = "u:"
 
 Private mChinese As Boolean
 Private mLoading As Boolean
+Private mSyncingGroup As Boolean
 Private mPendingPick As String
 Private mCloseRequested As Boolean
 Private mHomeSheet As Worksheet
@@ -15,6 +21,14 @@ Private mCodes(0 To 8) As String
 Private mZh(0 To 8) As String
 Private mEn(0 To 8) As String
 Private mUnits(0 To 8) As String
+Private mGroupKeys() As String
+Private mCustomNames() As String
+Private mCustomCodes() As String
+Private mCustomCount As Long
+Private mCurrentGroupKey As String
+Private mBatchWritten As Long
+Private mBatchSkipped As Long
+Private mBatchFailed As Long
 
 Private Function W(ByVal code As Long) As String
     W = ChrW$(code)
@@ -47,8 +61,78 @@ Private Function Zh(ByVal key As String) As String
     Select Case key
         Case "title"
             Zh = "EGASP " & W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2)
-        Case "out"
-            Zh = W(&H8F93) & W(&H51FA) & W(&H7269) & W(&H6027)
+        Case "subtitle"
+            Zh = W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2) & W(&H4E0E) & W(&H516C) & W(&H5F0F) & W(&H63D2) & W(&H5165)
+        Case "group_card"
+            Zh = W(&H7269) & W(&H6027) & W(&H7EC4) & W(&H4E0E) & W(&H7269) & W(&H6027) & W(&H9009) & W(&H62E9)
+        Case "input_card"
+            Zh = W(&H5DE5) & W(&H51B5) & W(&H53C2) & W(&H6570) & W(&H4E0E) & W(&H76EE) & W(&H6807) & W(&H8F93) & W(&H51FA)
+        Case "preview_card"
+            Zh = W(&H5B9E) & W(&H65F6) & W(&H67E5) & W(&H8BE2) & W(&H4E0E) & W(&H516C) & W(&H5F0F) & W(&H9884) & W(&H89C8)
+        Case "group"
+            Zh = W(&H7EC4)
+        Case "save_group"
+            Zh = W(&H4FDD) & W(&H5B58) & W(&H4E3A) & W(&H7EC4)
+        Case "delete_group"
+            Zh = W(&H5220) & W(&H9664) & W(&H7EC4)
+        Case "select_all"
+            Zh = W(&H5168) & W(&H9009)
+        Case "reset"
+            Zh = W(&H91CD) & W(&H7F6E)
+        Case "layout"
+            Zh = W(&H6392) & W(&H5217)
+        Case "layout_vertical"
+            Zh = W(&H7EB5) & W(&H5411) & W(&HFF08) & W(&H6309) & W(&H884C) & W(&HFF09)
+        Case "layout_horizontal"
+            Zh = W(&H6A2A) & W(&H5411) & W(&HFF08) & W(&H6309) & W(&H5217) & W(&HFF09)
+        Case "include_header"
+            Zh = W(&H9644) & W(&H5E26) & W(&H540D) & W(&H79F0) & W(&H4E0E) & W(&H5355) & W(&H4F4D)
+        Case "group_all"
+            Zh = W(&H5168) & W(&H90E8) & W(&H7269) & W(&H6027)
+        Case "group_thermal"
+            Zh = W(&H70ED) & W(&H7269) & W(&H6027) & " 5 " & W(&H9879)
+        Case "group_phase"
+            Zh = W(&H76F8) & W(&H53D8) & W(&H4E0E) & W(&H6D53) & W(&H5EA6)
+        Case "group_single"
+            Zh = W(&H5355) & W(&H7269) & W(&H6027)
+        Case "group_none"
+            Zh = W(&H8BF7) & W(&H81F3) & W(&H5C11) & W(&H52FE) & W(&H9009) & W(&H4E00) & W(&H9879) & W(&H7269) & W(&H6027)
+        Case "group_single_mode"
+            Zh = W(&H5DF2) & W(&H9009) & " %1 " & W(&H9879) & " " & W(&H00B7) & " " & W(&H5355) & W(&H7269) & W(&H6027) & W(&H6A21) & W(&H5F0F)
+        Case "group_batch_mode"
+            Zh = W(&H5DF2) & W(&H9009) & " %1 " & W(&H9879) & " " & W(&H00B7) & " " & W(&H6279) & W(&H91CF) & W(&H6A21) & W(&H5F0F)
+        Case "batch_name"
+            Zh = W(&H7269) & W(&H6027) & W(&H540D)
+        Case "batch_formula"
+            Zh = W(&H516C) & W(&H5F0F) & W(&H6216) & W(&H6570) & W(&H503C)
+        Case "batch_unit"
+            Zh = W(&H5355) & W(&H4F4D)
+        Case "items"
+            Zh = W(&H9879)
+        Case "group_name"
+            Zh = W(&H7EC4) & W(&H540D)
+        Case "group_name_prompt"
+            Zh = W(&H8BF7) & W(&H8F93) & W(&H5165) & W(&H7EC4) & W(&H540D)
+        Case "group_name_invalid"
+            Zh = W(&H7EC4) & W(&H540D) & W(&H65E0) & W(&H6548) & W(&H6216) & W(&H4E0E) & W(&H5185) & W(&H7F6E) & W(&H7EC4) & W(&H91CD) & W(&H540D)
+        Case "group_saved"
+            Zh = W(&H7EC4) & W(&H5DF2) & W(&H4FDD) & W(&H5B58)
+        Case "group_builtin_locked"
+            Zh = W(&H5185) & W(&H7F6E) & W(&H7EC4) & W(&H4E0D) & W(&H53EF) & W(&H5220) & W(&H9664)
+        Case "group_delete_confirm"
+            Zh = W(&H786E) & W(&H5B9A) & W(&H5220) & W(&H9664) & W(&H8BE5) & W(&H7EC4) & W(&HFF1F)
+        Case "group_deleted"
+            Zh = W(&H7EC4) & W(&H5DF2) & W(&H5220) & W(&H9664)
+        Case "group_not_custom"
+            Zh = W(&H5F53) & W(&H524D) & W(&H4E0D) & W(&H662F) & W(&H81EA) & W(&H5B9A) & W(&H4E49) & W(&H7EC4)
+        Case "batch_written"
+            Zh = W(&H5DF2) & W(&H5199) & W(&H5165) & " %1 " & W(&H9879) & W(&HFF0C) & W(&H8DF3) & W(&H8FC7) & " %2 " & W(&H9879) & W(&HFF0C) & W(&H5F02) & W(&H5E38) & " %3 " & W(&H9879)
+        Case "hint"
+            Zh = W(&H52FE) & W(&H9009) & W(&H7269) & W(&H6027) & W(&H5E76) & W(&H586B) & W(&H5199) & W(&H5DE5) & W(&H51B5) & W(&HFF0C) & W(&H9884) & W(&H89C8) & W(&H4F1A) & W(&H5B9E) & W(&H65F6) & W(&H66F4) & W(&H65B0) & W(&H3002)
+        Case "batch_hint"
+            Zh = W(&H6279) & W(&H91CF) & W(&H6A21) & W(&H5F0F) & W(&HFF1A) & W(&H53EF) & W(&H4E00) & W(&H6B21) & W(&H9884) & W(&H89C8) & W(&H5E76) & W(&H5199) & W(&H5165) & W(&H6240) & W(&H9009) & W(&H7269) & W(&H6027) & W(&H3002)
+        Case "single_hint"
+            Zh = W(&H5355) & W(&H7269) & W(&H6027) & W(&H6A21) & W(&H5F0F) & W(&HFF1A) & W(&H516C) & W(&H5F0F) & W(&H4E0E) & W(&H7ED3) & W(&H679C) & W(&H5B9E) & W(&H65F6) & W(&H66F4) & W(&H65B0) & W(&H3002)
         Case "basis"
             Zh = W(&H6D53) & W(&H5EA6) & W(&H57FA) & W(&H51C6)
         Case "cellref"
@@ -63,10 +147,6 @@ Private Function Zh(ByVal key As String) As String
             Zh = W(&H7EDD) & W(&H5BF9) & W(&H5F15) & W(&H7528) & " $A$1"
         Case "target"
             Zh = W(&H76EE) & W(&H6807) & W(&H5355) & W(&H5143) & W(&H683C)
-        Case "formula"
-            Zh = W(&H516C) & W(&H5F0F) & W(&H9884) & W(&H89C8)
-        Case "result"
-            Zh = W(&H8BA1) & W(&H7B97) & W(&H7ED3) & W(&H679C)
         Case "keepopen"
             Zh = W(&H63D2) & W(&H5165) & W(&H540E) & W(&H4FDD) & W(&H6301) & W(&H9762) & W(&H677F) & W(&H6253) & W(&H5F00)
         Case "insert"
@@ -79,14 +159,6 @@ Private Function Zh(ByVal key As String) As String
             Zh = W(&H62FE) & W(&H53D6)
         Case "lang"
             Zh = "EN"
-        Case "hint"
-            Zh = W(&H9009) & W(&H62E9) & W(&H7269) & W(&H6027) & W(&H4E0E) & W(&H53C2) & W(&H6570) & W(&H540E) & W(&HFF0C) & W(&H516C) & W(&H5F0F) & W(&H4F1A) & W(&H5B9E) & W(&H65F6) & W(&H751F) & W(&H6210) & W(&H3002)
-        Case "range_thermal"
-            Zh = W(&H4F53) & W(&H79EF) & W(&H5206) & W(&H6570) & " 0.10-0.90" & W(&HFF1B) & W(&H6E29) & W(&H5EA6) & " -35~125 " & W(&HB0) & "C" & W(&HFF1B) & W(&H5355) & W(&H4F4D) & " "
-        Case "range_fb"
-            Zh = W(&H6D53) & W(&H5EA6) & " 0-0.95" & W(&HFF1B) & W(&H65E0) & W(&H9700) & W(&H6E29) & W(&H5EA6) & W(&HFF1B) & W(&H5355) & W(&H4F4D) & " "
-        Case "range_ratio"
-            Zh = W(&H6D53) & W(&H5EA6) & " 0-0.95" & W(&HFF1B) & W(&H65E0) & W(&H9700) & W(&H6E29) & W(&H5EA6) & W(&HFF1B) & W(&H65E0) & W(&H91CF) & W(&H7EB2)
         Case "err_num"
             Zh = W(&H8D85) & W(&H51FA) & W(&H8303) & W(&H56F4) & " (#NUM!)"
         Case "err_value"
@@ -133,26 +205,55 @@ End Function
 Private Function En(ByVal key As String) As String
     Select Case key
         Case "title": En = "EGASP Property Query"
-        Case "out": En = "Output property"
-        Case "basis": En = "Concentration basis"
-        Case "cellref": En = "Cell reference"
+        Case "subtitle": En = "Property query & formula insert"
+        Case "group_card": En = "Property group & selection"
+        Case "input_card": En = "Conditions & target output"
+        Case "preview_card": En = "Live result & formula preview"
+        Case "group": En = "Group"
+        Case "save_group": En = "Save"
+        Case "delete_group": En = "Delete"
+        Case "select_all": En = "All"
+        Case "reset": En = "Reset"
+        Case "layout": En = "Layout"
+        Case "layout_vertical": En = "Vertical (by row)"
+        Case "layout_horizontal": En = "Horizontal (by column)"
+        Case "include_header": En = "Names & units"
+        Case "group_all": En = "All properties"
+        Case "group_thermal": En = "Thermal 5"
+        Case "group_phase": En = "Phase & conc."
+        Case "group_single": En = "Single"
+        Case "group_none": En = "Select at least one property."
+        Case "group_single_mode": En = "%1 selected - single-property mode"
+        Case "group_batch_mode": En = "%1 selected - batch mode"
+        Case "batch_name": En = "Property"
+        Case "batch_formula": En = "Formula or value"
+        Case "batch_unit": En = "Unit"
+        Case "items": En = "items"
+        Case "group_name": En = "Group name"
+        Case "group_name_prompt": En = "Enter a group name"
+        Case "group_name_invalid": En = "Invalid name or clashes with a built-in group."
+        Case "group_saved": En = "Group saved."
+        Case "group_builtin_locked": En = "Built-in groups cannot be deleted."
+        Case "group_delete_confirm": En = "Delete this group?"
+        Case "group_deleted": En = "Group deleted."
+        Case "group_not_custom": En = "The current group is not a custom group."
+        Case "batch_written": En = "Wrote %1, skipped %2, errors %3."
+        Case "hint": En = "Tick properties and fill in the conditions; the preview updates live."
+        Case "batch_hint": En = "Batch mode: preview and write all selected properties at once."
+        Case "single_hint": En = "Single-property mode: formula and result update live."
+        Case "basis": En = "Basis"
+        Case "cellref": En = "Cell ref"
         Case "conc": En = "Concentration"
         Case "temp": En = "Temperature"
-        Case "unit": En = "Temperature unit"
-        Case "absolute": En = "Absolute refs $A$1"
-        Case "target": En = "Target cell"
-        Case "formula": En = "Formula preview"
-        Case "result": En = "Result"
-        Case "keepopen": En = "Keep panel open after insert"
+        Case "unit": En = "Unit"
+        Case "absolute": En = "Absolute $A$1"
+        Case "target": En = "Target"
+        Case "keepopen": En = "Keep open"
         Case "insert": En = "Insert formula"
-        Case "insertvalue": En = "Insert value only"
+        Case "insertvalue": En = "Insert values"
         Case "close": En = "Close"
         Case "pick": En = "Pick"
         Case "lang": En = W(&H4E2D) & W(&H6587)
-        Case "hint": En = "Choose a property and inputs; the formula updates live."
-        Case "range_thermal": En = "Volume fraction 0.10-0.90; temperature -35 to 125 C; unit "
-        Case "range_fb": En = "Fraction 0-0.95; no temperature needed; unit "
-        Case "range_ratio": En = "Fraction 0-0.95; no temperature needed; dimensionless"
         Case "err_num": En = "Out of range (#NUM!)"
         Case "err_value": En = "Invalid input (#VALUE!)"
         Case "err_na": En = "No data (#N/A)"
@@ -161,7 +262,7 @@ Private Function En(ByVal key As String) As String
         Case "basis_invalid": En = "Basis must be vf, mf, or a valid cell reference."
         Case "no_value": En = "No valid numeric result for these inputs."
         Case "target_invalid": En = "Invalid target cell address."
-        Case "inserted": En = "Formula inserted."
+        Case "inserted": En = "Inserted."
         Case "value_inserted": En = "Value inserted."
         Case "pick_prompt": En = "Select a cell or range"
         Case "rho": En = "Density"
@@ -196,25 +297,69 @@ Private Function PropName(ByVal index As Long) As String
     End If
 End Function
 
+Private Function PropLabel(ByVal index As Long) As String
+    PropLabel = PropName(index) & " (" & mCodes(index) & ") " & mUnits(index)
+End Function
+
 Private Function UnitOf(ByVal index As Long) As String
     UnitOf = mUnits(index)
 End Function
 
-Private Function CodeIndex(ByVal code As String) As Long
+Private Function CodeIndexOf(ByVal code As String) As Long
     Dim index As Long
+    CodeIndexOf = -1
     For index = 0 To PROP_COUNT - 1
-        If mCodes(index) = LCase$(code) Then
-            CodeIndex = index
+        If mCodes(index) = LCase$(Trim$(code)) Then
+            CodeIndexOf = index
             Exit Function
         End If
     Next index
-    CodeIndex = 0
+End Function
+
+Private Function PropCheckBox(ByVal index As Long) As Object
+    Set PropCheckBox = fraGroup.Controls("chkProp" & CStr(index))
+End Function
+
+Private Function IsSelected(ByVal index As Long) As Boolean
+    IsSelected = (PropCheckBox(index).Value = True)
+End Function
+
+Private Function SelectedCount() As Long
+    Dim index As Long
+    Dim count As Long
+    For index = 0 To PROP_COUNT - 1
+        If IsSelected(index) Then count = count + 1
+    Next index
+    SelectedCount = count
+End Function
+
+Private Function FirstSelectedIndex() As Long
+    Dim index As Long
+    FirstSelectedIndex = -1
+    For index = 0 To PROP_COUNT - 1
+        If IsSelected(index) Then
+            FirstSelectedIndex = index
+            Exit Function
+        End If
+    Next index
+End Function
+
+Private Function SelectedCodesString() As String
+    Dim index As Long
+    Dim output As String
+    For index = 0 To PROP_COUNT - 1
+        If IsSelected(index) Then
+            If output <> "" Then output = output & ","
+            output = output & mCodes(index)
+        End If
+    Next index
+    SelectedCodesString = output
 End Function
 
 Private Function CurrentCode() As String
     Dim index As Long
-    index = cboOut.ListIndex
-    If index < 0 Or index > PROP_COUNT - 1 Then index = 0
+    index = FirstSelectedIndex()
+    If index < 0 Then index = 0
     CurrentCode = mCodes(index)
 End Function
 
@@ -252,10 +397,46 @@ Private Function NeedsUnit(ByVal code As String) As Boolean
     End Select
 End Function
 
+Private Function SelectionNeedsTemperature() As Boolean
+    Dim index As Long
+    For index = 0 To PROP_COUNT - 1
+        If IsSelected(index) Then
+            If NeedsTemperature(mCodes(index)) Then
+                SelectionNeedsTemperature = True
+                Exit Function
+            End If
+        End If
+    Next index
+End Function
+
+Private Function SelectionNeedsUnit() As Boolean
+    Dim index As Long
+    For index = 0 To PROP_COUNT - 1
+        If IsSelected(index) Then
+            If NeedsUnit(mCodes(index)) Then
+                SelectionNeedsUnit = True
+                Exit Function
+            End If
+        End If
+    Next index
+End Function
+
 Private Sub ApplyLanguage()
+    Dim index As Long
     Me.Caption = L("title")
-    lblTitle.Caption = L("title")
-    lblOut.Caption = L("out")
+    lblBrand.Caption = "EGASP"
+    lblSubtitle.Caption = L("subtitle")
+    btnLang.Caption = L("lang")
+    lblGroupTitle.Caption = L("group_card")
+    lblGroup.Caption = L("group")
+    btnSaveGroup.Caption = L("save_group")
+    btnDeleteGroup.Caption = L("delete_group")
+    btnSelectAll.Caption = L("select_all")
+    btnReset.Caption = L("reset")
+    For index = 0 To PROP_COUNT - 1
+        PropCheckBox(index).Caption = PropLabel(index)
+    Next index
+    lblInputTitle.Caption = L("input_card")
     lblBasis.Caption = L("basis")
     chkCellBasis.Caption = L("cellref")
     lblConc.Caption = L("conc")
@@ -263,8 +444,9 @@ Private Sub ApplyLanguage()
     lblUnit.Caption = L("unit")
     chkAbsolute.Caption = L("absolute")
     lblTarget.Caption = L("target")
-    lblFormula.Caption = L("formula")
-    lblResult.Caption = L("result")
+    lblPreviewTitle.Caption = L("preview_card")
+    lblLayout.Caption = L("layout")
+    chkIncludeHeader.Caption = L("include_header")
     chkKeepOpen.Caption = L("keepopen")
     btnInsert.Caption = L("insert")
     btnInsertValue.Caption = L("insertvalue")
@@ -273,49 +455,171 @@ Private Sub ApplyLanguage()
     btnPickConc.Caption = L("pick")
     btnPickTemp.Caption = L("pick")
     btnPickTarget.Caption = L("pick")
-    btnLang.Caption = L("lang")
+    lblHint.Caption = L("hint")
+    ApplyLayoutItems
+    RebuildGroupCombo
+    UpdateGroupHint
 End Sub
 
-Private Sub FillOutputs()
-    Dim wasLoading As Boolean
+Private Sub ApplyLayoutItems()
+    Dim layoutIndex As Long
+    layoutIndex = cboLayout.ListIndex
+    If layoutIndex < 0 Then layoutIndex = 0
+    cboLayout.Clear
+    cboLayout.AddItem L("layout_vertical")
+    cboLayout.AddItem L("layout_horizontal")
+    cboLayout.ListIndex = layoutIndex
+End Sub
+
+Private Sub StyleCard(ByVal card As Object, ByVal backColor As Long)
+    On Error Resume Next
+    card.BackColor = backColor
+    card.BorderStyle = 1
+    card.BorderColor = RGB(214, 227, 218)
+    card.SpecialEffect = 0
+    On Error GoTo 0
+End Sub
+
+Private Sub StyleLabel(ByVal ctrl As Object, ByVal fontName As String, ByVal size As Single, ByVal bold As Boolean, ByVal color As Long)
+    On Error Resume Next
+    ctrl.BackStyle = 0
+    ctrl.ForeColor = color
+    ctrl.Font.Name = fontName
+    ctrl.Font.Size = size
+    ctrl.Font.Bold = bold
+    On Error GoTo 0
+End Sub
+
+Private Sub StyleButton(ByVal ctrl As Object, ByVal fontName As String, ByVal size As Single, ByVal bold As Boolean, ByVal backColor As Long, ByVal foreColor As Long)
+    On Error Resume Next
+    ctrl.BackColor = backColor
+    ctrl.ForeColor = foreColor
+    ctrl.Font.Name = fontName
+    ctrl.Font.Size = size
+    ctrl.Font.Bold = bold
+    On Error GoTo 0
+End Sub
+
+Private Sub StyleInput(ByVal ctrl As Object, ByVal fontName As String, ByVal size As Single)
+    On Error Resume Next
+    ctrl.SpecialEffect = 0
+    ctrl.BorderStyle = 1
+    ctrl.BorderColor = RGB(196, 212, 202)
+    ctrl.BackColor = vbWhite
+    ctrl.ForeColor = RGB(20, 42, 40)
+    ctrl.Font.Name = fontName
+    ctrl.Font.Size = size
+    On Error GoTo 0
+End Sub
+
+Private Sub ApplyTheme()
+    Dim bodyFont As String
     Dim index As Long
-    Dim selected As Long
-    wasLoading = mLoading
-    mLoading = True
-    selected = cboOut.ListIndex
-    If selected < 0 Then selected = 0
-    cboOut.Clear
+    bodyFont = IIf(mChinese, "Microsoft YaHei UI", "Segoe UI")
+    Me.BackColor = RGB(244, 247, 243)
+
+    fraBanner.BackColor = RGB(19, 61, 53)
+    fraBanner.BorderStyle = 0
+    fraBanner.SpecialEffect = 0
+    StyleLabel lblBrand, bodyFont, 15, True, vbWhite
+    StyleLabel lblSubtitle, bodyFont, 8.5, True, RGB(214, 237, 228)
+    StyleButton btnLang, bodyFont, 8.5, True, RGB(220, 238, 228), RGB(19, 61, 53)
+
+    StyleCard fraGroup, vbWhite
+    StyleCard fraInput, vbWhite
+    StyleCard fraPreview, RGB(233, 244, 236)
+    StyleLabel lblGroupTitle, bodyFont, 9.5, True, RGB(19, 61, 53)
+    StyleLabel lblInputTitle, bodyFont, 9.5, True, RGB(19, 61, 53)
+    StyleLabel lblPreviewTitle, bodyFont, 9.5, True, RGB(19, 61, 53)
+    StyleLabel lblGroupHint, bodyFont, 8.5, False, RGB(74, 98, 91)
+
+    StyleLabel lblGroup, bodyFont, 9, False, RGB(20, 42, 40)
+    StyleLabel lblBasis, bodyFont, 9, False, RGB(20, 42, 40)
+    StyleLabel lblConc, bodyFont, 9, False, RGB(20, 42, 40)
+    StyleLabel lblTemp, bodyFont, 9, False, RGB(20, 42, 40)
+    StyleLabel lblUnit, bodyFont, 9, False, RGB(20, 42, 40)
+    StyleLabel lblTarget, bodyFont, 9, False, RGB(20, 42, 40)
+    StyleLabel lblLayout, bodyFont, 9, False, RGB(20, 42, 40)
+    StyleLabel lblHint, bodyFont, 8.5, False, RGB(74, 98, 91)
+    StyleLabel lblResultValue, bodyFont, 11, True, RGB(23, 106, 87)
+    lblResultValue.TextAlign = 1
+
     For index = 0 To PROP_COUNT - 1
-        cboOut.AddItem PropName(index) & " (" & mCodes(index) & ")  [" & UnitOf(index) & "]"
+        PropCheckBox(index).BackColor = vbWhite
+        PropCheckBox(index).ForeColor = RGB(20, 42, 40)
+        PropCheckBox(index).Font.Name = bodyFont
+        PropCheckBox(index).Font.Size = 8.5
     Next index
-    cboOut.ListIndex = selected
-    mLoading = wasLoading
+    chkCellBasis.BackColor = vbWhite
+    chkCellBasis.ForeColor = RGB(20, 42, 40)
+    chkCellBasis.Font.Name = bodyFont
+    chkCellBasis.Font.Size = 8.5
+    chkAbsolute.BackColor = vbWhite
+    chkAbsolute.ForeColor = RGB(20, 42, 40)
+    chkAbsolute.Font.Name = bodyFont
+    chkAbsolute.Font.Size = 8.5
+    chkIncludeHeader.BackColor = RGB(233, 244, 236)
+    chkIncludeHeader.ForeColor = RGB(20, 42, 40)
+    chkIncludeHeader.Font.Name = bodyFont
+    chkIncludeHeader.Font.Size = 8.5
+    chkKeepOpen.BackColor = RGB(244, 247, 243)
+    chkKeepOpen.ForeColor = RGB(20, 42, 40)
+    chkKeepOpen.Font.Name = bodyFont
+    chkKeepOpen.Font.Size = 8.5
+
+    StyleInput cboGroup, bodyFont, 9
+    StyleInput cboBasis, bodyFont, 9
+    StyleInput cboUnit, bodyFont, 9
+    StyleInput cboLayout, bodyFont, 9
+    StyleInput txtBasis, bodyFont, 9
+    StyleInput txtConc, bodyFont, 9
+    StyleInput txtTemp, bodyFont, 9
+    StyleInput txtTarget, bodyFont, 9
+    StyleInput txtPreview, "Consolas", 9
+    txtPreview.BackColor = vbWhite
+
+    StyleButton btnSaveGroup, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
+    StyleButton btnDeleteGroup, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
+    StyleButton btnSelectAll, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
+    StyleButton btnReset, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
+    StyleButton btnPickBasis, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
+    StyleButton btnPickConc, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
+    StyleButton btnPickTemp, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
+    StyleButton btnPickTarget, bodyFont, 8.5, False, vbWhite, RGB(20, 42, 40)
+    StyleButton btnInsert, bodyFont, 9, True, RGB(23, 106, 87), vbWhite
+    StyleButton btnInsertValue, bodyFont, 9, False, RGB(220, 238, 228), RGB(19, 61, 53)
+    StyleButton btnClose, bodyFont, 9, False, vbWhite, RGB(20, 42, 40)
 End Sub
 
-Private Sub UpdateInfo()
-    Dim code As String
-    code = CurrentCode()
-    Select Case code
-        Case "tf", "tb"
-            lblOutInfo.Caption = L("range_fb") & UnitOf(CodeIndex(code))
-        Case "mf", "vf"
-            lblOutInfo.Caption = L("range_ratio")
-        Case Else
-            lblOutInfo.Caption = L("range_thermal") & UnitOf(CodeIndex(code))
-    End Select
+Private Sub UpdateGroupHint()
+    Dim count As Long
+    count = SelectedCount()
+    If count = 0 Then
+        lblGroupHint.Caption = L("group_none")
+    ElseIf count = 1 Then
+        lblGroupHint.Caption = Replace(L("group_single_mode"), "%1", CStr(count))
+    Else
+        lblGroupHint.Caption = Replace(L("group_batch_mode"), "%1", CStr(count))
+    End If
 End Sub
 
 Private Sub UpdateControls()
-    Dim code As String
+    Dim needTemp As Boolean
+    Dim needUnit As Boolean
+    Dim batch As Boolean
     Dim useCell As Boolean
-    code = CurrentCode()
-    txtTemp.Enabled = NeedsTemperature(code)
-    btnPickTemp.Enabled = NeedsTemperature(code)
-    cboUnit.Enabled = NeedsUnit(code)
+    needTemp = SelectionNeedsTemperature()
+    needUnit = SelectionNeedsUnit()
+    batch = (SelectedCount() >= 2)
+    txtTemp.Enabled = needTemp
+    btnPickTemp.Enabled = needTemp
+    cboUnit.Enabled = needUnit
     useCell = (chkCellBasis.Value = True)
     cboBasis.Enabled = Not useCell
     txtBasis.Enabled = useCell
     btnPickBasis.Enabled = useCell
+    cboLayout.Enabled = batch
+    chkIncludeHeader.Enabled = batch
 End Sub
 
 Private Sub Hint(ByVal message As String, ByVal isError As Boolean)
@@ -323,15 +627,20 @@ Private Sub Hint(ByVal message As String, ByVal isError As Boolean)
     If isError Then
         lblHint.ForeColor = RGB(192, 0, 0)
     Else
-        lblHint.ForeColor = RGB(64, 64, 64)
+        lblHint.ForeColor = RGB(74, 98, 91)
     End If
 End Sub
 
-Private Function BuildCurrentFormula() As String
+Private Function BuildFormulaFor(ByVal code As String) As String
     Dim basis As String
     basis = CurrentBasis()
     If basis = "" Then Exit Function
-    BuildCurrentFormula = EGASP_BuildFormula(CurrentCode(), basis, txtConc.Text, txtTemp.Text, CurrentUnit())
+    If EGASP_CanonicalBasis(basis) = "" And Not EGASP_IsReference(basis) Then Exit Function
+    BuildFormulaFor = EGASP_BuildFormula(code, basis, txtConc.Text, txtTemp.Text, CurrentUnit())
+End Function
+
+Private Function BuildCurrentFormula() As String
+    BuildCurrentFormula = BuildFormulaFor(CurrentCode())
 End Function
 
 Private Function ResolveNumber(ByVal text As String, ByRef value As Variant) As Boolean
@@ -384,14 +693,12 @@ Private Function ResolveBasis(ByRef ok As Boolean) As String
     End If
 End Function
 
-Private Function ComputePreview(ByRef state As String) As Variant
-    Dim code As String
+Private Function ComputePreviewFor(ByVal code As String, ByRef state As String) As Variant
     Dim basis As String
     Dim concValue As Variant
     Dim tempValue As Variant
     Dim ok As Boolean
     state = "incomplete"
-    code = CurrentCode()
     basis = ResolveBasis(ok)
     If Not ok Then
         state = "basis"
@@ -408,7 +715,11 @@ Private Function ComputePreview(ByRef state As String) As Variant
         tempValue = Empty
     End If
     state = "ok"
-    ComputePreview = EGASP(code, basis, concValue, tempValue, CurrentUnit())
+    ComputePreviewFor = EGASP(code, basis, concValue, tempValue, CurrentUnit())
+End Function
+
+Private Function ComputePreview(ByRef state As String) As Variant
+    ComputePreview = ComputePreviewFor(CurrentCode(), state)
 End Function
 
 Private Function ErrorText(ByVal value As Variant) As String
@@ -449,17 +760,33 @@ Private Function ResultUnit(ByVal code As String) As String
                 ResultUnit = W(&HB0) & "C"
             End If
         Case Else
-            ResultUnit = UnitOf(CodeIndex(code))
+            ResultUnit = UnitOf(CodeIndexOf(code))
     End Select
 End Function
 
 Private Sub RefreshPreview()
+    If mLoading Then Exit Sub
+    If SelectedCount() = 0 Then
+        txtPreview.Text = L("group_none")
+        lblResultValue.Caption = "-"
+        Hint L("group_none"), True
+        UpdateGroupHint
+        Exit Sub
+    End If
+    If SelectedCount() = 1 Then
+        RefreshSinglePreview
+    Else
+        RefreshBatchPreview
+    End If
+    UpdateGroupHint
+End Sub
+
+Private Sub RefreshSinglePreview()
     Dim formula As String
     Dim state As String
     Dim result As Variant
-    If mLoading Then Exit Sub
     formula = BuildCurrentFormula()
-    txtFormula.Text = formula
+    txtPreview.Text = formula
     result = ComputePreview(state)
     Select Case state
         Case "basis"
@@ -474,13 +801,348 @@ Private Sub RefreshPreview()
                 Hint ErrorText(result), True
             Else
                 lblResultValue.Caption = FormatResult(CDbl(result), CurrentCode())
-                Hint L("hint"), False
+                Hint L("single_hint"), False
             End If
         Case Else
             lblResultValue.Caption = "-"
             Hint L("incomplete"), True
     End Select
 End Sub
+
+Private Sub RefreshBatchPreview()
+    Dim index As Long
+    Dim lineCount As Long
+    Dim lines() As String
+    Dim code As String
+    Dim formula As String
+    Dim state As String
+    Dim result As Variant
+    Dim line As String
+    Dim itemCount As Long
+    itemCount = SelectedCount()
+    ReDim lines(0 To itemCount - 1)
+    lineCount = 0
+    For index = 0 To PROP_COUNT - 1
+        If IsSelected(index) Then
+            code = mCodes(index)
+            formula = BuildFormulaFor(code)
+            result = ComputePreviewFor(code, state)
+            line = PropName(index) & " (" & code & ")"
+            Select Case state
+                Case "basis"
+                    line = line & ": " & L("basis_invalid")
+                Case "temp"
+                    line = line & ": " & L("temp_missing")
+                Case "ok"
+                    If IsError(result) Then
+                        line = line & ": " & ErrorText(result)
+                    Else
+                        line = line & ": " & FormatResult(CDbl(result), code)
+                    End If
+                    If formula <> "" Then line = line & "    " & formula
+                Case Else
+                    line = line & ": " & L("incomplete")
+            End Select
+            lines(lineCount) = line
+            lineCount = lineCount + 1
+        End If
+    Next index
+    txtPreview.Text = Join(lines, vbCrLf)
+    lblResultValue.Caption = CStr(itemCount) & " " & L("items")
+    Hint L("batch_hint"), False
+End Sub
+
+Private Sub SetAllSelected(ByVal value As Boolean)
+    Dim index As Long
+    For index = 0 To PROP_COUNT - 1
+        PropCheckBox(index).Value = value
+    Next index
+End Sub
+
+Private Sub SetSelectionCodes(ByVal codes As String)
+    Dim parts() As String
+    Dim index As Long
+    Dim token As String
+    Dim propertyIndex As Long
+    SetAllSelected False
+    If Trim$(codes) = "" Then Exit Sub
+    parts = Split(codes, ",")
+    For index = 0 To UBound(parts)
+        token = Trim$(parts(index))
+        If token <> "" Then
+            If IsNumeric(token) Then
+                propertyIndex = CLng(token)
+                If propertyIndex >= 0 And propertyIndex <= PROP_COUNT - 1 Then
+                    PropCheckBox(propertyIndex).Value = True
+                End If
+            Else
+                propertyIndex = CodeIndexOf(token)
+                If propertyIndex >= 0 Then PropCheckBox(propertyIndex).Value = True
+            End If
+        End If
+    Next index
+End Sub
+
+Private Function MatchSelectionKey() As String
+    Dim codes As String
+    Dim index As Long
+    codes = SelectedCodesString()
+    If codes = "rho,cp,h,k,mu,tf,tb,mf,vf" Then
+        MatchSelectionKey = GROUP_ALL
+        Exit Function
+    End If
+    If codes = "rho,cp,h,k,mu" Then
+        MatchSelectionKey = GROUP_THERMAL
+        Exit Function
+    End If
+    If codes = "tf,tb,mf,vf" Then
+        MatchSelectionKey = GROUP_PHASE
+        Exit Function
+    End If
+    For index = 0 To mCustomCount - 1
+        If mCustomCodes(index) = codes Then
+            MatchSelectionKey = CUSTOM_PREFIX & mCustomNames(index)
+            Exit Function
+        End If
+    Next index
+End Function
+
+Private Function GroupKeyIndex(ByVal key As String) As Long
+    Dim index As Long
+    GroupKeyIndex = -1
+    For index = 0 To UBound(mGroupKeys)
+        If StrComp(mGroupKeys(index), key, vbBinaryCompare) = 0 Then
+            GroupKeyIndex = index
+            Exit Function
+        End If
+    Next index
+End Function
+
+Private Sub RebuildGroupCombo()
+    Dim index As Long
+    Dim key As String
+    Dim found As Long
+    key = mCurrentGroupKey
+    mSyncingGroup = True
+    cboGroup.Clear
+    ReDim mGroupKeys(0 To 3 + mCustomCount)
+    mGroupKeys(0) = GROUP_ALL
+    cboGroup.AddItem L("group_all")
+    mGroupKeys(1) = GROUP_THERMAL
+    cboGroup.AddItem L("group_thermal")
+    mGroupKeys(2) = GROUP_PHASE
+    cboGroup.AddItem L("group_phase")
+    mGroupKeys(3) = GROUP_SINGLE
+    cboGroup.AddItem L("group_single")
+    For index = 0 To mCustomCount - 1
+        mGroupKeys(4 + index) = CUSTOM_PREFIX & mCustomNames(index)
+        cboGroup.AddItem mCustomNames(index)
+    Next index
+    found = GroupKeyIndex(key)
+    If found >= 0 Then
+        cboGroup.ListIndex = found
+    Else
+        cboGroup.ListIndex = -1
+    End If
+    mSyncingGroup = False
+End Sub
+
+Private Sub SyncGroupSelection()
+    Dim count As Long
+    Dim key As String
+    Dim found As Long
+    count = SelectedCount()
+    If count = 0 Then
+        key = ""
+    ElseIf count = 1 Then
+        key = GROUP_SINGLE
+    Else
+        key = MatchSelectionKey()
+    End If
+    mCurrentGroupKey = key
+    mSyncingGroup = True
+    If key = "" Then
+        cboGroup.ListIndex = -1
+    Else
+        found = GroupKeyIndex(key)
+        If found >= 0 Then
+            cboGroup.ListIndex = found
+        Else
+            cboGroup.ListIndex = -1
+        End If
+    End If
+    mSyncingGroup = False
+    UpdateGroupHint
+End Sub
+
+Private Sub ApplyGroup(ByVal key As String)
+    Dim onlyIndex As Long
+    Dim customIndex As Long
+    Dim found As Long
+    If key = "" Then Exit Sub
+    mSyncingGroup = True
+    Select Case key
+        Case GROUP_ALL
+            SetAllSelected True
+        Case GROUP_THERMAL
+            SetSelectionCodes "rho,cp,h,k,mu"
+        Case GROUP_PHASE
+            SetSelectionCodes "tf,tb,mf,vf"
+        Case GROUP_SINGLE
+            If SelectedCount() <> 1 Then
+                onlyIndex = FirstSelectedIndex()
+                If onlyIndex < 0 Then onlyIndex = 0
+                SetSelectionCodes mCodes(onlyIndex)
+            End If
+        Case Else
+            customIndex = FindCustomGroup(Mid$(key, 3))
+            If customIndex >= 0 Then SetSelectionCodes mCustomCodes(customIndex)
+    End Select
+    mCurrentGroupKey = key
+    found = GroupKeyIndex(key)
+    If found >= 0 Then cboGroup.ListIndex = found
+    mSyncingGroup = False
+    UpdateControls
+    RefreshPreview
+End Sub
+
+Private Function EncodeText(ByVal text As String) As String
+    Dim index As Long
+    Dim code As Long
+    Dim output As String
+    For index = 1 To Len(text)
+        code = AscW(Mid$(text, index, 1)) And &HFFFF&
+        output = output & Right$("0000" & Hex$(code), 4)
+    Next index
+    EncodeText = output
+End Function
+
+Private Function DecodeText(ByVal text As String) As String
+    Dim index As Long
+    Dim code As Long
+    Dim output As String
+    If Len(text) = 0 Then Exit Function
+    If Len(text) Mod 4 <> 0 Then Exit Function
+    On Error GoTo Failed
+    For index = 1 To Len(text) Step 4
+        code = CLng("&H" & Mid$(text, index, 4))
+        output = output & ChrW$(code)
+    Next index
+    DecodeText = output
+    Exit Function
+Failed:
+    DecodeText = ""
+End Function
+
+Private Function FindCustomGroup(ByVal groupName As String) As Long
+    Dim index As Long
+    FindCustomGroup = -1
+    For index = 0 To mCustomCount - 1
+        If StrComp(mCustomNames(index), Trim$(groupName), vbTextCompare) = 0 Then
+            FindCustomGroup = index
+            Exit Function
+        End If
+    Next index
+End Function
+
+Private Function IsBuiltinLabel(ByVal groupName As String) As Boolean
+    If StrComp(groupName, Zh("group_all"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, En("group_all"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, Zh("group_thermal"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, En("group_thermal"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, Zh("group_phase"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, En("group_phase"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, Zh("group_single"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, En("group_single"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+End Function
+
+Private Sub LoadCustomGroups()
+    Dim total As Long
+    Dim index As Long
+    Dim groupName As String
+    Dim codes As String
+    mCustomCount = 0
+    ReDim mCustomNames(0 To 0)
+    ReDim mCustomCodes(0 To 0)
+    On Error Resume Next
+    total = CLng(Val(GetSetting("EGASP", "QueryGroups", "count", "0")))
+    If total < 0 Then total = 0
+    If total > 64 Then total = 64
+    For index = 0 To total - 1
+        groupName = DecodeText(GetSetting("EGASP", "QueryGroups", "name" & CStr(index), ""))
+        codes = GetSetting("EGASP", "QueryGroups", "codes" & CStr(index), "")
+        If groupName <> "" And codes <> "" Then
+            ReDim Preserve mCustomNames(0 To mCustomCount)
+            ReDim Preserve mCustomCodes(0 To mCustomCount)
+            mCustomNames(mCustomCount) = groupName
+            mCustomCodes(mCustomCount) = codes
+            mCustomCount = mCustomCount + 1
+        End If
+    Next index
+    On Error GoTo 0
+End Sub
+
+Private Sub PersistCustomGroups()
+    Dim index As Long
+    On Error Resume Next
+    SaveSetting "EGASP", "QueryGroups", "count", CStr(mCustomCount)
+    For index = 0 To mCustomCount - 1
+        SaveSetting "EGASP", "QueryGroups", "name" & CStr(index), EncodeText(mCustomNames(index))
+        SaveSetting "EGASP", "QueryGroups", "codes" & CStr(index), mCustomCodes(index)
+    Next index
+    On Error GoTo 0
+End Sub
+
+Private Function SaveCurrentGroup(ByVal groupName As String) As Boolean
+    Dim name As String
+    Dim codes As String
+    Dim index As Long
+    name = Trim$(groupName)
+    If name = "" Then Exit Function
+    If Len(name) > 40 Then Exit Function
+    If Left$(name, 1) = "#" Then Exit Function
+    If IsBuiltinLabel(name) Then Exit Function
+    If SelectedCount() = 0 Then Exit Function
+    codes = SelectedCodesString()
+    index = FindCustomGroup(name)
+    If index < 0 Then
+        index = mCustomCount
+        ReDim Preserve mCustomNames(0 To index)
+        ReDim Preserve mCustomCodes(0 To index)
+        mCustomNames(index) = name
+        mCustomCount = mCustomCount + 1
+    End If
+    mCustomCodes(index) = codes
+    PersistCustomGroups
+    mCurrentGroupKey = CUSTOM_PREFIX & name
+    RebuildGroupCombo
+    SaveCurrentGroup = True
+End Function
+
+Private Function DeleteGroupByName(ByVal groupName As String) As Boolean
+    Dim index As Long
+    Dim shift As Long
+    index = FindCustomGroup(groupName)
+    If index < 0 Then Exit Function
+    For shift = index To mCustomCount - 2
+        mCustomNames(shift) = mCustomNames(shift + 1)
+        mCustomCodes(shift) = mCustomCodes(shift + 1)
+    Next shift
+    mCustomCount = mCustomCount - 1
+    If mCustomCount = 0 Then
+        ReDim mCustomNames(0 To 0)
+        ReDim mCustomCodes(0 To 0)
+    Else
+        ReDim Preserve mCustomNames(0 To mCustomCount - 1)
+        ReDim Preserve mCustomCodes(0 To mCustomCount - 1)
+    End If
+    PersistCustomGroups
+    If StrComp(mCurrentGroupKey, CUSTOM_PREFIX & groupName, vbTextCompare) = 0 Then
+        mCurrentGroupKey = ""
+    End If
+    RebuildGroupCombo
+    DeleteGroupByName = True
+End Function
 
 Private Sub LoadFromActiveCell()
     Dim formula As String
@@ -500,7 +1162,7 @@ Private Sub LoadFromActiveCell()
     wasLoading = mLoading
     mLoading = True
     For index = 0 To PROP_COUNT - 1
-        If mCodes(index) = LCase$(hOut) Then cboOut.ListIndex = index
+        PropCheckBox(index).Value = (mCodes(index) = LCase$(hOut))
     Next index
     basisCode = EGASP_CanonicalBasis(basis)
     If basisCode <> "" Then
@@ -519,30 +1181,33 @@ Private Sub LoadFromActiveCell()
         cboUnit.Value = "C"
     End If
     mLoading = wasLoading
-    UpdateInfo
+    SyncGroupSelection
     UpdateControls
 End Sub
 
 Private Sub ConfigureRuntime()
-    cboOut.Style = 2
+    cboGroup.Style = 2
     cboBasis.Style = 2
     cboUnit.Style = 2
-    txtFormula.MultiLine = True
-    txtFormula.ScrollBars = 2
-    txtFormula.Locked = True
-    txtFormula.TabStop = False
+    cboLayout.Style = 2
+    txtPreview.MultiLine = True
+    txtPreview.ScrollBars = 2
+    txtPreview.Locked = True
+    txtPreview.TabStop = False
     btnInsert.Default = True
     btnClose.Cancel = True
-    lblTitle.Font.Bold = True
-    lblTitle.Font.Size = 12
-    lblResultValue.Font.Bold = True
-    lblHint.ForeColor = RGB(64, 64, 64)
+    ApplyTheme
 End Sub
 
 Private Sub UserForm_Initialize()
     mLoading = True
     mPendingPick = ""
     mCloseRequested = False
+    mSyncingGroup = False
+    mCustomCount = 0
+    mBatchWritten = 0
+    mBatchSkipped = 0
+    mBatchFailed = 0
     mChinese = DetectChinese()
     On Error Resume Next
     Set mHomeSheet = ActiveSheet
@@ -550,7 +1215,8 @@ Private Sub UserForm_Initialize()
     ConfigureRuntime
     InitProperties
     ApplyLanguage
-    FillOutputs
+    LoadCustomGroups
+    RebuildGroupCombo
     cboBasis.Clear
     cboBasis.AddItem "vf"
     cboBasis.AddItem "mf"
@@ -562,6 +1228,7 @@ Private Sub UserForm_Initialize()
     chkAbsolute.Value = True
     chkCellBasis.Value = False
     chkKeepOpen.Value = False
+    chkIncludeHeader.Value = True
     txtBasis.Text = ""
     txtConc.Text = "0.5"
     txtTemp.Text = "25"
@@ -569,8 +1236,11 @@ Private Sub UserForm_Initialize()
     txtTarget.Text = ActiveCell.Address
     On Error GoTo 0
     If txtTarget.Text = "" Then txtTarget.Text = "$A$1"
+    SetSelectionCodes "rho"
+    mCurrentGroupKey = GROUP_SINGLE
+    RebuildGroupCombo
     LoadFromActiveCell
-    UpdateInfo
+    SyncGroupSelection
     UpdateControls
     mLoading = False
     RefreshPreview
@@ -579,28 +1249,124 @@ End Sub
 Private Sub btnLang_Click()
     mChinese = Not mChinese
     ApplyLanguage
-    FillOutputs
-    UpdateInfo
+    ApplyTheme
     UpdateControls
     RefreshPreview
 End Sub
 
-Private Sub cboOut_Change()
-    If mLoading Then Exit Sub
+Private Sub PropertyToggled()
     Dim code As String
-    code = CurrentCode()
-    If (code = "vf" Or code = "mf") And chkCellBasis.Value <> True Then
-        If LCase$(cboBasis.Value) = code Then
-            If code = "vf" Then
-                cboBasis.Value = "mf"
-            Else
-                cboBasis.Value = "vf"
+    If mLoading Then Exit Sub
+    If SelectedCount() = 1 Then
+        code = CurrentCode()
+        If (code = "vf" Or code = "mf") And chkCellBasis.Value <> True Then
+            If LCase$(cboBasis.Value) = code Then
+                If code = "vf" Then
+                    cboBasis.Value = "mf"
+                Else
+                    cboBasis.Value = "vf"
+                End If
             End If
         End If
     End If
-    UpdateInfo
+    SyncGroupSelection
     UpdateControls
     RefreshPreview
+End Sub
+
+Private Sub chkProp0_Click()
+    PropertyToggled
+End Sub
+
+Private Sub chkProp1_Click()
+    PropertyToggled
+End Sub
+
+Private Sub chkProp2_Click()
+    PropertyToggled
+End Sub
+
+Private Sub chkProp3_Click()
+    PropertyToggled
+End Sub
+
+Private Sub chkProp4_Click()
+    PropertyToggled
+End Sub
+
+Private Sub chkProp5_Click()
+    PropertyToggled
+End Sub
+
+Private Sub chkProp6_Click()
+    PropertyToggled
+End Sub
+
+Private Sub chkProp7_Click()
+    PropertyToggled
+End Sub
+
+Private Sub chkProp8_Click()
+    PropertyToggled
+End Sub
+
+Private Sub cboGroup_Change()
+    If mLoading Or mSyncingGroup Then Exit Sub
+    If cboGroup.ListIndex < 0 Then Exit Sub
+    ApplyGroup mGroupKeys(cboGroup.ListIndex)
+End Sub
+
+Private Sub btnSelectAll_Click()
+    mLoading = True
+    SetAllSelected True
+    mLoading = False
+    SyncGroupSelection
+    UpdateControls
+    RefreshPreview
+End Sub
+
+Private Sub btnReset_Click()
+    mLoading = True
+    SetSelectionCodes "rho"
+    mLoading = False
+    SyncGroupSelection
+    UpdateControls
+    RefreshPreview
+End Sub
+
+Private Sub btnSaveGroup_Click()
+    Dim groupName As String
+    If SelectedCount() = 0 Then
+        Hint L("group_none"), True
+        Exit Sub
+    End If
+    groupName = Trim$(InputBox(L("group_name_prompt"), L("group_name")))
+    If groupName = "" Then Exit Sub
+    If SaveCurrentGroup(groupName) Then
+        Hint L("group_saved"), False
+    Else
+        Hint L("group_name_invalid"), True
+    End If
+End Sub
+
+Private Sub btnDeleteGroup_Click()
+    Dim groupName As String
+    If mCurrentGroupKey = "" Then
+        Hint L("group_not_custom"), True
+        Exit Sub
+    End If
+    If Left$(mCurrentGroupKey, 2) <> CUSTOM_PREFIX Then
+        Hint L("group_builtin_locked"), True
+        Exit Sub
+    End If
+    groupName = Mid$(mCurrentGroupKey, 3)
+    If MsgBox(L("group_delete_confirm"), vbQuestion + vbYesNo, "EGASP") <> vbYes Then Exit Sub
+    If DeleteGroupByName(groupName) Then
+        Hint L("group_deleted"), False
+        SyncGroupSelection
+    Else
+        Hint L("group_not_custom"), True
+    End If
 End Sub
 
 Private Sub cboBasis_Change()
@@ -625,7 +1391,6 @@ Private Sub txtTemp_Change()
 End Sub
 
 Private Sub cboUnit_Change()
-    UpdateInfo
     RefreshPreview
 End Sub
 
@@ -667,6 +1432,10 @@ End Function
 Private Function InsertFormula() As Boolean
     Dim formula As String
     Dim target As Range
+    If SelectedCount() = 0 Then
+        Hint L("group_none"), True
+        Exit Function
+    End If
     formula = BuildCurrentFormula()
     If formula = "" Then
         If NeedsTemperature(CurrentCode()) And Trim$(txtTemp.Text) = "" Then
@@ -686,7 +1455,189 @@ Failed:
     Hint L("target_invalid"), True
 End Function
 
+Private Sub CollectSelected(ByRef indices() As Long, ByRef count As Long)
+    Dim index As Long
+    ReDim indices(0 To PROP_COUNT - 1)
+    count = 0
+    For index = 0 To PROP_COUNT - 1
+        If IsSelected(index) Then
+            indices(count) = index
+            count = count + 1
+        End If
+    Next index
+End Sub
+
+Private Function WriteFormulaCell(ByVal cell As Range, ByVal payload As Variant) As String
+    If IsEmpty(payload) Then
+        WriteFormulaCell = "skip"
+        Exit Function
+    End If
+    On Error Resume Next
+    Err.Clear
+    cell.Formula = CStr(payload)
+    If Err.Number <> 0 Then
+        Err.Clear
+        WriteFormulaCell = "fail"
+    Else
+        WriteFormulaCell = "ok"
+    End If
+    On Error GoTo 0
+End Function
+
+Private Function WriteValueCell(ByVal cell As Range, ByVal payload As Variant) As String
+    If IsEmpty(payload) Then
+        WriteValueCell = "skip"
+        Exit Function
+    End If
+    On Error Resume Next
+    Err.Clear
+    cell.Value = payload
+    If Err.Number <> 0 Then
+        Err.Clear
+        WriteValueCell = "fail"
+    ElseIf IsError(payload) Then
+        WriteValueCell = "fail"
+    Else
+        WriteValueCell = "ok"
+    End If
+    On Error GoTo 0
+End Function
+
+Private Sub CountOutcome(ByVal outcome As String, ByRef written As Long, ByRef skipped As Long, ByRef failed As Long)
+    Select Case outcome
+        Case "ok": written = written + 1
+        Case "skip": skipped = skipped + 1
+        Case "fail": failed = failed + 1
+    End Select
+End Sub
+
+Private Sub WriteTextCell(ByVal cell As Range, ByVal text As String)
+    On Error Resume Next
+    cell.Value = text
+    Err.Clear
+    On Error GoTo 0
+End Sub
+
+Private Function InsertBatch(ByVal valuesOnly As Boolean) As Boolean
+    Dim indices() As Long
+    Dim count As Long
+    Dim start As Range
+    Dim vertical As Boolean
+    Dim header As Boolean
+    Dim index As Long
+    Dim code As String
+    Dim state As String
+    Dim result As Variant
+    Dim payload As Variant
+    Dim rowIndex As Long
+    Dim colIndex As Long
+    Dim written As Long
+    Dim skipped As Long
+    Dim failed As Long
+    Dim outcome As String
+    written = 0
+    skipped = 0
+    failed = 0
+    CollectSelected indices, count
+    If count < 2 Then Exit Function
+    Set start = ResolveTarget()
+    If start Is Nothing Then Exit Function
+    Set start = start.Cells(1, 1)
+    vertical = (cboLayout.ListIndex <> 1)
+    header = (chkIncludeHeader.Value = True)
+    If header And vertical Then
+        WriteTextCell start, L("batch_name")
+        WriteTextCell start.Offset(0, 1), L("batch_formula")
+        WriteTextCell start.Offset(0, 2), L("batch_unit")
+    End If
+    For index = 0 To count - 1
+        code = mCodes(indices(index))
+        result = ComputePreviewFor(code, state)
+        payload = Empty
+        If valuesOnly Then
+            If state = "ok" Then
+                If IsError(result) Then
+                    payload = result
+                Else
+                    payload = CDbl(result)
+                End If
+            End If
+        Else
+            payload = BuildFormulaFor(code)
+            If payload = "" Then payload = Empty
+        End If
+        If vertical Then
+            If header Then
+                rowIndex = 1 + index
+                colIndex = 1
+                WriteTextCell start.Offset(rowIndex, 0), PropName(indices(index))
+                WriteTextCell start.Offset(rowIndex, 2), ResultUnit(code)
+            Else
+                rowIndex = index
+                colIndex = 0
+            End If
+            If valuesOnly Then
+                outcome = WriteValueCell(start.Offset(rowIndex, colIndex), payload)
+            Else
+                outcome = WriteFormulaCell(start.Offset(rowIndex, colIndex), payload)
+            End If
+            CountOutcome outcome, written, skipped, failed
+        Else
+            If header Then
+                WriteTextCell start.Offset(0, index), PropName(indices(index)) & " (" & ResultUnit(code) & ")"
+                rowIndex = 1
+            Else
+                rowIndex = 0
+            End If
+            If valuesOnly Then
+                outcome = WriteValueCell(start.Offset(rowIndex, index), payload)
+            Else
+                outcome = WriteFormulaCell(start.Offset(rowIndex, index), payload)
+            End If
+            CountOutcome outcome, written, skipped, failed
+        End If
+    Next index
+    mBatchWritten = written
+    mBatchSkipped = skipped
+    mBatchFailed = failed
+    InsertBatch = (written + failed > 0)
+End Function
+
+Private Function BatchResultHint() As String
+    Dim text As String
+    text = L("batch_written")
+    text = Replace(text, "%1", CStr(mBatchWritten))
+    text = Replace(text, "%2", CStr(mBatchSkipped))
+    text = Replace(text, "%3", CStr(mBatchFailed))
+    BatchResultHint = text
+End Function
+
+Private Function BatchFailureHint() As String
+    If SelectionNeedsTemperature() And Trim$(txtTemp.Text) = "" Then
+        BatchFailureHint = L("temp_missing")
+    Else
+        BatchFailureHint = L("no_value")
+    End If
+End Function
+
 Private Sub btnInsert_Click()
+    If SelectedCount() = 0 Then
+        Hint L("group_none"), True
+        Exit Sub
+    End If
+    If SelectedCount() >= 2 Then
+        If InsertBatch(False) Then
+            If mBatchSkipped + mBatchFailed > 0 Then
+                Hint BatchResultHint(), True
+            Else
+                Hint L("inserted"), False
+            End If
+            If chkKeepOpen.Value <> True And mBatchSkipped + mBatchFailed = 0 Then RequestClose
+        Else
+            Hint BatchFailureHint(), True
+        End If
+        Exit Sub
+    End If
     If InsertFormula() Then
         If chkKeepOpen.Value = True Then
             Hint L("inserted"), False
@@ -700,6 +1651,23 @@ Private Sub btnInsertValue_Click()
     Dim state As String
     Dim result As Variant
     Dim target As Range
+    If SelectedCount() = 0 Then
+        Hint L("group_none"), True
+        Exit Sub
+    End If
+    If SelectedCount() >= 2 Then
+        If InsertBatch(True) Then
+            If mBatchSkipped + mBatchFailed > 0 Then
+                Hint BatchResultHint(), True
+            Else
+                Hint L("value_inserted"), False
+            End If
+            If chkKeepOpen.Value <> True And mBatchSkipped + mBatchFailed = 0 Then RequestClose
+        Else
+            Hint BatchFailureHint(), True
+        End If
+        Exit Sub
+    End If
     result = ComputePreview(state)
     If state <> "ok" Then
         Hint L("no_value"), True
@@ -737,6 +1705,10 @@ Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
         Cancel = True
         RequestClose
     End If
+End Sub
+
+Private Sub UserForm_Terminate()
+    Set mHomeSheet = Nothing
 End Sub
 
 Public Function HasPendingPick() As Boolean
@@ -819,17 +1791,23 @@ Public Function ResultFromInputs() As String
     ResultFromInputs = lblResultValue.Caption
 End Function
 
-Public Sub SetInputsForTest(ByVal code As String, ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String)
-    Dim index As Long
-    Dim wasLoading As Boolean
-    Dim canonicalCode As String
-    Dim canonicalBasis As String
-    wasLoading = mLoading
+Public Function SelectPropertiesForTest(ByVal codes As String) As Boolean
     mLoading = True
-    canonicalCode = EGASP_CanonicalProperty(code)
-    For index = 0 To PROP_COUNT - 1
-        If mCodes(index) = canonicalCode Then cboOut.ListIndex = index
-    Next index
+    SetSelectionCodes codes
+    mLoading = False
+    SyncGroupSelection
+    UpdateControls
+    RefreshPreview
+    SelectPropertiesForTest = (SelectedCount() > 0)
+End Function
+
+Public Function SelectedCodesForTest() As String
+    SelectedCodesForTest = SelectedCodesString()
+End Function
+
+Public Sub SetParametersForTest(ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String)
+    Dim canonicalBasis As String
+    mLoading = True
     canonicalBasis = EGASP_CanonicalBasis(basis)
     If canonicalBasis <> "" Then
         chkCellBasis.Value = False
@@ -846,8 +1824,103 @@ Public Sub SetInputsForTest(ByVal code As String, ByVal basis As String, ByVal c
     Else
         cboUnit.Value = "C"
     End If
-    UpdateInfo
+    mLoading = False
     UpdateControls
-    mLoading = wasLoading
     RefreshPreview
 End Sub
+
+Public Sub SetInputsForTest(ByVal code As String, ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String)
+    mLoading = True
+    If Trim$(code) <> "" Then SetSelectionCodes code
+    mLoading = False
+    SetParametersForTest basis, conc, temp, unit
+End Sub
+
+Public Function BatchPreviewForTest() As String
+    BatchPreviewForTest = txtPreview.Text
+End Function
+
+Public Function InsertBatchForTest(ByVal valuesOnly As Boolean, ByVal vertical As Boolean, ByVal header As Boolean, ByVal target As String) As Boolean
+    mLoading = True
+    cboLayout.ListIndex = IIf(vertical, 0, 1)
+    chkIncludeHeader.Value = header
+    txtTarget.Text = target
+    mLoading = False
+    InsertBatchForTest = InsertBatch(valuesOnly)
+End Function
+
+Public Function BatchStatsForTest() As String
+    BatchStatsForTest = CStr(mBatchWritten) & "|" & CStr(mBatchSkipped) & "|" & CStr(mBatchFailed)
+End Function
+
+Public Function SaveGroupForTest(ByVal groupName As String) As Boolean
+    SaveGroupForTest = SaveCurrentGroup(groupName)
+End Function
+
+Public Function DeleteGroupForTest(ByVal groupName As String) As Boolean
+    DeleteGroupForTest = DeleteGroupByName(groupName)
+End Function
+
+Public Function HasGroupForTest(ByVal groupName As String) As Boolean
+    HasGroupForTest = (FindCustomGroup(groupName) >= 0)
+End Function
+
+Public Function ApplyGroupForTest(ByVal groupName As String) As Boolean
+    Dim index As Long
+    index = FindCustomGroup(groupName)
+    If index < 0 Then Exit Function
+    ApplyGroup CUSTOM_PREFIX & groupName
+    ApplyGroupForTest = True
+End Function
+
+Public Function ApplyGroupKeyForTest(ByVal key As String) As Boolean
+    ApplyGroup key
+    ApplyGroupKeyForTest = (SelectedCount() > 0)
+End Function
+
+Public Function InputStateForTest() As String
+    InputStateForTest = CStr(txtTemp.Enabled) & "|" & CStr(cboUnit.Enabled) & "|" & CStr(cboLayout.Enabled) & "|" & CStr(chkIncludeHeader.Enabled) & "|" & CStr(cboLayout.ListIndex) & "|" & CStr(chkIncludeHeader.Value)
+End Function
+
+Public Function TogglePropertyForTest(ByVal index As Long, ByVal value As Boolean) As String
+    mLoading = True
+    PropCheckBox(index).Value = value
+    mLoading = False
+    PropertyToggled
+    TogglePropertyForTest = SelectedCodesForTest() & "|" & cboBasis.Value
+End Function
+
+Public Function SingleSelectForTest(ByVal index As Long) As String
+    mLoading = True
+    SetAllSelected False
+    If index >= 0 And index <= PROP_COUNT - 1 Then PropCheckBox(index).Value = True
+    mLoading = False
+    PropertyToggled
+    SingleSelectForTest = SelectedCodesForTest() & "|" & cboBasis.Value
+End Function
+
+Public Function ThemeForTest() As String
+    ThemeForTest = CStr(Me.BackColor) & "|" & CStr(fraBanner.BackColor) & "|" & CStr(fraGroup.BackColor) & "|" & CStr(fraPreview.BackColor) & "|" & CStr(btnInsert.BackColor) & "|" & CStr(btnInsertValue.BackColor) & "|" & txtPreview.Font.Name & "|" & lblGroupTitle.Font.Name & "|" & PropCheckBox(0).Font.Name
+End Function
+
+Public Function GroupComboForTest() As String
+    Dim index As Long
+    Dim output As String
+    output = CStr(cboGroup.ListCount)
+    For index = 0 To cboGroup.ListCount - 1
+        output = output & "|" & cboGroup.List(index)
+    Next index
+    GroupComboForTest = output
+End Function
+
+Public Function GroupSelectionForTest() As String
+    GroupSelectionForTest = CStr(cboGroup.ListIndex) & "|" & mCurrentGroupKey
+End Function
+
+Public Sub ToggleLanguageForTest()
+    btnLang_Click
+End Sub
+
+Public Function LanguageForTest() As String
+    LanguageForTest = CStr(mChinese) & "|" & lblGroupTitle.Caption & "|" & PropCheckBox(0).Caption & "|" & btnInsert.Caption & "|" & lblGroupTitle.Font.Name
+End Function

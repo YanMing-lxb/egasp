@@ -71,16 +71,59 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             "EGASP_ParseFormula",
             "EGASP_NormalizeNumber",
             "EGASP_QueryPanelSelfTest",
+            "EGASP_BatchPreviewForTest",
+            "EGASP_BatchInsertForTest",
+            "EGASP_GroupPersistSave",
+            "EGASP_GroupPersistRead",
+            "EGASP_GroupPersistDelete",
+            "EGASP_GroupKeyForTest",
+            "EGASP_InputStateForTest",
+            "EGASP_SingleSelectForTest",
+            "EGASP_SinglePreviewForTest",
+            "EGASP_GroupComboForTest",
+            "EGASP_GroupSelectionForTest",
+            "EGASP_LanguageForTest",
+            "EGASP_ThemeForTest",
         ):
             assert symbol in helpers
         code = workbook.get_module("frmEGASPQuery")
         assert code.startswith('Attribute VB_Name = "frmEGASPQuery"')
         assert "UserForm_Initialize" in code
-        for symbol in ("ExecutePendingPick", "ApplyPickedRange", "RequestClose", "InsertFormulaForTest"):
+        for symbol in (
+            "ExecutePendingPick",
+            "ApplyPickedRange",
+            "RequestClose",
+            "InsertFormulaForTest",
+            "InsertBatch",
+            "SaveGroupForTest",
+            "SelectPropertiesForTest",
+            "ApplyTheme",
+            "chkProp0",
+            "cboGroup",
+            "cboLayout",
+            "chkIncludeHeader",
+        ):
             assert symbol in code
         assert all(ord(character) < 128 for character in code)
 
+        assert xlam.FORM_WIDTH == 560
+        assert xlam.FORM_HEIGHT == 540
         forms = {form.name: form for form in workbook.forms()}
         controls = {control.name for control in forms["frmEGASPQuery"].walk()}
         assert set(xlam.FORM_CONTROL_NAMES) <= controls
+        assert {
+            "fraBanner",
+            "fraGroup",
+            "fraInput",
+            "fraPreview",
+            "cboGroup",
+            "cboLayout",
+            "chkIncludeHeader",
+            "btnSaveGroup",
+            "btnDeleteGroup",
+            "btnSelectAll",
+            "btnReset",
+        } <= controls
+        assert {f"chkProp{index}" for index in range(9)} <= controls
+        assert {"cboOut", "txtFormula", "lblOutInfo"}.isdisjoint(controls)
         assert "MSForms" in {reference.name for reference in workbook.references()}

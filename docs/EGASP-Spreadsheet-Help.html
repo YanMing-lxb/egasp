@@ -177,19 +177,20 @@
       </section>
       <section id="zh-panel" class="content">
         <h2>可视化查询面板</h2>
-        <p>在功能区点击 <strong>EGASP → 插入公式</strong> 打开面板。它按 <code>EGASP(hOut, basis, conc, [temp], [unit])</code> 的参数顺序排列字段，生成的公式与手写完全一致。</p>
+        <p>在功能区点击 <strong>EGASP → 插入公式</strong> 打开面板。深松绿标题栏下是三张卡片：物性组与选择、工况参数与目标输出、实时查询与公式预览；生成的公式与手写完全一致。</p>
         <div class="table-wrap"><table>
           <thead><tr><th scope="col">区域</th><th scope="col">用法</th></tr></thead>
           <tbody>
-            <tr><td>输出物性</td><td>下拉选择 9 项物性之一，面板同步显示单位和适用范围。</td></tr>
+            <tr><td>物性组</td><td>9 个物性复选框按 3×3 排列。内置 <strong>全部物性</strong>、<strong>热物性 5 项</strong>、<strong>相变与浓度</strong>、<strong>单物性</strong>；也可勾选任意组合后 <strong>保存为组</strong> 创建自定义组。组名支持中文，同名覆盖，重启 Excel/WPS 后保留；<strong>删除组</strong> 只删除自定义组。</td></tr>
             <tr><td>浓度基准</td><td>固定选择 <code>vf</code> / <code>mf</code>；勾选「单元格引用」后可输入或拾取单元格，例如 <code>$B$1</code>。</td></tr>
             <tr><td>浓度值</td><td>输入 <code>0.5</code>、<code>50%</code> 或单元格引用。百分比会在公式里规范为小数。</td></tr>
             <tr><td>温度</td><td>输入数值或单元格引用；单位可选 <code>C</code> / <code>K</code>。</td></tr>
-            <tr><td>目标单元格</td><td>默认为当前活动单元格；若其中已有 <code>=EGASP(...)</code>，打开时会回填参数。</td></tr>
+            <tr><td>目标与预览</td><td>目标默认为当前活动单元格；单物性显示公式和加粗结果，批量模式逐项列出结果与公式，并启用排列、表头选项。</td></tr>
           </tbody>
         </table></div>
         <p><strong>拾取</strong> 按钮会先隐藏面板，再调用 <code>Application.InputBox(..., Type:=8)</code> 选择区域，不使用 <code>RefEdit</code>，因此 Excel x64 和 WPS x64 都能使用。勾选「绝对引用 $A$1」可让拾取结果写成 <code>$A$1</code> 形式。</p>
-        <p class="note">选择 <code>tf</code> / <code>tb</code> 时温度输入自动禁用；选择 <code>mf</code> / <code>vf</code> 时温度与单位禁用，并在浓度基准相同时自动换到另一基准。面板实时预览公式和数值，异常时在面板内提示 <code>#NUM!</code>、<code>#VALUE!</code> 或 <code>#N/A</code>。<strong>插入公式</strong> 写入公式，<strong>仅插入数值</strong> 写入当前结果。</p>
+        <p><strong>批量写入</strong>：纵向（默认）加表头时写 3 列「物性名 / 公式或数值 / 单位」，不加表头时只写一列；横向加表头时第 1 行写「物性名 (单位)」、第 2 行写公式或数值，不加表头时只写一行。<strong>插入公式</strong> 写入公式，<strong>仅插入数值</strong> 写入结果；数值模式下越界项写 <code>#NUM!</code> / <code>#N/A</code> 后继续，不会中断整组。</p>
+        <p class="note">任一热物性会启用温度；全部为 <code>tf</code> / <code>tb</code> / <code>mf</code> / <code>vf</code> 时禁用温度；仅 <code>mf</code> / <code>vf</code> 时禁用单位，并在单勾且浓度基准相同时自动换到另一基准。面板实时预览，异常时在面板内提示 <code>#NUM!</code>、<code>#VALUE!</code> 或 <code>#N/A</code>。</p>
       </section>
       <section id="zh-errors" class="content">
         <h2>错误与范围</h2>
@@ -269,19 +270,20 @@
       </section>
       <section id="en-panel" class="content">
         <h2>Visual formula panel</h2>
-        <p>Click <strong>EGASP → Insert formula</strong> on the ribbon. The panel follows the argument order of <code>EGASP(hOut, basis, conc, [temp], [unit])</code> and produces the same formula you would type by hand.</p>
+        <p>Click <strong>EGASP → Insert formula</strong> on the ribbon. A dark pine banner sits above three cards: property group and selection, conditions and target output, and live result and formula preview. The generated formula matches what you would type by hand.</p>
         <div class="table-wrap"><table>
           <thead><tr><th scope="col">Area</th><th scope="col">How to use it</th></tr></thead>
           <tbody>
-            <tr><td>Output property</td><td>Pick one of the nine properties; the panel shows its unit and valid range.</td></tr>
+            <tr><td>Property group</td><td>Nine property check boxes form a 3×3 grid. Built-in groups are <strong>All properties</strong>, <strong>Thermal 5</strong>, <strong>Phase &amp; conc.</strong>, and <strong>Single</strong>. Tick any combination and choose <strong>Save</strong> to create a custom group; names may be Chinese, saving the same name overwrites, groups survive an Excel/WPS restart, and <strong>Delete</strong> removes only custom groups.</td></tr>
             <tr><td>Concentration basis</td><td>Choose <code>vf</code> or <code>mf</code>, or tick <em>Cell reference</em> and enter or pick a cell such as <code>$B$1</code>.</td></tr>
             <tr><td>Concentration</td><td>Enter <code>0.5</code>, <code>50%</code>, or a cell reference. Percentages become decimals in the formula.</td></tr>
             <tr><td>Temperature</td><td>Enter a number or a cell reference; choose <code>C</code> or <code>K</code>.</td></tr>
-            <tr><td>Target cell</td><td>Defaults to the active cell. If it already holds <code>=EGASP(...)</code>, the panel parses it back into the fields.</td></tr>
+            <tr><td>Target and preview</td><td>The target defaults to the active cell. One property shows its formula and bold result; two or more switch to batch preview and enable layout and header options.</td></tr>
           </tbody>
         </table></div>
         <p>The <strong>Pick</strong> buttons hide the panel and call <code>Application.InputBox(..., Type:=8)</code> instead of <code>RefEdit</code>, so they work in both Excel x64 and WPS x64. Tick <em>Absolute refs $A$1</em> to make picked addresses absolute.</p>
-        <p class="note">Temperature is disabled for <code>tf</code> and <code>tb</code>; temperature and unit are disabled for <code>mf</code> and <code>vf</code>, and the basis switches automatically when it matches the output property. The panel previews the formula and value live and reports <code>#NUM!</code>, <code>#VALUE!</code>, or <code>#N/A</code> inline. <strong>Insert formula</strong> writes the formula; <strong>Insert value only</strong> writes the current result.</p>
+        <p><strong>Batch write</strong>: vertical (default) with headers writes three columns — property, formula or value, unit — and one row per property; without headers it writes one column. Horizontal with headers writes names and units in row 1 and values in row 2; without headers it writes one row. <strong>Insert formula</strong> writes formulas and <strong>Insert values</strong> writes results. In value mode an out-of-range item is written as <code>#NUM!</code> or <code>#N/A</code> and the rest of the group still completes.</p>
+        <p class="note">Any thermal property enables temperature; a selection made only of <code>tf</code>, <code>tb</code>, <code>mf</code>, and <code>vf</code> disables it; <code>mf</code>/<code>vf</code> alone also disable the unit, and a single <code>mf</code> or <code>vf</code> switches the basis automatically when it matches. The panel previews live and reports <code>#NUM!</code>, <code>#VALUE!</code>, or <code>#N/A</code> inline.</p>
       </section>
       <section id="en-errors" class="content">
         <h2>Errors and limits</h2>

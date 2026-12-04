@@ -28,42 +28,64 @@ DCTERMS_NS = "http://purl.org/dc/terms/"
 
 HELPERS_MODULE = "EGASP_QueryHelpers"
 FORM_NAME = "frmEGASPQuery"
-FORM_WIDTH = 460
-FORM_HEIGHT = 490
+FORM_WIDTH = 560
+FORM_HEIGHT = 540
 
-# (kind, name, left, top, width, height, caption-or-value)
+# (kind, name, container, left, top, width, height, caption-or-value)
 FORM_CONTROLS = (
-    ("Label", "lblTitle", 12, 10, 330, 18, "EGASP"),
-    ("CommandButton", "btnLang", 382, 8, 66, 22, "EN"),
-    ("Label", "lblOut", 12, 40, 88, 16, "Output property"),
-    ("ComboBox", "cboOut", 105, 36, 343, 20, None),
-    ("Label", "lblOutInfo", 105, 58, 343, 30, ""),
-    ("Label", "lblBasis", 12, 96, 88, 16, "Concentration basis"),
-    ("ComboBox", "cboBasis", 105, 92, 80, 20, None),
-    ("CheckBox", "chkCellBasis", 195, 92, 120, 20, "Cell reference"),
-    ("TextBox", "txtBasis", 105, 118, 280, 20, ""),
-    ("CommandButton", "btnPickBasis", 392, 117, 56, 22, "Pick"),
-    ("Label", "lblConc", 12, 146, 88, 16, "Concentration"),
-    ("TextBox", "txtConc", 105, 142, 280, 20, "0.5"),
-    ("CommandButton", "btnPickConc", 392, 141, 56, 22, "Pick"),
-    ("Label", "lblTemp", 12, 174, 88, 16, "Temperature"),
-    ("TextBox", "txtTemp", 105, 170, 280, 20, "25"),
-    ("CommandButton", "btnPickTemp", 392, 169, 56, 22, "Pick"),
-    ("Label", "lblUnit", 12, 202, 88, 16, "Temperature unit"),
-    ("ComboBox", "cboUnit", 105, 198, 70, 20, None),
-    ("CheckBox", "chkAbsolute", 195, 198, 200, 20, "Absolute refs $A$1"),
-    ("Label", "lblTarget", 12, 234, 88, 16, "Target cell"),
-    ("TextBox", "txtTarget", 105, 230, 280, 20, ""),
-    ("CommandButton", "btnPickTarget", 392, 229, 56, 22, "Pick"),
-    ("Label", "lblFormula", 12, 264, 88, 16, "Formula preview"),
-    ("TextBox", "txtFormula", 12, 280, 436, 40, ""),
-    ("Label", "lblResult", 12, 330, 88, 16, "Result"),
-    ("Label", "lblResultValue", 105, 328, 343, 20, ""),
-    ("CheckBox", "chkKeepOpen", 12, 356, 250, 18, "Keep panel open after insert"),
-    ("CommandButton", "btnInsert", 12, 382, 130, 30, "Insert formula"),
-    ("CommandButton", "btnInsertValue", 150, 382, 130, 30, "Insert value only"),
-    ("CommandButton", "btnClose", 392, 382, 56, 30, "Close"),
-    ("Label", "lblHint", 12, 420, 436, 50, ""),
+    ("Frame", "fraBanner", None, 0, 0, 560, 56, None),
+    ("Label", "lblBrand", "fraBanner", 16, 6, 360, 22, "EGASP"),
+    ("Label", "lblSubtitle", "fraBanner", 16, 30, 430, 16, ""),
+    ("CommandButton", "btnLang", "fraBanner", 486, 12, 58, 24, "EN"),
+    ("Frame", "fraGroup", None, 12, 60, 536, 152, None),
+    ("Label", "lblGroupTitle", "fraGroup", 10, 5, 300, 16, ""),
+    ("Label", "lblGroup", "fraGroup", 10, 26, 34, 16, ""),
+    ("ComboBox", "cboGroup", "fraGroup", 46, 23, 194, 22, None),
+    ("CommandButton", "btnSaveGroup", "fraGroup", 244, 23, 70, 22, ""),
+    ("CommandButton", "btnDeleteGroup", "fraGroup", 318, 23, 58, 22, ""),
+    ("CommandButton", "btnSelectAll", "fraGroup", 380, 23, 44, 22, ""),
+    ("CommandButton", "btnReset", "fraGroup", 428, 23, 84, 22, ""),
+    ("CheckBox", "chkProp0", "fraGroup", 16, 48, 160, 20, "rho"),
+    ("CheckBox", "chkProp1", "fraGroup", 186, 48, 160, 20, "cp"),
+    ("CheckBox", "chkProp2", "fraGroup", 356, 48, 160, 20, "h"),
+    ("CheckBox", "chkProp3", "fraGroup", 16, 78, 160, 20, "k"),
+    ("CheckBox", "chkProp4", "fraGroup", 186, 78, 160, 20, "mu"),
+    ("CheckBox", "chkProp5", "fraGroup", 356, 78, 160, 20, "tf"),
+    ("CheckBox", "chkProp6", "fraGroup", 16, 108, 160, 20, "tb"),
+    ("CheckBox", "chkProp7", "fraGroup", 186, 108, 160, 20, "mf"),
+    ("CheckBox", "chkProp8", "fraGroup", 356, 108, 160, 20, "vf"),
+    ("Label", "lblGroupHint", "fraGroup", 10, 132, 516, 16, ""),
+    ("Frame", "fraInput", None, 12, 218, 536, 146, None),
+    ("Label", "lblInputTitle", "fraInput", 10, 5, 300, 16, ""),
+    ("Label", "lblBasis", "fraInput", 10, 27, 58, 16, ""),
+    ("ComboBox", "cboBasis", "fraInput", 72, 24, 66, 22, None),
+    ("CheckBox", "chkCellBasis", "fraInput", 144, 24, 96, 22, ""),
+    ("TextBox", "txtBasis", "fraInput", 72, 46, 390, 22, ""),
+    ("CommandButton", "btnPickBasis", "fraInput", 468, 45, 56, 22, ""),
+    ("Label", "lblConc", "fraInput", 10, 71, 58, 16, ""),
+    ("TextBox", "txtConc", "fraInput", 72, 68, 390, 22, "0.5"),
+    ("CommandButton", "btnPickConc", "fraInput", 468, 67, 56, 22, ""),
+    ("Label", "lblTemp", "fraInput", 10, 93, 58, 16, ""),
+    ("TextBox", "txtTemp", "fraInput", 72, 90, 130, 22, "25"),
+    ("CommandButton", "btnPickTemp", "fraInput", 208, 89, 56, 22, ""),
+    ("Label", "lblUnit", "fraInput", 270, 93, 44, 16, ""),
+    ("ComboBox", "cboUnit", "fraInput", 318, 90, 50, 22, None),
+    ("CheckBox", "chkAbsolute", "fraInput", 376, 90, 148, 22, ""),
+    ("Label", "lblTarget", "fraInput", 10, 115, 58, 16, ""),
+    ("TextBox", "txtTarget", "fraInput", 72, 112, 390, 22, ""),
+    ("CommandButton", "btnPickTarget", "fraInput", 468, 111, 56, 22, ""),
+    ("Frame", "fraPreview", None, 12, 370, 536, 108, None),
+    ("Label", "lblPreviewTitle", "fraPreview", 10, 5, 280, 16, ""),
+    ("Label", "lblLayout", "fraPreview", 10, 24, 42, 16, ""),
+    ("ComboBox", "cboLayout", "fraPreview", 56, 21, 110, 22, None),
+    ("CheckBox", "chkIncludeHeader", "fraPreview", 174, 23, 120, 22, ""),
+    ("Label", "lblResultValue", "fraPreview", 300, 22, 226, 20, ""),
+    ("TextBox", "txtPreview", "fraPreview", 10, 46, 516, 52, ""),
+    ("Label", "lblHint", None, 12, 482, 340, 18, ""),
+    ("CheckBox", "chkKeepOpen", None, 360, 483, 188, 18, ""),
+    ("CommandButton", "btnInsert", None, 12, 504, 150, 26, ""),
+    ("CommandButton", "btnInsertValue", None, 170, 504, 130, 26, ""),
+    ("CommandButton", "btnClose", None, 468, 504, 80, 26, ""),
 )
 
 FORM_CONTROL_NAMES = tuple(control[1] for control in FORM_CONTROLS)
@@ -119,8 +141,10 @@ def add_ribbon(output: Path, version: str) -> None:
 def add_query_form(workbook) -> None:
     """Build the designer surface and install the ASCII code-behind."""
     form = workbook.add_form(FORM_NAME, caption="EGASP", width=FORM_WIDTH, height=FORM_HEIGHT)
-    for kind, name, left, top, width, height, text in FORM_CONTROLS:
-        control = form.add_control(kind, name, left=left, top=top, width=width, height=height)
+    for kind, name, container, left, top, width, height, text in FORM_CONTROLS:
+        control = form.add_control(
+            kind, name, container=container, left=left, top=top, width=width, height=height
+        )
         if text is None:
             continue
         control.set_property("Caption" if kind in CAPTIONED_KINDS else "Value", text)
@@ -142,6 +166,14 @@ def check_query_panel(workbook) -> None:
         "EGASP_ParseFormula",
         "EGASP_NormalizeNumber",
         "EGASP_QueryPanelSelfTest",
+        "EGASP_BatchInsertForTest",
+        "EGASP_GroupPersistSave",
+        "EGASP_GroupPersistRead",
+        "EGASP_GroupPersistDelete",
+        "EGASP_GroupComboForTest",
+        "EGASP_GroupSelectionForTest",
+        "EGASP_LanguageForTest",
+        "EGASP_SinglePreviewForTest",
     ):
         if symbol not in helpers:
             raise ValueError(f"自检未通过：EGASP_QueryHelpers 缺少 {symbol}")
@@ -150,6 +182,9 @@ def check_query_panel(workbook) -> None:
         raise ValueError("自检未通过：窗体代码丢失 Attribute VB_* 头部")
     if "UserForm_Initialize" not in code:
         raise ValueError("自检未通过：窗体代码未写入初始化事件")
+    for symbol in ("InsertBatch", "SaveGroupForTest", "ApplyTheme", "chkProp0"):
+        if symbol not in code:
+            raise ValueError(f"自检未通过：窗体代码缺少 {symbol}")
     forms = {form.name: form for form in workbook.forms()}
     if FORM_NAME not in forms:
         raise ValueError("自检未通过：加载项缺少 frmEGASPQuery 窗体")

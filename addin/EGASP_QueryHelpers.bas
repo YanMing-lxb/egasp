@@ -76,12 +76,30 @@ End Function
 
 Public Function EGASP_IsReference(ByVal text As String) As Boolean
     Dim value As String
+    Dim sheetPart As String
+    Dim cellPart As String
+    Dim bang As Long
     Dim index As Long
     Dim character As String
     Dim sawLetter As Boolean
     Dim sawDigit As Boolean
     value = CleanArg(text)
     If Len(value) = 0 Then Exit Function
+    For index = 1 To Len(value)
+        If Mid$(value, index, 1) = "!" Then bang = index
+    Next index
+    If bang > 0 Then
+        sheetPart = Left$(value, bang - 1)
+        cellPart = Mid$(value, bang + 1)
+        If sheetPart = "" Or cellPart = "" Then Exit Function
+        If Left$(sheetPart, 1) = "'" Then
+            If Len(sheetPart) < 2 Then Exit Function
+            If Right$(sheetPart, 1) <> "'" Then Exit Function
+            sheetPart = Mid$(sheetPart, 2, Len(sheetPart) - 2)
+        End If
+        If sheetPart = "" Then Exit Function
+        value = cellPart
+    End If
     For index = 1 To Len(value)
         character = Mid$(value, index, 1)
         Select Case character
@@ -153,13 +171,23 @@ Public Function EGASP_BuildFormula(ByVal hOut As String, ByVal basis As String, 
         basisText = """" & basisCode & """"
     ElseIf basisText = "" Then
         Exit Function
+    ElseIf Not EGASP_IsReference(basisText) Then
+        Exit Function
     End If
     concText = CleanArg(conc)
     If concText = "" Then Exit Function
-    If EGASP_NormalizeNumber(concText) <> "" Then concText = EGASP_NormalizeNumber(concText)
+    If EGASP_NormalizeNumber(concText) <> "" Then
+        concText = EGASP_NormalizeNumber(concText)
+    ElseIf Not EGASP_IsReference(concText) Then
+        Exit Function
+    End If
     tempText = CleanArg(temp)
     If tempText <> "" Then
-        If EGASP_NormalizeNumber(tempText) <> "" Then tempText = EGASP_NormalizeNumber(tempText)
+        If EGASP_NormalizeNumber(tempText) <> "" Then
+            tempText = EGASP_NormalizeNumber(tempText)
+        ElseIf Not EGASP_IsReference(tempText) Then
+            Exit Function
+        End If
     End If
     unitText = UCase$(CleanArg(unit))
     If unitText <> "K" Then unitText = "C"
@@ -269,6 +297,219 @@ Public Function EGASP_ParseFormulaReport(ByVal formula As String) As String
     Else
         EGASP_ParseFormulaReport = "FAIL"
     End If
+End Function
+
+' COM-testable wrappers. MSForms methods on a UserForm are not reachable
+' through Application.Run, so the automation tests drive the loaded form
+' through these module-level entry points instead.
+
+Public Function EGASP_BatchPreviewForTest(ByVal codes As String, ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String) As String
+    Dim selected As Boolean
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    selected = frmEGASPQuery.SelectPropertiesForTest(codes)
+    frmEGASPQuery.SetParametersForTest basis, conc, temp, unit
+    EGASP_BatchPreviewForTest = "OK|" & CStr(selected) & "|" & frmEGASPQuery.BatchPreviewForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_BatchPreviewForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_BatchInsertForTest(ByVal codes As String, ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String, ByVal valuesOnly As Boolean, ByVal vertical As Boolean, ByVal header As Boolean, ByVal target As String) As String
+    Dim selected As Boolean
+    Dim inserted As Boolean
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    selected = frmEGASPQuery.SelectPropertiesForTest(codes)
+    frmEGASPQuery.SetParametersForTest basis, conc, temp, unit
+    inserted = frmEGASPQuery.InsertBatchForTest(valuesOnly, vertical, header, target)
+    EGASP_BatchInsertForTest = "OK|" & CStr(selected) & "|" & CStr(inserted) & "|" & frmEGASPQuery.BatchStatsForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_BatchInsertForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_GroupPersistSave(ByVal groupName As String, ByVal codes As String) As String
+    Dim selected As Boolean
+    Dim saved As Boolean
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    selected = frmEGASPQuery.SelectPropertiesForTest(codes)
+    saved = frmEGASPQuery.SaveGroupForTest(groupName)
+    EGASP_GroupPersistSave = "OK|" & CStr(selected) & "|" & CStr(saved)
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_GroupPersistSave = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_GroupPersistRead(ByVal groupName As String) As String
+    Dim hasGroup As Boolean
+    Dim applied As Boolean
+    Dim codes As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    hasGroup = frmEGASPQuery.HasGroupForTest(groupName)
+    applied = frmEGASPQuery.ApplyGroupForTest(groupName)
+    codes = frmEGASPQuery.SelectedCodesForTest()
+    EGASP_GroupPersistRead = "OK|" & CStr(hasGroup) & "|" & CStr(applied) & "|" & codes
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_GroupPersistRead = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_GroupPersistDelete(ByVal groupName As String) As String
+    Dim deleted As Boolean
+    Dim remains As Boolean
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    deleted = frmEGASPQuery.DeleteGroupForTest(groupName)
+    remains = frmEGASPQuery.HasGroupForTest(groupName)
+    EGASP_GroupPersistDelete = "OK|" & CStr(deleted) & "|" & CStr(remains)
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_GroupPersistDelete = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_GroupKeyForTest(ByVal key As String) As String
+    Dim applied As Boolean
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    applied = frmEGASPQuery.ApplyGroupKeyForTest(key)
+    EGASP_GroupKeyForTest = "OK|" & CStr(applied) & "|" & frmEGASPQuery.SelectedCodesForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_GroupKeyForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_InputStateForTest(ByVal codes As String, ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String) As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SelectPropertiesForTest codes
+    frmEGASPQuery.SetParametersForTest basis, conc, temp, unit
+    EGASP_InputStateForTest = "OK|" & frmEGASPQuery.InputStateForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_InputStateForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_ToggleForTest(ByVal codes As String, ByVal index As Long, ByVal value As Boolean, ByVal basis As String) As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SelectPropertiesForTest codes
+    frmEGASPQuery.SetParametersForTest basis, "0.5", "25", "C"
+    EGASP_ToggleForTest = "OK|" & frmEGASPQuery.TogglePropertyForTest(index, value)
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_ToggleForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_SingleSelectForTest(ByVal index As Long, ByVal basis As String) As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetParametersForTest basis, "0.5", "25", "C"
+    EGASP_SingleSelectForTest = "OK|" & frmEGASPQuery.SingleSelectForTest(index)
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_SingleSelectForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_SinglePreviewForTest(ByVal code As String, ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String) As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetInputsForTest code, basis, conc, temp, unit
+    EGASP_SinglePreviewForTest = "OK|" & frmEGASPQuery.BuildFormulaFromInputs() & "|" & frmEGASPQuery.ResultFromInputs()
+    Unload frmEGASPQuery
+    Set frmEGASPQuery = Nothing
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_SinglePreviewForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_LanguageForTest() As String
+    Dim first As String
+    Dim second As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    first = frmEGASPQuery.LanguageForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    second = frmEGASPQuery.LanguageForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    EGASP_LanguageForTest = "OK|" & first & "|" & second
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_LanguageForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_GroupSelectionForTest(ByVal codes As String) As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SelectPropertiesForTest codes
+    EGASP_GroupSelectionForTest = "OK|" & frmEGASPQuery.GroupSelectionForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_GroupSelectionForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_GroupComboForTest(ByVal groupName As String, ByVal codes As String) As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SelectPropertiesForTest codes
+    frmEGASPQuery.SaveGroupForTest groupName
+    EGASP_GroupComboForTest = "OK|" & frmEGASPQuery.GroupComboForTest()
+    frmEGASPQuery.DeleteGroupForTest groupName
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_GroupComboForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_ThemeForTest() As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    EGASP_ThemeForTest = "OK|" & frmEGASPQuery.ThemeForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_ThemeForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
 Public Function EGASP_QueryPanelSelfTest() As String
