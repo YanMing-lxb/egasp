@@ -536,7 +536,7 @@ Failed:
     EGASP_InitErrorForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
-Public Function EGASP_LogoForTest() As String
+Public Function EGASP_LogoForTest(Optional ByVal externalPath As String = "") As String
     Dim defaultState As String
     Dim fallbackState As String
     Dim restoredState As String
@@ -544,7 +544,8 @@ Public Function EGASP_LogoForTest() As String
     Load frmEGASPQuery
     defaultState = frmEGASPQuery.LogoForTest()
     fallbackState = frmEGASPQuery.LogoFromPathForTest("Z:\EGASP-missing\egasp-logo.bmp")
-    restoredState = frmEGASPQuery.LogoFromPathForTest(ThisWorkbook.Path & "\egasp-logo.bmp")
+    If externalPath = "" Then externalPath = ThisWorkbook.Path & "\egasp-logo.bmp"
+    restoredState = frmEGASPQuery.LogoFromPathForTest(externalPath)
     EGASP_LogoForTest = "OK|" & defaultState & "|" & fallbackState & "|" & restoredState
     Unload frmEGASPQuery
     Exit Function

@@ -3,16 +3,21 @@
 import argparse
 import runpy
 import shutil
+import struct
 import xml.etree.ElementTree as ET
 from importlib.metadata import version as installed_version
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import UUID
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 ADDIN_SOURCE = ROOT / "addin"
 HELP_SOURCE = ROOT / "docs/EGASP-Spreadsheet-Help.html"
 LOGO_SOURCE = ADDIN_SOURCE / "egasp-logo.bmp"
+STD_PICTURE_GUID = UUID("0BE35204-8F91-11CE-9DE3-00AA004BB851").bytes_le
+PICTURE_PREAMBLE = 0x0000746C
+IMAGE_PICTURE_BIT = 10
 
 
 def _step(message: str) -> None:
@@ -172,13 +177,27 @@ def add_ribbon(output: Path, version: str) -> None:
         temp.unlink(missing_ok=True)
 
 
+def embedded_picture(bmp: bytes) -> bytes:
+    """Wrap a BMP in the MSForms GuidAndPicture payload for an Image control."""
+    return STD_PICTURE_GUID + struct.pack("<II", PICTURE_PREAMBLE, len(bmp)) + bmp
+
+
 def add_query_form(workbook) -> None:
     """Build the designer surface and install the ASCII code-behind."""
     form = workbook.add_form(FORM_NAME, caption="", width=FORM_WIDTH, height=FORM_HEIGHT)
+    picture = embedded_picture(LOGO_SOURCE.read_bytes())
     for kind, name, container, left, top, width, height, text in FORM_CONTROLS:
         control = form.add_control(
             kind, name, container=container, left=left, top=top, width=width, height=height
         )
+        if name == "imgLogo":
+            record = control.record
+            if record is None:
+                raise ValueError("自检未通过：imgLogo 控件没有属性记录")
+            # Store the logo inside the form stream so the .xlam is self-contained.
+            record.mask |= 1 << IMAGE_PICTURE_BIT
+            record.values["Picture"] = 0xFFFF
+            record.pictures["Picture"] = picture
         if kind == "Frame":
             # Design-time frames must not carry a caption; the runtime theme
             # owns every visible string so a stale "EGASP" never flashes.
@@ -240,6 +259,12 @@ def check_query_panel(workbook) -> None:
     missing = sorted(set(FORM_CONTROL_NAMES) - controls)
     if missing:
         raise ValueError(f"自检未通过：窗体缺少控件 {', '.join(missing)}")
+    logo = forms[FORM_NAME].control("imgLogo").record
+    expected = embedded_picture(LOGO_SOURCE.read_bytes())
+    if logo is None or logo.pictures.get("Picture") != expected:
+        raise ValueError("自检未通过：imgLogo 未内嵌有效 Logo")
+    if logo.values.get("Picture") != 0xFFFF or not logo.mask & (1 << IMAGE_PICTURE_BIT):
+        raise ValueError("自检未通过：imgLogo 的 Picture 流未按 MSForms 格式登记")
     if not any(reference.name == "MSForms" for reference in workbook.references()):
         raise ValueError("自检未通过：加载项缺少 MSForms 引用")
 
@@ -262,9 +287,7 @@ def build_xlam(output: Path) -> None:
         stage = Path(staging)
         addin = stage / output.name
         help_file = stage / HELP_SOURCE.name
-        logo_file = stage / LOGO_SOURCE.name
         shutil.copyfile(HELP_SOURCE, help_file)
-        shutil.copyfile(LOGO_SOURCE, logo_file)
         with ExcelFile.create_new(addin) as workbook:
             workbook.vba_project().rename_module("Module1", "EGASP_Native")
             workbook.set_module("EGASP_Native", (ADDIN_SOURCE / "EGASP_Native.bas").read_text(encoding="ascii"))
@@ -283,7 +306,6 @@ def build_xlam(output: Path) -> None:
                 raise ValueError("自检未通过：加载项未写入表格帮助回调")
             check_query_panel(workbook)
         help_file.replace(output.parent / help_file.name)
-        logo_file.replace(output.parent / logo_file.name)
         addin.replace(output)
 
 

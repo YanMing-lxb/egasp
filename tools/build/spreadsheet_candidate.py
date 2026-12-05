@@ -31,7 +31,7 @@ def validate_bridge_payload(payload: Path) -> None:
 
 def validate_payload(payload: Path, expected: str) -> None:
     for name in ("egasp.exe", "egasp_bridge.dll", "python315.dll", "python315.zip", "EGASP-LICENSE.txt",
-                 "EGASP-Spreadsheet-Help.html", "egasp-logo.bmp"):
+                 "EGASP-Spreadsheet-Help.html"):
         if not (payload / name).is_file():
             raise ValueError(f"载荷校验失败：缺少 {name}")
     version = runpy.run_path(str(payload / "packages/egasp/version.py"))["__version__"]

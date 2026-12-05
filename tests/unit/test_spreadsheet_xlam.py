@@ -122,19 +122,27 @@ def test_build_xlam_embeds_query_panel(tmp_path):
 
         assert xlam.FORM_WIDTH == 720
         assert xlam.FORM_HEIGHT == 480
-        logo = tmp_path / "egasp-logo.bmp"
-        assert logo.is_file()
-        data = logo.read_bytes()
+        # The logo is embedded in the .xlam; no external BMP is shipped beside it.
+        assert not (tmp_path / "egasp-logo.bmp").exists()
+        data = (ADDIN / "egasp-logo.bmp").read_bytes()
         assert data[:2] == b"BM"
         width, height = int.from_bytes(data[18:22], "little"), int.from_bytes(data[22:26], "little")
         assert (width, height) == (120, 120)
         assert int.from_bytes(data[28:30], "little") == 24
         # The 1x1 pixel at the top-left of the 24-bit BMP is the white base.
-        pixels = data[54:]
-        assert pixels[0:3] == b"\xff\xff\xff"
+        assert data[54:57] == b"\xff\xff\xff"
 
         forms = {form.name: form for form in workbook.forms()}
         form = forms["frmEGASPQuery"]
+        record = form.control("imgLogo").record
+        assert record.mask & (1 << xlam.IMAGE_PICTURE_BIT)
+        assert record.values["Picture"] == 0xFFFF
+        embedded = record.pictures["Picture"]
+        assert embedded[:16] == xlam.STD_PICTURE_GUID
+        preamble, size = int.from_bytes(embedded[16:20], "little"), int.from_bytes(embedded[20:24], "little")
+        assert preamble == xlam.PICTURE_PREAMBLE
+        assert size == len(data)
+        assert embedded[24:] == data
         controls = {control.name for control in form.walk()}
         assert set(xlam.FORM_CONTROL_NAMES) <= controls
         assert {

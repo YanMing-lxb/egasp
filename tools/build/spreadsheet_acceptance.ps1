@@ -59,14 +59,6 @@ function Test-InstalledCli($version, [bool]$withPath = $true) {
     if (-not (Test-Path -LiteralPath (Join-Path $cliDirectory 'EGASP-Spreadsheet-Help.html') -PathType Leaf)) {
         throw 'Installed spreadsheet help is missing.'
     }
-    $logo = Join-Path $cliDirectory 'egasp-logo.bmp'
-    if (-not (Test-Path -LiteralPath $logo -PathType Leaf)) { throw 'Installed add-in logo is missing.' }
-    $bytes = [IO.File]::ReadAllBytes($logo)
-    if ($bytes.Length -lt 54 -or $bytes[0] -ne 0x42 -or $bytes[1] -ne 0x4D -or
-        [BitConverter]::ToInt32($bytes, 18) -ne 120 -or [BitConverter]::ToInt32($bytes, 22) -ne 120 -or
-        [BitConverter]::ToInt16($bytes, 28) -ne 24) {
-        throw 'Installed add-in logo must be a 120x120 24-bit BMP.'
-    }
     $text = Get-Content -LiteralPath $guide -Raw -Encoding UTF8
     foreach ($step in @('VBA', 'Tools > Add-ins', 'Excel Add-ins > Go', 'WinGet', '#NAME?', 'egasp --version')) {
         if (-not $text.Contains($step)) { throw "Installed setup guide is missing: $step" }

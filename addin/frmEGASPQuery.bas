@@ -1407,14 +1407,32 @@ Private Sub LoadFromActiveCell()
 End Sub
 
 Private Function ApplyLogo(ByVal path As String) As String
-    Dim loaded As Boolean
-    loaded = False
+    Dim hasPicture As Boolean
     mLogoPath = path
     mLogoErrorNumber = 0
     mLogoErrorDescription = ""
+    hasPicture = False
     On Error Resume Next
-    Err.Clear
-    Set imgLogo.Picture = Nothing
+    If Not imgLogo.Picture Is Nothing Then
+        hasPicture = (imgLogo.Picture.Handle <> 0)
+    End If
+    If Err.Number <> 0 Then
+        Err.Clear
+        hasPicture = False
+    End If
+    On Error GoTo 0
+    If hasPicture Then
+        ' The build embeds the BMP in the form stream, so the .xlam is self-contained.
+        mLogoState = "embedded"
+        mLogoPath = "(embedded)"
+        mLogoErrorNumber = 0
+        mLogoErrorDescription = ""
+        imgLogo.Visible = True
+        lblBrand.Left = 68
+        ApplyLogo = mLogoState
+        Exit Function
+    End If
+    On Error Resume Next
     Err.Clear
     If path = "" Then
         mLogoErrorNumber = 53
@@ -1427,24 +1445,34 @@ Private Function ApplyLogo(ByVal path As String) As String
         If Err.Number <> 0 Then
             mLogoErrorNumber = Err.Number
             mLogoErrorDescription = Err.Description
-        Else
-            loaded = True
         End If
     End If
     Err.Clear
     On Error GoTo 0
-    imgLogo.Visible = loaded
-    If loaded Then
+    If mLogoErrorNumber = 0 Then
+        mLogoState = "loaded"
+        imgLogo.Visible = True
         lblBrand.Left = 68
-        ApplyLogo = "loaded"
     Else
+        mLogoState = "fallback"
+        On Error Resume Next
+        Set imgLogo.Picture = Nothing
+        On Error GoTo 0
+        imgLogo.Visible = False
         lblBrand.Left = 14
-        ApplyLogo = "fallback"
     End If
+    ApplyLogo = mLogoState
+End Function
+
+Private Function LogoHandle() As Long
+    On Error Resume Next
+    LogoHandle = 0
+    If Not imgLogo.Picture Is Nothing Then LogoHandle = imgLogo.Picture.Handle
+    On Error GoTo 0
 End Function
 
 Public Function LogoDiagForTest() As String
-    LogoDiagForTest = mLogoState & "|" & mLogoPath & "|" & CStr(mLogoErrorNumber) & "|" & mLogoErrorDescription & "|" & CStr(imgLogo.Visible) & "|" & CStr(CLng(lblBrand.Left))
+    LogoDiagForTest = mLogoState & "|" & mLogoPath & "|" & CStr(mLogoErrorNumber) & "|" & mLogoErrorDescription & "|" & CStr(imgLogo.Visible) & "|" & CStr(CLng(lblBrand.Left)) & "|" & CStr(LogoHandle())
 End Function
 
 Private Sub ApplyTabOrder()
@@ -2336,6 +2364,10 @@ Public Function LogoForTest() As String
 End Function
 
 Public Function LogoFromPathForTest(ByVal path As String) As String
+    On Error Resume Next
+    Set imgLogo.Picture = Nothing
+    Err.Clear
+    On Error GoTo 0
     mLogoState = ApplyLogo(path)
     LogoFromPathForTest = LogoDiagForTest()
 End Function
