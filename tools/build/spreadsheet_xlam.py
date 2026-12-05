@@ -42,6 +42,8 @@ FORM_CONTROLS = (
     ("Frame", "fraBanner", None, 0, 0, 720, 62, None),
     ("Image", "imgLogo", "fraBanner", 14, 9, 44, 44, None),
     ("Label", "lblBrand", "fraBanner", 68, 14, 300, 30, ""),
+    ("Label", "lblUnitSys", "fraBanner", 400, 15, 64, 20, ""),
+    ("ComboBox", "cboUnitSys", "fraBanner", 468, 10, 150, 26, None),
     ("CommandButton", "btnLang", "fraBanner", 648, 17, 58, 28, "EN"),
     ("Label", "lblHeaderLine", None, 0, 61, 720, 1, ""),
     ("Frame", "fraGroup", None, 12, 72, 380, 212, None),

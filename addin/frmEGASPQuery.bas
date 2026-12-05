@@ -36,6 +36,32 @@ Private mLogoErrorDescription As String
 Private mInitError As String
 Private mThemeError As String
 Private mThemeStage As String
+Private mUnitSystem As String
+Private mResizableApplied As Boolean
+Private mSizeRestored As Boolean
+Private mResizing As Boolean
+Private mRestoreWidth As Single
+Private mRestoreHeight As Single
+
+Private Const MIN_FORM_WIDTH As Single = 740
+Private Const MIN_FORM_HEIGHT As Single = 500
+Private Const UI_SECTION As String = "QueryUI"
+
+Private Const GWL_STYLE As Long = -16
+Private Const WS_THICKFRAME As Long = &H40000
+Private Const WS_MAXIMIZEBOX As Long = &H10000
+Private Const WS_MINIMIZEBOX As Long = &H20000
+Private Const SWP_NOSIZE As Long = &H1
+Private Const SWP_NOMOVE As Long = &H2
+Private Const SWP_NOZORDER As Long = &H4
+Private Const SWP_FRAMECHANGED As Long = &H20
+
+Private Declare PtrSafe Function GetActiveWindow Lib "user32" () As LongPtr
+Private Declare PtrSafe Function FindWindowW Lib "user32" (ByVal lpClassName As LongPtr, ByVal lpWindowName As LongPtr) As LongPtr
+Private Declare PtrSafe Function GetWindowLongPtrW Lib "user32" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
+Private Declare PtrSafe Function SetWindowLongPtrW Lib "user32" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
+Private Declare PtrSafe Function SetWindowPos Lib "user32" (ByVal hWnd As LongPtr, ByVal hWndInsertAfter As LongPtr, ByVal x As Long, ByVal y As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As Long
+Private Declare PtrSafe Function DrawMenuBar Lib "user32" (ByVal hWnd As LongPtr) As Long
 
 Private Function W(ByVal code As Long) As String
     W = ChrW$(code)
@@ -66,6 +92,18 @@ End Function
 
 Private Function Zh(ByVal key As String) As String
     Select Case key
+        Case "unit_system"
+            Zh = W(&H5355) & W(&H4F4D) & W(&H5236)
+        Case "sys_si"
+            Zh = "SI (" & W(&HB0) & "C)"
+        Case "sys_sik"
+            Zh = "SI (K)"
+        Case "sys_starccm"
+            Zh = "STAR-CCM+ (" & W(&H9ED8) & W(&H8BA4) & ")"
+        Case "sys_eng"
+            Zh = W(&H5DE5) & W(&H7A0B) & W(&H5E38) & W(&H7528) & " (kJ, mPa" & W(&HB7) & "s)"
+        Case "sys_ip"
+            Zh = W(&H82F1) & W(&H5236) & " (IP)"
         Case "title"
             Zh = "EGASP " & W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2)
         Case "solution"
@@ -225,6 +263,12 @@ End Function
 
 Private Function En(ByVal key As String) As String
     Select Case key
+        Case "unit_system": En = "Units"
+        Case "sys_si": En = "SI (" & W(&HB0) & "C)"
+        Case "sys_sik": En = "SI (K)"
+        Case "sys_starccm": En = "STAR-CCM+ (Default)"
+        Case "sys_eng": En = "Engineering (kJ, mPa" & W(&HB7) & "s)"
+        Case "sys_ip": En = "Imperial (IP)"
         Case "title": En = "EGASP Property Query"
         Case "solution": En = "Ethylene glycol solution"
         Case "group_card": En = "Properties & groups"
@@ -326,7 +370,7 @@ Private Function PropName(ByVal index As Long) As String
 End Function
 
 Private Function PropLabel(ByVal index As Long) As String
-    PropLabel = PropName(index) & " (" & mCodes(index) & ") " & mUnits(index)
+    PropLabel = PropName(index) & " (" & mCodes(index) & ") " & DisplayUnit(mCodes(index))
 End Function
 
 Private Function PropCodeLabel(ByVal index As Long) As String
@@ -334,7 +378,7 @@ Private Function PropCodeLabel(ByVal index As Long) As String
     If mCodes(index) = "mf" Or mCodes(index) = "vf" Then
         unitText = L("dimensionless")
     Else
-        unitText = mUnits(index)
+        unitText = DisplayUnit(mCodes(index))
     End If
     PropCodeLabel = mCodes(index) & " " & W(&H00B7) & " " & unitText
 End Function
@@ -352,7 +396,7 @@ Private Function PropCodeLabelControl(ByVal index As Long) As Object
 End Function
 
 Private Function UnitOf(ByVal index As Long) As String
-    UnitOf = mUnits(index)
+    UnitOf = DisplayUnit(mCodes(index))
 End Function
 
 Private Function CodeIndexOf(ByVal code As String) As Long
@@ -414,11 +458,234 @@ Private Function CurrentCode() As String
 End Function
 
 Private Function CurrentUnit() As String
-    If UCase$(cboUnit.Value) = "K" Then
+    Dim text As String
+    text = UCase$(Trim$(cboUnit.Value))
+    If text = "K" Then
         CurrentUnit = "K"
+    ElseIf text = "F" Or text = W(&HB0) & "F" Then
+        CurrentUnit = "F"
     Else
         CurrentUnit = "C"
     End If
+End Function
+
+Private Function UnitSystemCode(ByVal text As String) As String
+    Select Case UCase$(Trim$(text))
+        Case "SI_K": UnitSystemCode = "SI_K"
+        Case "STARCCM": UnitSystemCode = "STARCCM"
+        Case "ENG": UnitSystemCode = "ENG"
+        Case "IP": UnitSystemCode = "IP"
+        Case Else: UnitSystemCode = "SI"
+    End Select
+End Function
+
+Private Function UnitSystemFromIndex(ByVal index As Long) As String
+    Select Case index
+        Case 1: UnitSystemFromIndex = "SI_K"
+        Case 2: UnitSystemFromIndex = "STARCCM"
+        Case 3: UnitSystemFromIndex = "ENG"
+        Case 4: UnitSystemFromIndex = "IP"
+        Case Else: UnitSystemFromIndex = "SI"
+    End Select
+End Function
+
+Private Function UnitSystemIndex() As Long
+    Select Case UnitSystemCode(mUnitSystem)
+        Case "SI_K": UnitSystemIndex = 1
+        Case "STARCCM": UnitSystemIndex = 2
+        Case "ENG": UnitSystemIndex = 3
+        Case "IP": UnitSystemIndex = 4
+        Case Else: UnitSystemIndex = 0
+    End Select
+End Function
+
+Private Function UnitSystemLabel(ByVal index As Long) As String
+    Select Case index
+        Case 1: UnitSystemLabel = L("sys_sik")
+        Case 2: UnitSystemLabel = L("sys_starccm")
+        Case 3: UnitSystemLabel = L("sys_eng")
+        Case 4: UnitSystemLabel = L("sys_ip")
+        Case Else: UnitSystemLabel = L("sys_si")
+    End Select
+End Function
+
+Private Sub RebuildUnitSystemCombo()
+    Dim index As Long
+    Dim wasLoading As Boolean
+    wasLoading = mLoading
+    mLoading = True
+    index = UnitSystemIndex()
+    cboUnitSys.Clear
+    cboUnitSys.AddItem UnitSystemLabel(0)
+    cboUnitSys.AddItem UnitSystemLabel(1)
+    cboUnitSys.AddItem UnitSystemLabel(2)
+    cboUnitSys.AddItem UnitSystemLabel(3)
+    cboUnitSys.AddItem UnitSystemLabel(4)
+    cboUnitSys.ListIndex = index
+    mLoading = wasLoading
+End Sub
+
+Private Function UnitSystemTempUnit() As String
+    Select Case UnitSystemCode(mUnitSystem)
+        Case "SI_K", "STARCCM": UnitSystemTempUnit = "K"
+        Case "IP": UnitSystemTempUnit = "F"
+        Case Else: UnitSystemTempUnit = "C"
+    End Select
+End Function
+
+Private Function UnitSystemTempFixed() As Boolean
+    Select Case UnitSystemCode(mUnitSystem)
+        Case "SI_K", "STARCCM", "IP": UnitSystemTempFixed = True
+    End Select
+End Function
+
+Private Function TempFromCelsius(ByVal value As Double, ByVal unit As String) As Double
+    Select Case unit
+        Case "K": TempFromCelsius = value + 273.15
+        Case "F": TempFromCelsius = value * 9 / 5 + 32
+        Case Else: TempFromCelsius = value
+    End Select
+End Function
+
+Private Function TempToCelsius(ByVal value As Double, ByVal unit As String) As Double
+    Select Case unit
+        Case "K": TempToCelsius = value - 273.15
+        Case "F": TempToCelsius = (value - 32) * 5 / 9
+        Case Else: TempToCelsius = value
+    End Select
+End Function
+
+Private Function FormatTemp(ByVal value As Double) As String
+    If Abs(value - Int(value)) < 0.0000001 Then
+        FormatTemp = CStr(CLng(value))
+    Else
+        FormatTemp = Replace(CStr(value), ",", ".")
+    End If
+End Function
+
+Private Function TextNumber(ByVal text As String, ByRef value As Variant) As Boolean
+    Dim normalized As String
+    normalized = EGASP_NormalizeNumber(Trim$(text))
+    If normalized = "" Then Exit Function
+    value = Val(normalized)
+    TextNumber = True
+End Function
+
+Private Sub ApplyUnitSystem(ByVal code As String, ByVal convertTemp As Boolean)
+    Dim oldUnit As String
+    Dim newUnit As String
+    Dim number As Variant
+    Dim wasLoading As Boolean
+    wasLoading = mLoading
+    mLoading = True
+    oldUnit = CurrentUnit()
+    mUnitSystem = UnitSystemCode(code)
+    RebuildUnitSystemCombo
+    newUnit = UnitSystemTempUnit()
+    If convertTemp And TextNumber(txtTemp.Text, number) Then
+        txtTemp.Text = FormatTemp(TempFromCelsius(TempToCelsius(CDbl(number), oldUnit), newUnit))
+    End If
+    SetUnitCombo newUnit
+    mLoading = wasLoading
+    UpdateControls
+    RefreshPreview
+End Sub
+
+Public Sub SetUnitSystemForTest(ByVal code As String)
+    mLoading = False
+    ApplyUnitSystem code, True
+End Sub
+
+Public Function UnitSystemForTest() As String
+    UnitSystemForTest = UnitSystemCode(mUnitSystem) & "|" & cboUnitSys.Value & "|" & CurrentUnit() & "|" & UnitOf(0) & "|" & UnitOf(1) & "|" & UnitOf(4) & "|" & UnitOf(7)
+End Function
+
+Private Function DisplayUnit(ByVal code As String) As String
+    Select Case LCase$(code)
+        Case "mf", "vf": DisplayUnit = "-"
+        Case "tf", "tb"
+            Select Case CurrentUnit()
+                Case "K": DisplayUnit = "K"
+                Case "F": DisplayUnit = W(&HB0) & "F"
+                Case Else: DisplayUnit = W(&HB0) & "C"
+            End Select
+        Case Else
+            Select Case UnitSystemCode(mUnitSystem)
+                Case "ENG"
+                    Select Case LCase$(code)
+                        Case "cp": DisplayUnit = "kJ/(kg" & W(&HB7) & "K)"
+                        Case "h": DisplayUnit = "kJ/kg"
+                        Case "mu": DisplayUnit = "mPa" & W(&HB7) & "s"
+                        Case "rho": DisplayUnit = "kg/m" & W(&HB3)
+                        Case "k": DisplayUnit = "W/(m" & W(&HB7) & "K)"
+                    End Select
+                Case "IP"
+                    Select Case LCase$(code)
+                        Case "rho": DisplayUnit = "lb/ft" & W(&HB3)
+                        Case "cp": DisplayUnit = "BTU/(lb" & W(&HB7) & W(&HB0) & "F)"
+                        Case "h": DisplayUnit = "BTU/lb"
+                        Case "k": DisplayUnit = "BTU/(h" & W(&HB7) & "ft" & W(&HB7) & W(&HB0) & "F)"
+                        Case "mu": DisplayUnit = "cP"
+                    End Select
+                Case Else
+                    Select Case LCase$(code)
+                        Case "rho": DisplayUnit = "kg/m" & W(&HB3)
+                        Case "cp": DisplayUnit = "J/(kg" & W(&HB7) & "K)"
+                        Case "h": DisplayUnit = "J/kg"
+                        Case "k": DisplayUnit = "W/(m" & W(&HB7) & "K)"
+                        Case "mu": DisplayUnit = "Pa" & W(&HB7) & "s"
+                    End Select
+            End Select
+    End Select
+End Function
+
+Private Function DigitsFor(ByVal code As String) As Long
+    Select Case LCase$(code)
+        Case "rho": DigitsFor = 2
+        Case "cp"
+            Select Case UnitSystemCode(mUnitSystem)
+                Case "ENG": DigitsFor = 3
+                Case "IP": DigitsFor = 4
+                Case Else: DigitsFor = 1
+            End Select
+        Case "h"
+            Select Case UnitSystemCode(mUnitSystem)
+                Case "ENG": DigitsFor = 3
+                Case "IP": DigitsFor = 2
+                Case Else: DigitsFor = 0
+            End Select
+        Case "k": DigitsFor = 4
+        Case "mu"
+            Select Case UnitSystemCode(mUnitSystem)
+                Case "ENG", "IP": DigitsFor = 3
+                Case Else: DigitsFor = 6
+            End Select
+        Case "tf", "tb": DigitsFor = 2
+        Case Else: DigitsFor = 4
+    End Select
+End Function
+
+Private Function ConvertResultFromSI(ByVal code As String, ByVal value As Double) As Double
+    Select Case UnitSystemCode(mUnitSystem)
+        Case "ENG"
+            Select Case LCase$(code)
+                Case "cp", "h": ConvertResultFromSI = value / 1000
+                Case "mu": ConvertResultFromSI = value * 1000
+                Case Else: ConvertResultFromSI = value
+            End Select
+        Case "IP"
+            Select Case LCase$(code)
+                Case "rho": ConvertResultFromSI = value * 0.0624279606
+                Case "cp": ConvertResultFromSI = value / 4186.8
+                Case "h": ConvertResultFromSI = value / 2326
+                Case "k": ConvertResultFromSI = value * 0.5777893165
+                Case "mu": ConvertResultFromSI = value * 1000
+                Case "tf", "tb": ConvertResultFromSI = value * 9 / 5 + 32
+                Case Else: ConvertResultFromSI = value
+            End Select
+        Case Else
+            ConvertResultFromSI = value
+    End Select
 End Function
 
 Private Function CurrentBasis() As String
@@ -475,6 +742,7 @@ Private Sub ApplyLanguage()
     Dim index As Long
     Me.Caption = L("title")
     lblBrand.Caption = L("solution")
+    lblUnitSys.Caption = L("unit_system")
     btnLang.Caption = L("lang")
     lblGroupTitle.Caption = L("group_card")
     lblGroup.Caption = L("group")
@@ -507,6 +775,7 @@ Private Sub ApplyLanguage()
     btnPickTemp.Caption = L("pick")
     btnPickTarget.Caption = L("pick")
     RebuildBasisCombo
+    RebuildUnitSystemCombo
     ApplyLayoutItems
     RebuildGroupCombo
     UpdateGroupHint
@@ -556,11 +825,11 @@ Private Sub RebuildBasisCombo()
 End Sub
 
 Private Sub SetUnitCombo(ByVal unit As String)
-    If UCase$(Trim$(unit)) = "K" Then
-        cboUnit.ListIndex = 1
-    Else
-        cboUnit.ListIndex = 0
-    End If
+    Select Case UCase$(Trim$(unit))
+        Case "K": cboUnit.ListIndex = 1
+        Case "F": cboUnit.ListIndex = 2
+        Case Else: cboUnit.ListIndex = 0
+    End Select
 End Sub
 
 Private Sub StyleCard(ByVal card As Object, ByVal backColor As Long, ByVal borderColor As Long)
@@ -666,6 +935,8 @@ Private Sub ApplyTheme()
     imgLogo.PictureSizeMode = 3
     StyleLabel lblBrand, bodyFont, 12, True, RGB(32, 38, 46)
     lblBrand.TextAlign = 1
+    StyleLabel lblUnitSys, bodyFont, 10.5, False, RGB(83, 94, 107)
+    StyleInput cboUnitSys, bodyFont, 10.5
     StyleButton btnLang, bodyFont, 10.5, False, vbWhite, RGB(83, 94, 107), RGB(220, 226, 232)
     ThemeCheck "header"
 
@@ -778,7 +1049,7 @@ Private Sub UpdateControls()
     batch = (SelectedCount() >= 2)
     txtTemp.Enabled = needTemp
     btnPickTemp.Enabled = needTemp
-    cboUnit.Enabled = needUnit
+    cboUnit.Enabled = needUnit And Not UnitSystemTempFixed()
     useCell = (chkCellBasis.Value = True)
     cboBasis.Enabled = Not useCell
     txtBasis.Enabled = useCell
@@ -839,7 +1110,7 @@ Private Function BuildFormulaFor(ByVal code As String) As String
     basis = CurrentBasis()
     If basis = "" Then Exit Function
     If EGASP_CanonicalBasis(basis) = "" And Not EGASP_IsReference(basis) Then Exit Function
-    BuildFormulaFor = EGASP_BuildFormula(code, basis, txtConc.Text, txtTemp.Text, CurrentUnit())
+    BuildFormulaFor = EGASP_BuildFormulaWithSystem(code, basis, txtConc.Text, txtTemp.Text, CurrentUnit(), mUnitSystem)
 End Function
 
 Private Function BuildCurrentFormula() As String
@@ -900,6 +1171,8 @@ Private Function ComputePreviewFor(ByVal code As String, ByRef state As String) 
     Dim basis As String
     Dim concValue As Variant
     Dim tempValue As Variant
+    Dim tempUnit As String
+    Dim result As Variant
     Dim ok As Boolean
     state = "incomplete"
     basis = ResolveBasis(ok)
@@ -908,17 +1181,27 @@ Private Function ComputePreviewFor(ByVal code As String, ByRef state As String) 
         Exit Function
     End If
     If Not ResolveNumber(txtConc.Text, concValue) Then Exit Function
+    tempUnit = CurrentUnit()
+    If UnitSystemCode(mUnitSystem) = "IP" Then tempUnit = "C"
     If NeedsTemperature(code) Then
         If Trim$(txtTemp.Text) = "" Then
             state = "temp"
             Exit Function
         End If
         If Not ResolveNumber(txtTemp.Text, tempValue) Then Exit Function
+        If UnitSystemCode(mUnitSystem) = "IP" Then
+            tempValue = TempToCelsius(CDbl(tempValue), CurrentUnit())
+        End If
     Else
         tempValue = Empty
     End If
     state = "ok"
-    ComputePreviewFor = EGASP(code, basis, concValue, tempValue, CurrentUnit())
+    result = EGASP(code, basis, concValue, tempValue, tempUnit)
+    If IsError(result) Then
+        ComputePreviewFor = result
+    Else
+        ComputePreviewFor = ConvertResultFromSI(code, CDbl(result))
+    End If
 End Function
 
 Private Function ComputePreview(ByRef state As String) As Variant
@@ -937,16 +1220,7 @@ End Function
 
 Private Function FormatNumberOnly(ByVal value As Double, ByVal code As String) As String
     Dim digits As Long
-    Select Case code
-        Case "rho": digits = 2
-        Case "cp": digits = 1
-        Case "h": digits = 0
-        Case "k": digits = 4
-        Case "mu": digits = 6
-        Case "tf", "tb": digits = 2
-        Case "mf", "vf": digits = 4
-        Case Else: digits = 4
-    End Select
+    digits = DigitsFor(code)
     If digits = 0 Then
         FormatNumberOnly = Format$(value, "0")
     Else
@@ -959,16 +1233,7 @@ Private Function FormatResult(ByVal value As Double, ByVal code As String) As St
 End Function
 
 Private Function ResultUnit(ByVal code As String) As String
-    Select Case code
-        Case "tf", "tb"
-            If CurrentUnit() = "K" Then
-                ResultUnit = "K"
-            Else
-                ResultUnit = W(&HB0) & "C"
-            End If
-        Case Else
-            ResultUnit = UnitOf(CodeIndexOf(code))
-    End Select
+    ResultUnit = DisplayUnit(code)
 End Function
 
 Private Sub RefreshPreview()
@@ -1484,7 +1749,8 @@ Private Sub ApplyTabOrder()
     fraInput.TabIndex = 2
     fraPreview.TabIndex = 3
     fraFooter.TabIndex = 4
-    btnLang.TabIndex = 0
+    cboUnitSys.TabIndex = 0
+    btnLang.TabIndex = 1
     cboGroup.TabIndex = 0
     btnSaveGroup.TabIndex = 1
     btnDeleteGroup.TabIndex = 2
@@ -1515,10 +1781,381 @@ Private Sub ApplyTabOrder()
     On Error GoTo 0
 End Sub
 
+Private Sub ApplyResizableFrame()
+    Dim windowHandle As LongPtr
+    Dim style As LongPtr
+    If mResizableApplied Then Exit Sub
+    On Error Resume Next
+    windowHandle = GetActiveWindow()
+    If windowHandle = 0 Then
+        windowHandle = FindWindowW(StrPtr("ThunderDFrame"), StrPtr(Me.Caption))
+    End If
+    If windowHandle = 0 Then Exit Sub
+    style = GetWindowLongPtrW(windowHandle, GWL_STYLE)
+    style = style Or CLngPtr(WS_THICKFRAME Or WS_MAXIMIZEBOX Or WS_MINIMIZEBOX)
+    SetWindowLongPtrW windowHandle, GWL_STYLE, style
+    SetWindowPos windowHandle, 0, 0, 0, 0, 0, SWP_NOMOVE Or SWP_NOSIZE Or SWP_NOZORDER Or SWP_FRAMECHANGED
+    DrawMenuBar windowHandle
+    If Err.Number = 0 Then mResizableApplied = True
+    Err.Clear
+    On Error GoTo 0
+End Sub
+
+Private Function MaxWindowWidth() As Single
+    Dim value As Single
+    value = 0
+    On Error Resume Next
+    value = Application.Width - 20
+    On Error GoTo 0
+    If value <= MIN_FORM_WIDTH Then value = 4000
+    MaxWindowWidth = value
+End Function
+
+Private Function MaxWindowHeight() As Single
+    Dim value As Single
+    value = 0
+    On Error Resume Next
+    value = Application.Height - 20
+    On Error GoTo 0
+    If value <= MIN_FORM_HEIGHT Then value = 3000
+    MaxWindowHeight = value
+End Function
+
+Private Sub ReadWindowSize()
+    On Error Resume Next
+    mRestoreWidth = Val(GetSetting("EGASP", UI_SECTION, "width", "0"))
+    mRestoreHeight = Val(GetSetting("EGASP", UI_SECTION, "height", "0"))
+    Err.Clear
+    On Error GoTo 0
+End Sub
+
+Private Sub RestoreWindowSize()
+    Dim widthValue As Single
+    Dim heightValue As Single
+    If mSizeRestored Then Exit Sub
+    mSizeRestored = True
+    widthValue = mRestoreWidth
+    heightValue = mRestoreHeight
+    If widthValue < MIN_FORM_WIDTH Then widthValue = MIN_FORM_WIDTH
+    If heightValue < MIN_FORM_HEIGHT Then heightValue = MIN_FORM_HEIGHT
+    If widthValue > MaxWindowWidth() Then widthValue = MaxWindowWidth()
+    If heightValue > MaxWindowHeight() Then heightValue = MaxWindowHeight()
+    On Error Resume Next
+    Me.Width = widthValue
+    Me.Height = heightValue
+    Err.Clear
+    On Error GoTo 0
+End Sub
+
+Private Sub SaveWindowSize()
+    On Error Resume Next
+    SaveSetting "EGASP", UI_SECTION, "width", CStr(CLng(Me.Width))
+    SaveSetting "EGASP", UI_SECTION, "height", CStr(CLng(Me.Height))
+    Err.Clear
+    On Error GoTo 0
+End Sub
+
+Private Sub UserForm_Activate()
+    On Error Resume Next
+    ApplyResizableFrame
+    RestoreWindowSize
+    ApplyLayout
+    On Error GoTo 0
+End Sub
+
+Private Sub UserForm_Resize()
+    On Error Resume Next
+    If mResizing Then Exit Sub
+    If mLoading Then Exit Sub
+    If Me.Width < MIN_FORM_WIDTH Or Me.Height < MIN_FORM_HEIGHT Then
+        mResizing = True
+        If Me.Width < MIN_FORM_WIDTH Then Me.Width = MIN_FORM_WIDTH
+        If Me.Height < MIN_FORM_HEIGHT Then Me.Height = MIN_FORM_HEIGHT
+        mResizing = False
+    End If
+    ApplyLayout
+    On Error GoTo 0
+End Sub
+
+Private Sub ApplyLayout()
+    Dim widthValue As Single
+    Dim heightValue As Single
+    Dim contentWidth As Single
+    Dim gap As Single
+    Dim groupWidth As Single
+    Dim inputWidth As Single
+    Dim cardWidth As Single
+    Dim cardGap As Single
+    Dim column As Long
+    Dim previewTop As Single
+    Dim footerTop As Single
+    Dim previewHeight As Single
+    Dim previewWidth As Single
+    Dim dividerLeft As Single
+    Dim batchTop As Single
+    Dim brandLeft As Single
+    widthValue = Me.InsideWidth
+    heightValue = Me.InsideHeight
+    If widthValue < 100 Or heightValue < 100 Then Exit Sub
+    gap = 8
+    contentWidth = widthValue - 24
+    groupWidth = Int((contentWidth - gap) * 0.55)
+    inputWidth = contentWidth - gap - groupWidth
+    previewTop = 290
+    footerTop = heightValue - 62
+    previewHeight = footerTop - previewTop - 4
+    If previewHeight < 110 Then previewHeight = 110
+    previewWidth = widthValue - 24
+
+    fraBanner.Left = 0
+    fraBanner.Top = 0
+    fraBanner.Width = widthValue
+    fraBanner.Height = 62
+    lblHeaderLine.Left = 0
+    lblHeaderLine.Top = 61
+    lblHeaderLine.Width = widthValue
+    lblHeaderLine.Height = 1
+
+    btnLang.Left = widthValue - 14 - btnLang.Width
+    cboUnitSys.Left = btnLang.Left - 10 - cboUnitSys.Width
+    lblUnitSys.Left = cboUnitSys.Left - 6 - lblUnitSys.Width
+    brandLeft = 68
+    If mLogoState = "fallback" Then brandLeft = 14
+    lblBrand.Left = brandLeft
+    lblBrand.Top = 14
+    lblBrand.Width = lblUnitSys.Left - brandLeft - 10
+    lblBrand.Height = 30
+
+    fraGroup.Left = 12
+    fraGroup.Top = 72
+    fraGroup.Width = groupWidth
+    fraGroup.Height = 212
+    fraInput.Left = 12 + groupWidth + gap
+    fraInput.Top = 72
+    fraInput.Width = inputWidth
+    fraInput.Height = 212
+
+    lblGroupHint.Left = groupWidth - 10 - lblGroupHint.Width
+    btnReset.Left = groupWidth - 10 - btnReset.Width
+    btnSelectAll.Left = btnReset.Left - 4 - btnSelectAll.Width
+    btnDeleteGroup.Left = btnSelectAll.Left - 4 - btnDeleteGroup.Width
+    btnSaveGroup.Left = btnDeleteGroup.Left - 4 - btnSaveGroup.Width
+    cboGroup.Width = btnSaveGroup.Left - 8 - cboGroup.Left
+    cardGap = 6
+    cardWidth = Int((groupWidth - 20 - cardGap * 2) / 3)
+    For column = 0 To 2
+        fraGroup.Controls("fraProp" & CStr(column)).Left = 10 + column * (cardWidth + cardGap)
+        fraGroup.Controls("fraProp" & CStr(column)).Width = cardWidth
+        fraGroup.Controls("fraProp" & CStr(column + 3)).Left = 10 + column * (cardWidth + cardGap)
+        fraGroup.Controls("fraProp" & CStr(column + 3)).Width = cardWidth
+        fraGroup.Controls("fraProp" & CStr(column + 6)).Left = 10 + column * (cardWidth + cardGap)
+        fraGroup.Controls("fraProp" & CStr(column + 6)).Width = cardWidth
+    Next column
+    For column = 0 To PROP_COUNT - 1
+        PropNameLabel(column).Width = cardWidth - 32
+        PropCodeLabelControl(column).Width = cardWidth - 32
+    Next column
+
+    chkCellBasis.Left = inputWidth - 10 - chkCellBasis.Width
+    cboBasis.Width = chkCellBasis.Left - 6 - cboBasis.Left
+    btnPickBasis.Left = inputWidth - 10 - btnPickBasis.Width
+    txtBasis.Width = btnPickBasis.Left - 6 - txtBasis.Left
+    btnPickConc.Left = inputWidth - 10 - btnPickConc.Width
+    txtConc.Width = btnPickConc.Left - 6 - txtConc.Left
+    btnPickTemp.Left = inputWidth - 10 - btnPickTemp.Width
+    cboUnit.Left = btnPickTemp.Left - 6 - cboUnit.Width
+    txtTemp.Width = cboUnit.Left - 6 - txtTemp.Left
+    btnPickTarget.Left = inputWidth - 10 - btnPickTarget.Width
+    txtTarget.Width = btnPickTarget.Left - 6 - txtTarget.Left
+    chkAbsolute.Width = inputWidth - chkAbsolute.Left - 10
+
+    fraPreview.Left = 12
+    fraPreview.Top = previewTop
+    fraPreview.Width = previewWidth
+    fraPreview.Height = previewHeight
+    dividerLeft = Int(previewWidth * 0.42)
+    If dividerLeft < 294 Then dividerLeft = 294
+    lblPreviewName.Height = 16
+    lblPreviewName.Width = dividerLeft - 20
+    lblResultValue.Left = 12
+    lblResultValue.Top = 44
+    lblResultValue.Width = 160
+    lblResultValue.Height = 36
+    lblResultUnit.Left = 176
+    lblResultUnit.Top = 54
+    lblResultUnit.Width = dividerLeft - 176 - 8
+    lblResultUnit.Height = 24
+    lblDivider.Left = dividerLeft
+    lblDivider.Top = 28
+    lblDivider.Width = 1
+    lblBatchSep.Top = previewHeight - 36
+    lblDivider.Height = lblBatchSep.Top - 8 - lblDivider.Top
+    lblFormulaTitle.Left = dividerLeft + 12
+    lblFormulaTitle.Top = 28
+    lblFormulaTitle.Width = previewWidth - lblFormulaTitle.Left - 10
+    lblFormulaTitle.Height = 18
+    txtPreview.Left = dividerLeft + 12
+    txtPreview.Top = 46
+    txtPreview.Width = previewWidth - txtPreview.Left - 10
+    txtPreview.Height = lblBatchSep.Top - 6 - txtPreview.Top
+    batchTop = previewHeight - 30
+    lblBatchSep.Left = 12
+    lblBatchSep.Width = previewWidth - 24
+    lblBatchSep.Height = 1
+    lblLayout.Left = 12
+    lblLayout.Top = batchTop + 4
+    cboLayout.Left = 80
+    cboLayout.Top = batchTop
+    chkIncludeHeader.Left = cboLayout.Left + cboLayout.Width + 6
+    chkIncludeHeader.Top = batchTop
+    lblBatchHint.Left = chkIncludeHeader.Left + chkIncludeHeader.Width + 8
+    lblBatchHint.Top = batchTop + 4
+    lblBatchHint.Width = previewWidth - lblBatchHint.Left - 10
+    lblBatchHint.Height = 20
+
+    fraFooter.Left = 0
+    fraFooter.Top = footerTop
+    fraFooter.Width = widthValue
+    fraFooter.Height = 62
+    btnInsert.Left = widthValue - 14 - btnInsert.Width
+    btnInsertValue.Left = btnInsert.Left - 6 - btnInsertValue.Width
+    btnClose.Left = btnInsertValue.Left - 6 - btnClose.Width
+    chkKeepOpen.Width = btnClose.Left - 14 - 10
+    LayoutInputRows
+End Sub
+
+Private Function RectsOverlap(ByVal a As Object, ByVal b As Object) As Boolean
+    If a.Width <= 1 Or a.Height <= 1 Or b.Width <= 1 Or b.Height <= 1 Then Exit Function
+    RectsOverlap = (a.Left < b.Left + b.Width) And (b.Left < a.Left + a.Width) _
+        And (a.Top < b.Top + b.Height) And (b.Top < a.Top + a.Height)
+End Function
+
+Private Function InContainer(ByVal ctrl As Object, ByVal parent As Object) As Boolean
+    On Error Resume Next
+    InContainer = (ctrl.Parent Is parent)
+    Err.Clear
+    On Error GoTo 0
+End Function
+
+Private Function AuditContainer(ByVal parent As Object, ByVal prefix As String, ByRef checkedCount As Long) As String
+    Dim index As Long
+    Dim other As Long
+    Dim first As Object
+    Dim second As Object
+    Dim issues As String
+    Dim controlName As String
+    Dim directCount As Long
+    For index = 0 To parent.Controls.Count - 1
+        Set first = parent.Controls(index)
+        If InContainer(first, parent) Then
+            directCount = directCount + 1
+            checkedCount = checkedCount + 1
+            controlName = CStr(first.Name)
+            If first.Visible Then
+                If first.Left < -0.5 Or first.Top < -0.5 Then
+                    issues = issues & "|" & prefix & controlName & ":negative"
+                End If
+                If first.Left + first.Width > parent.InsideWidth + 0.5 Then
+                    issues = issues & "|" & prefix & controlName & ":right"
+                End If
+                If first.Top + first.Height > parent.InsideHeight + 0.5 Then
+                    issues = issues & "|" & prefix & controlName & ":bottom"
+                End If
+            End If
+            If first.Visible Then
+                For other = index + 1 To parent.Controls.Count - 1
+                    Set second = parent.Controls(other)
+                    If InContainer(second, parent) And second.Visible Then
+                        If controlName <> "lblHeaderLine" And CStr(second.Name) <> "lblHeaderLine" _
+                            And controlName <> "lblDivider" And CStr(second.Name) <> "lblDivider" _
+                            And controlName <> "lblBatchSep" And CStr(second.Name) <> "lblBatchSep" Then
+                            If RectsOverlap(first, second) Then
+                                issues = issues & "|" & prefix & controlName & "~" & CStr(second.Name)
+                            End If
+                        End If
+                    End If
+                Next other
+            End If
+        End If
+    Next index
+    If directCount = 0 Then issues = issues & "|" & prefix & ":empty"
+    For index = 0 To parent.Controls.Count - 1
+        Set first = parent.Controls(index)
+        If InContainer(first, parent) And TypeName(first) = "Frame" Then
+            issues = issues & AuditContainer(first, prefix & CStr(first.Name) & "/", checkedCount)
+        End If
+    Next index
+    AuditContainer = issues
+End Function
+
+Public Function LayoutAuditForTest() As String
+    Dim issues As String
+    Dim checkedCount As Long
+    ApplyLayout
+    issues = AuditContainer(Me, "", checkedCount)
+    If checkedCount < 40 Then issues = issues & "|audit:empty"
+    If lblBrand.Width < 120 Then issues = issues & "|lblBrand:width"
+    If chkCellBasis.Width < 100 Then issues = issues & "|chkCellBasis:width"
+    If lblResultUnit.Width < 100 Then issues = issues & "|lblResultUnit:width"
+    If PropCodeLabelControl(0).Width < 78 Then issues = issues & "|lblPropCode0:width"
+    If issues = "" Then
+        LayoutAuditForTest = "OK|" & CStr(checkedCount)
+    Else
+        LayoutAuditForTest = "FAIL" & issues
+    End If
+End Function
+
+Public Sub SetWindowSizeForTest(ByVal widthValue As Single, ByVal heightValue As Single)
+    mResizing = True
+    On Error Resume Next
+    Me.Width = widthValue
+    Me.Height = heightValue
+    Err.Clear
+    On Error GoTo 0
+    mResizing = False
+    ApplyLayout
+End Sub
+
+Public Function WindowSizeForTest() As String
+    WindowSizeForTest = CStr(CLng(Me.Width)) & "|" & CStr(CLng(Me.Height))
+End Function
+
+Public Sub SetCellBasisForTest(ByVal value As Boolean)
+    mLoading = True
+    chkCellBasis.Value = value
+    mLoading = False
+    UpdateControls
+    RefreshPreview
+End Sub
+
+Public Function UnitSystemLabelsForTest() As String
+    Dim index As Long
+    Dim output As String
+    For index = 0 To cboUnitSys.ListCount - 1
+        If output <> "" Then output = output & "|"
+        output = output & cboUnitSys.List(index)
+    Next index
+    UnitSystemLabelsForTest = output
+End Function
+
+Public Sub SaveWindowSizeForTest()
+    SaveWindowSize
+End Sub
+
+Public Sub SetChineseForTest(ByVal chinese As Boolean)
+    If mChinese = chinese Then Exit Sub
+    mChinese = chinese
+    ApplyLanguage
+    ApplyTheme
+    UpdateControls
+    RefreshPreview
+End Sub
+
 Private Sub ConfigureRuntime()
     cboGroup.Style = 2
     cboBasis.Style = 2
     cboUnit.Style = 2
+    cboUnitSys.Style = 2
     cboLayout.Style = 2
     txtPreview.MultiLine = True
     txtPreview.ScrollBars = 2
@@ -1542,6 +2179,7 @@ Private Sub UserForm_Initialize()
     mBatchSkipped = 0
     mBatchFailed = 0
     mInitError = ""
+    mUnitSystem = "SI"
     mChinese = DetectChinese()
     On Error Resume Next
     Set mHomeSheet = ActiveSheet
@@ -1555,6 +2193,7 @@ Private Sub UserForm_Initialize()
     cboUnit.Clear
     cboUnit.AddItem W(&HB0) & "C"
     cboUnit.AddItem "K"
+    cboUnit.AddItem W(&HB0) & "F"
     cboUnit.ListIndex = 0
     chkAbsolute.Value = True
     chkCellBasis.Value = False
@@ -1573,8 +2212,12 @@ Private Sub UserForm_Initialize()
     LoadFromActiveCell
     SyncGroupSelection
     UpdateControls
+    ReadWindowSize
+    RestoreWindowSize
+    ApplyLayout
     mLoading = False
     RefreshPreview
+    SaveWindowSize
     Exit Sub
 Failed:
     mInitError = CStr(Err.Number) & "|" & Err.Description
@@ -1820,6 +2463,12 @@ Private Sub btnDeleteGroup_Click()
     Else
         Hint L("group_not_custom"), True
     End If
+End Sub
+
+Private Sub cboUnitSys_Change()
+    On Error Resume Next
+    If mLoading Then Exit Sub
+    ApplyUnitSystem UnitSystemFromIndex(cboUnitSys.ListIndex), True
 End Sub
 
 Private Sub cboBasis_Change()
@@ -2149,6 +2798,7 @@ Private Sub btnClose_Click()
 End Sub
 
 Private Sub RequestClose()
+    SaveWindowSize
     mCloseRequested = True
     Me.Hide
 End Sub
@@ -2391,6 +3041,16 @@ End Function
 
 Public Function BatchHeadersForTest() As String
     BatchHeadersForTest = L("batch_name") & "|" & L("batch_value") & "|" & L("batch_unit")
+End Function
+
+Public Function BatchUnitHeadersForTest() As String
+    Dim index As Long
+    Dim output As String
+    For index = 0 To PROP_COUNT - 1
+        If output <> "" Then output = output & "|"
+        output = output & ResultUnit(mCodes(index))
+    Next index
+    BatchUnitHeadersForTest = output
 End Function
 
 Public Function TabOrderForTest() As String

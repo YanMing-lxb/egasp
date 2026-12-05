@@ -93,6 +93,16 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             "EGASP_BasisRowForTest",
             "EGASP_BatchHeadersForTest",
             "EGASP_TabOrderForTest",
+            "EGASP_BuildFormulaWithSystem",
+            "EGASP_UnitSystemPreviewForTest",
+            "EGASP_UnitSystemInfoForTest",
+            "EGASP_UnitSystemTempForTest",
+            "EGASP_BatchUnitHeadersForTest",
+            "EGASP_UnitSystemLabelsForTest",
+            "EGASP_LayoutAuditForTest",
+            "EGASP_SaveWindowSizeForTest",
+            "EGASP_WindowSizeForTest",
+            "EGASP_ResetWindowSizeForTest",
         ):
             assert symbol in helpers
         code = workbook.get_module("frmEGASPQuery")
@@ -113,14 +123,33 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             "UpdatePropertyCards",
             "ResultUnitFromInputs",
             "BasisRowForTest",
+            "SetUnitSystemForTest",
+            "UnitSystemForTest",
+            "UnitSystemLabelsForTest",
+            "ApplyResizableFrame",
+            "ApplyLayout",
+            "UserForm_Activate",
+            "UserForm_Resize",
+            "SaveWindowSize",
+            "RestoreWindowSize",
+            "LayoutAuditForTest",
+            "WindowSizeForTest",
+            "SetWindowSizeForTest",
             "chkProp0",
             "imgLogo",
+            "lblUnitSys",
+            "cboUnitSys",
             "cboGroup",
             "cboLayout",
             "chkIncludeHeader",
         ):
             assert symbol in code
         assert all(ord(character) < 128 for character in code)
+        # Every card row shares the computed column lefts, and the layout audit
+        # filters by the MSForms Parent reference instead of the VB6 Container.
+        assert 'fraGroup.Controls("fraProp" & CStr(column + 3)).Left' in code
+        assert 'fraGroup.Controls("fraProp" & CStr(column + 6)).Left' in code
+        assert "ctrl.Parent Is parent" in code
 
         assert xlam.FORM_WIDTH == 720
         assert xlam.FORM_HEIGHT == 480
@@ -151,6 +180,8 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             "fraBanner",
             "imgLogo",
             "lblBrand",
+            "lblUnitSys",
+            "cboUnitSys",
             "lblHeaderLine",
             "fraGroup",
             "fraInput",

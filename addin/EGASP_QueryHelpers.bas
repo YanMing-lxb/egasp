@@ -211,6 +211,96 @@ Public Function EGASP_BuildFormula(ByVal hOut As String, ByVal basis As String, 
     End Select
 End Function
 
+Public Function EGASP_BuildFormulaWithSystem(ByVal hOut As String, ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String, ByVal unitSystem As String) As String
+    Dim code As String
+    Dim basisText As String
+    Dim basisCode As String
+    Dim concText As String
+    Dim tempText As String
+    Dim tempArg As String
+    Dim unitText As String
+    Dim system As String
+    Dim native As String
+    code = EGASP_CanonicalProperty(hOut)
+    If code = "" Then Exit Function
+    basisText = CleanArg(basis)
+    basisCode = EGASP_CanonicalBasis(basisText)
+    If basisCode <> "" Then
+        basisText = """" & basisCode & """"
+    ElseIf basisText = "" Then
+        Exit Function
+    ElseIf Not EGASP_IsReference(basisText) Then
+        Exit Function
+    End If
+    concText = CleanArg(conc)
+    If concText = "" Then Exit Function
+    If EGASP_NormalizeNumber(concText) <> "" Then
+        concText = EGASP_NormalizeNumber(concText)
+    ElseIf Not EGASP_IsReference(concText) Then
+        Exit Function
+    End If
+    system = UCase$(Trim$(unitSystem))
+    If system = "" Then system = "SI"
+    unitText = UCase$(CleanArg(unit))
+    If unitText <> "K" Then unitText = "C"
+    If system = "SI_K" Or system = "STARCCM" Then unitText = "K"
+    tempText = CleanArg(temp)
+    If system = "IP" Then
+        unitText = "C"
+        If tempText <> "" Then
+            If EGASP_NormalizeNumber(tempText) <> "" Then
+                tempText = EGASP_NormalizeNumber(tempText)
+            ElseIf Not EGASP_IsReference(tempText) Then
+                Exit Function
+            End If
+            tempArg = "(" & tempText & "-32)*5/9"
+        End If
+    Else
+        If tempText <> "" Then
+            If EGASP_NormalizeNumber(tempText) <> "" Then
+                tempText = EGASP_NormalizeNumber(tempText)
+            ElseIf Not EGASP_IsReference(tempText) Then
+                Exit Function
+            End If
+        End If
+        tempArg = tempText
+    End If
+    Select Case code
+        Case "tf", "tb"
+            If unitText = "K" Then
+                native = "=EGASP(""" & code & """," & basisText & "," & concText & ",,""K"")"
+            Else
+                native = "=EGASP(""" & code & """," & basisText & "," & concText & ")"
+            End If
+        Case "mf", "vf"
+            native = "=EGASP(""" & code & """," & basisText & "," & concText & ")"
+        Case Else
+            If tempArg = "" Then Exit Function
+            If unitText = "K" Then
+                native = "=EGASP(""" & code & """," & basisText & "," & concText & "," & tempArg & ",""K"")"
+            Else
+                native = "=EGASP(""" & code & """," & basisText & "," & concText & "," & tempArg & ")"
+            End If
+    End Select
+    Select Case system
+        Case "ENG"
+            Select Case code
+                Case "cp", "h": native = native & "/1000"
+                Case "mu": native = native & "*1000"
+            End Select
+        Case "IP"
+            Select Case code
+                Case "rho": native = native & "*0.0624279606"
+                Case "cp": native = native & "/4186.8"
+                Case "h": native = native & "/2326"
+                Case "k": native = native & "*0.5777893165"
+                Case "mu": native = native & "*1000"
+                Case "tf", "tb": native = native & "*9/5+32"
+            End Select
+    End Select
+    EGASP_BuildFormulaWithSystem = native
+End Function
+
 Private Function SplitArguments(ByVal text As String) As String()
     Dim parts() As String
     Dim buffer As String
@@ -257,6 +347,10 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
     Dim parts() As String
     Dim openPosition As Long
     Dim parsedBasis As String
+    Dim wrappers As Variant
+    Dim index As Long
+    Dim tempInner As String
+    wrappers = Array("*9/5+32", "*0.0624279606", "*0.5777893165", "/4186.8", "/2326", "*1000", "/1000")
     hOut = ""
     basis = ""
     conc = ""
@@ -264,6 +358,14 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
     unit = "C"
     value = Trim$(formula)
     If Left$(value, 1) = "=" Then value = Trim$(Mid$(value, 2))
+    For index = LBound(wrappers) To UBound(wrappers)
+        If Len(value) > Len(wrappers(index)) Then
+            If Right$(value, Len(wrappers(index))) = wrappers(index) Then
+                value = Trim$(Left$(value, Len(value) - Len(wrappers(index))))
+                Exit For
+            End If
+        End If
+    Next index
     If UCase$(Left$(value, 5)) <> "EGASP" Then Exit Function
     openPosition = InStr(1, value, "(", vbBinaryCompare)
     If openPosition = 0 Then Exit Function
@@ -278,6 +380,10 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
     If basis = "" Then basis = "vf"
     conc = Unquote(parts(2))
     If UBound(parts) >= 3 Then temp = Unquote(parts(3))
+    If Left$(temp, 1) = "(" And Right$(temp, 5) = ")*5/9" Then
+        tempInner = Mid$(temp, 2, Len(temp) - 6)
+        If Right$(tempInner, 3) = "-32" Then temp = Left$(tempInner, Len(tempInner) - 3)
+    End If
     If UBound(parts) >= 4 Then
         unit = UCase$(Unquote(parts(4)))
         If unit = "" Then unit = "C"
@@ -650,6 +756,147 @@ Failed:
     On Error Resume Next
     Unload frmEGASPQuery
     EGASP_TabOrderForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_UnitSystemPreviewForTest(ByVal unitSystem As String, ByVal code As String, ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String) As String
+    Dim actualUnit As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetUnitSystemForTest unitSystem
+    actualUnit = unit
+    Select Case UCase$(unitSystem)
+        Case "SI_K", "STARCCM": actualUnit = "K"
+        Case "IP": actualUnit = "F"
+    End Select
+    frmEGASPQuery.SetInputsForTest code, basis, conc, temp, actualUnit
+    EGASP_UnitSystemPreviewForTest = "OK|" & frmEGASPQuery.BuildFormulaFromInputs() & "|" & frmEGASPQuery.ResultFromInputs() & "|" & frmEGASPQuery.ResultUnitFromInputs()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_UnitSystemPreviewForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_UnitSystemInfoForTest(ByVal unitSystem As String) As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetUnitSystemForTest unitSystem
+    EGASP_UnitSystemInfoForTest = "OK|" & frmEGASPQuery.UnitSystemForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_UnitSystemInfoForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_UnitSystemTempForTest(ByVal baseSystem As String, ByVal targetSystem As String, ByVal tempText As String) As String
+    Dim baseUnit As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetUnitSystemForTest baseSystem
+    Select Case UCase$(baseSystem)
+        Case "SI_K", "STARCCM": baseUnit = "K"
+        Case "IP": baseUnit = "F"
+        Case Else: baseUnit = "C"
+    End Select
+    frmEGASPQuery.SetInputsForTest "rho", "vf", "0.5", tempText, baseUnit
+    frmEGASPQuery.SetUnitSystemForTest targetSystem
+    EGASP_UnitSystemTempForTest = "OK|" & frmEGASPQuery.InputValueForTest("temp")
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_UnitSystemTempForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_BatchUnitHeadersForTest(ByVal unitSystem As String) As String
+    Dim first As String
+    Dim second As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetUnitSystemForTest unitSystem
+    first = frmEGASPQuery.BatchUnitHeadersForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    second = frmEGASPQuery.BatchUnitHeadersForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    EGASP_BatchUnitHeadersForTest = "OK|" & first & "|" & second
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_BatchUnitHeadersForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_UnitSystemLabelsForTest() As String
+    Dim first As String
+    Dim second As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    first = frmEGASPQuery.UnitSystemLabelsForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    second = frmEGASPQuery.UnitSystemLabelsForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    EGASP_UnitSystemLabelsForTest = "OK|" & first & "|" & second
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_UnitSystemLabelsForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_LayoutAuditForTest(ByVal widthValue As Single, ByVal heightValue As Single, ByVal expanded As Boolean, ByVal chinese As Boolean, ByVal unitSystem As String) As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetChineseForTest chinese
+    frmEGASPQuery.SetUnitSystemForTest unitSystem
+    frmEGASPQuery.SetCellBasisForTest expanded
+    frmEGASPQuery.SetWindowSizeForTest widthValue, heightValue
+    EGASP_LayoutAuditForTest = frmEGASPQuery.LayoutAuditForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_LayoutAuditForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_SaveWindowSizeForTest(ByVal widthValue As Single, ByVal heightValue As Single) As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetWindowSizeForTest widthValue, heightValue
+    frmEGASPQuery.SaveWindowSizeForTest
+    EGASP_SaveWindowSizeForTest = "OK|" & frmEGASPQuery.WindowSizeForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_SaveWindowSizeForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_WindowSizeForTest() As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    EGASP_WindowSizeForTest = "OK|" & frmEGASPQuery.WindowSizeForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_WindowSizeForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_ResetWindowSizeForTest() As String
+    On Error Resume Next
+    DeleteSetting "EGASP", "QueryUI", "width"
+    DeleteSetting "EGASP", "QueryUI", "height"
+    Err.Clear
+    EGASP_ResetWindowSizeForTest = "OK"
 End Function
 
 Private Function SelfTestResultLine() As String
