@@ -117,3 +117,42 @@ Public Sub EGASP_HelpRibbon(ByVal control As Object)
         MsgBox "Could not open the EGASP spreadsheet help:" & vbCrLf & helpPath, vbExclamation, "EGASP"
     End If
 End Sub
+
+' ---------------------------------------------------------------------------
+' Ribbon entry point for the visual formula builder. The panel runs an
+' external state loop so a pick button can hide it, collect a Range with
+' Application.InputBox, and return without re-entering the modal dialog.
+' ---------------------------------------------------------------------------
+
+Public Sub EGASP_OpenQueryPanel(ByVal control As Object)
+    On Error GoTo Failed
+    If ActiveWorkbook Is Nothing Then
+        MsgBox PanelText("no_workbook"), vbExclamation, "EGASP"
+        Exit Sub
+    End If
+    If ActiveSheet Is Nothing Then
+        MsgBox PanelText("no_sheet"), vbExclamation, "EGASP"
+        Exit Sub
+    End If
+    If Not (TypeOf ActiveSheet Is Worksheet) Then
+        MsgBox PanelText("no_sheet"), vbExclamation, "EGASP"
+        Exit Sub
+    End If
+    If ActiveSheet.ProtectContents Then
+        MsgBox PanelText("protected"), vbExclamation, "EGASP"
+        Exit Sub
+    End If
+    Load frmEGASPQuery
+    Do
+        frmEGASPQuery.Show
+        If frmEGASPQuery.CloseRequested Then Exit Do
+        If Not frmEGASPQuery.HasPendingPick Then Exit Do
+        frmEGASPQuery.ExecutePendingPick
+    Loop
+    Unload frmEGASPQuery
+    Exit Sub
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    MsgBox PanelText("panel_error"), vbExclamation, "EGASP"
+End Sub

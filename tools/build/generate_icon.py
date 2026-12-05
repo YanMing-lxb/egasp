@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,11 @@ from shared.utils import console  # noqa: E402
 PNG_PATH = LOGO_SOURCE.with_suffix(".png")
 PNG_SIZE = 1024
 ICO_SIZES = (16, 32, 48, 64, 128, 256)
+
+ADDIN_LOGO_PATH = Path(__file__).resolve().parents[2] / "addin" / "egasp-logo.bmp"
+ADDIN_LOGO_SIZE = 120
+ADDIN_LOGO_PADDING = 12
+ADDIN_LOGO_BASE = (255, 255, 255)
 
 
 def generate_icons(inkscape: str) -> tuple[Path, Path]:
@@ -46,7 +52,42 @@ def generate_icons(inkscape: str) -> tuple[Path, Path]:
     return PNG_PATH, ICO_PATH
 
 
+def generate_addin_logo() -> Path:
+    """把透明 PNG 合成到米白底座，输出 24 位 BMP 供 MSForms 窗体加载。"""
+    from PIL import Image
+
+    with Image.open(PNG_PATH) as source:
+        logo = source.convert("RGBA")
+        bounds = logo.getchannel("A").getbbox()
+        if bounds is None:
+            raise ValueError("图标没有可见像素")
+        logo = logo.crop(bounds)
+        inner = ADDIN_LOGO_SIZE - ADDIN_LOGO_PADDING * 2
+        logo.thumbnail((inner, inner), Image.Resampling.LANCZOS)
+        canvas = Image.new("RGB", (ADDIN_LOGO_SIZE, ADDIN_LOGO_SIZE), ADDIN_LOGO_BASE)
+        canvas.paste(
+            logo,
+            ((ADDIN_LOGO_SIZE - logo.width) // 2, (ADDIN_LOGO_SIZE - logo.height) // 2),
+            logo,
+        )
+        ADDIN_LOGO_PATH.parent.mkdir(parents=True, exist_ok=True)
+        canvas.save(ADDIN_LOGO_PATH, format="BMP")
+    return ADDIN_LOGO_PATH
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--logo-only", action="store_true", help="只从现有 PNG 生成加载项 Logo BMP")
+    args = parser.parse_args()
+    if args.logo_only:
+        try:
+            output = generate_addin_logo()
+        except (ModuleNotFoundError, OSError, ValueError) as exc:
+            console.print(f"Logo 生成失败：{exc}", style="error")
+            return 1
+        console.print(f"已生成 {output}", style="success")
+        return 0
+
     inkscape = shutil.which("inkscape")
     if inkscape is None:
         console.print("找不到 Inkscape 命令，请检查 PATH。", style="error")

@@ -2,6 +2,11 @@
   <ribbon>
     <tabs>
       <tab id="EGASP_Tab" label="EGASP">
+        <group id="EGASP_QueryGroup" label="物性查询">
+          <button id="EGASP_InsertFormula" label="插入公式" size="large" imageMso="FunctionWizard"
+                  screentip="打开物性查询面板" supertip="选择物性、浓度与温度，实时预览并插入 EGASP 公式。"
+                  onAction="EGASP_OpenQueryPanel"/>
+        </group>
         <group id="EGASP_Group" label="帮助">
           <button id="EGASP_Help" label="表格帮助" size="large" imageMso="Help"
                   screentip="打开 EGASP 表格帮助" supertip="查看公式参数、物性代码、计算示例和常见错误。"
