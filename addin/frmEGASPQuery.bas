@@ -721,6 +721,7 @@ Private Sub ApplyTheme()
 
     mThemeStage = "checks"
     StyleCheck chkCellBasis, bodyFont, 10.5
+    chkCellBasis.WordWrap = False
     StyleCheck chkAbsolute, bodyFont, 10.5
     StyleCheck chkIncludeHeader, bodyFont, 10.5
     StyleCheck chkKeepOpen, bodyFont, 10.5
@@ -2374,6 +2375,10 @@ End Function
 
 Public Function InputLayoutForTest() As String
     InputLayoutForTest = CStr(txtBasis.Visible) & "|" & CStr(btnPickBasis.Visible) & "|" & CStr(CLng(txtConc.Top)) & "|" & CStr(CLng(txtTemp.Top)) & "|" & CStr(CLng(txtTarget.Top)) & "|" & CStr(CLng(chkAbsolute.Top)) & "|" & CStr(CLng(fraInput.Height)) & "|" & CStr(CLng(chkAbsolute.Top + chkAbsolute.Height))
+End Function
+
+Public Function BasisRowForTest() As String
+    BasisRowForTest = CStr(CLng(cboBasis.Width)) & "|" & CStr(CLng(cboBasis.Left + cboBasis.Width)) & "|" & CStr(CLng(chkCellBasis.Left)) & "|" & CStr(CLng(chkCellBasis.Width)) & "|" & CStr(chkCellBasis.WordWrap) & "|" & chkCellBasis.Caption & "|" & CStr(chkCellBasis.Font.Size)
 End Function
 
 Public Function CardStateForTest(ByVal index As Long) As String

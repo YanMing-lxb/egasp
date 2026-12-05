@@ -573,6 +573,24 @@ Failed:
     EGASP_InputLayoutForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
+Public Function EGASP_BasisRowForTest() As String
+    Dim first As String
+    Dim second As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    first = frmEGASPQuery.BasisRowForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    second = frmEGASPQuery.BasisRowForTest()
+    frmEGASPQuery.ToggleLanguageForTest
+    EGASP_BasisRowForTest = "OK|" & first & "|" & second
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_BasisRowForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
 Public Function EGASP_CardStateForTest() As String
     On Error GoTo Failed
     Load frmEGASPQuery

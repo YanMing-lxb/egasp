@@ -90,6 +90,7 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             "EGASP_InputLayoutForTest",
             "EGASP_CardStateForTest",
             "EGASP_BasisComboForTest",
+            "EGASP_BasisRowForTest",
             "EGASP_BatchHeadersForTest",
             "EGASP_TabOrderForTest",
         ):
@@ -111,6 +112,7 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             "LayoutInputRows",
             "UpdatePropertyCards",
             "ResultUnitFromInputs",
+            "BasisRowForTest",
             "chkProp0",
             "imgLogo",
             "cboGroup",
@@ -170,6 +172,22 @@ def test_build_xlam_embeds_query_panel(tmp_path):
         assert {f"lblPropCode{index}" for index in range(9)} <= controls
         assert {"cboOut", "txtFormula", "lblOutInfo", "lblLogoFallback", "lblSubtitle", "lblUnit", "lblHint"}.isdisjoint(controls)
         assert "MSForms" in {reference.name for reference in workbook.references()}
+
+        # The basis row keeps a 6 pt gap while the "Cell ref" checkbox gets
+        # enough room for its Chinese and English captions.
+        rows = {row[1]: row for row in xlam.FORM_CONTROLS}
+        basis, cell = rows["cboBasis"], rows["chkCellBasis"]
+        assert basis[3:7] == (78, 34, 112, 24)
+        assert cell[3:7] == (196, 34, 100, 24)
+        assert cell[3] - (basis[3] + basis[5]) == 6
+
+        def himetric(points):
+            return round(points * 2540 / 72)
+
+        assert form.control("cboBasis").get("Size").width == himetric(112)
+        assert form.control("cboBasis").get("Size").height == himetric(24)
+        assert form.control("chkCellBasis").get("Size").width == himetric(100)
+        assert form.control("chkCellBasis").get("Size").height == himetric(24)
 
         # The designer must not persist any visible caption: every string is
         # applied once by UserForm_Initialize, so no stale "EGASP" flashes.
