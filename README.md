@@ -1,4 +1,4 @@
-# EGASP — 乙二醇水溶液物性计算
+# EGASP — DOWTHERM SR-1 水溶液物性计算
 
 计算乙二醇水溶液的**密度、比热容、焓、导热系数、动力黏度**，并给出冰点、沸点，支持质量浓度与体积浓度相互换算。提供 Python 库、命令行（CLI）以及 Windows 下的 Excel / WPS 表格加载项三种使用方式。
 
@@ -95,7 +95,7 @@ Windows 安装器通过 pyOpenVBA 从源码生成加载项，打包机无需安�
 | 文档 | 内容 |
 |---|---|
 | [快速入门](docs/quickstart.md) | Python API 与 CLI 的常用示例、参数说明、异常处理 |
-| [API 参考](docs/api_reference.md) | 内核层与 legacy 兼容层的完整接口、属性、异常与数据边界 |
+| [API 参考](docs/api_reference.md) | Python 查询接口、物性单位、异常与数据边界 |
 | [表格版安装](docs/spreadsheet_setup.md) | Excel / WPS 安装、首次设置、WinGet / 静默安装、升级卸载 |
 | [Excel / WPS 公式参考](docs/spreadsheet_functions.md) | 工作表函数、参数、单位、单元格示例和错误诊断 |
 | [表格版构建验收](docs/spreadsheet_build.md) | 嵌入包准备、桥接构建、宿主探针与安装包验收 |
