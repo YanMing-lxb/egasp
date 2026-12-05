@@ -177,7 +177,7 @@
       </section>
       <section id="zh-panel" class="content">
         <h2>可视化查询面板</h2>
-        <p>在功能区点击 <strong>EGASP → 插入公式</strong> 打开面板。深青品牌横幅（配项目 Logo）下是左右双栏卡片（「物性与分组」与「工况与写入位置」）以及跨栏「实时预览」卡片；生成的公式与手写完全一致。</p>
+        <p>在功能区点击 <strong>EGASP → 插入公式</strong> 打开面板。白色一行页头左侧是原色 Logo 与「乙二醇水溶液」，右侧为 <strong>EN / 中文</strong> 切换；浅灰背景上左右双栏白色卡片（「物性与分组」与「工况与写入位置」）与跨栏「实时预览」卡片组成主体，卡片描边 <code>#DCE2E8</code>、选中物性浅青 <code>#E8F3F1</code>、主按钮 <code>#176B66</code>。生成的公式与手写完全一致。</p>
         <div class="table-wrap"><table>
           <thead><tr><th scope="col">区域</th><th scope="col">用法</th></tr></thead>
           <tbody>
@@ -185,7 +185,7 @@
             <tr><td>浓度基准</td><td>下拉选择 <code>vf · 体积分数</code> / <code>mf · 质量分数</code>；勾选「单元格引用」后在下方展开输入框与拾取按钮，例如 <code>$B$1</code>。</td></tr>
             <tr><td>浓度值</td><td>输入 <code>0.5</code>、<code>50%</code> 或单元格引用。百分比会在公式里规范为小数。</td></tr>
             <tr><td>温度</td><td>输入数值或单元格引用，右侧直接选择 <code>°C</code> / <code>K</code> 单位。</td></tr>
-            <tr><td>目标与预览</td><td>目标默认为当前活动单元格；单物性左侧大字显示结果、右侧显示公式，批量模式逐项列出结果与公式，并启用排列与表头选项。</td></tr>
+            <tr><td>目标与预览</td><td>目标默认为当前活动单元格；单物性结果分三层显示——数值 24 pt、单位 11 pt、公式 10 pt，批量模式显示项数与逐项结果，并启用排列与表头选项。</td></tr>
           </tbody>
         </table></div>
         <p><strong>拾取</strong> 按钮会先隐藏面板，再调用 <code>Application.InputBox(..., Type:=8)</code> 选择区域，不使用 <code>RefEdit</code>，因此 Excel x64 和 WPS x64 都能使用。勾选「绝对引用 $A$1」可让拾取结果写成 <code>$A$1</code> 形式。</p>
@@ -270,7 +270,7 @@
       </section>
       <section id="en-panel" class="content">
         <h2>Visual formula panel</h2>
-        <p>Click <strong>EGASP → Insert formula</strong> on the ribbon. A deep teal banner with the project logo sits above a two-column workspace (properties &amp; groups on the left, conditions &amp; target on the right) and a full-width live preview card. The generated formula matches what you would type by hand.</p>
+        <p>Click <strong>EGASP → Insert formula</strong> on the ribbon. A single white header row shows the original logo and “Ethylene glycol solution” on the left with an <strong>EN / 中文</strong> toggle on the right; on the light-grey workspace, two white cards (properties &amp; groups, conditions &amp; target) sit above a full-width live preview card, with <code>#DCE2E8</code> borders, <code>#E8F3F1</code> selected cards, and a <code>#176B66</code> primary button. The generated formula matches what you would type by hand.</p>
         <div class="table-wrap"><table>
           <thead><tr><th scope="col">Area</th><th scope="col">How to use it</th></tr></thead>
           <tbody>
@@ -278,7 +278,7 @@
             <tr><td>Concentration basis</td><td>Choose <code>vf · Volume fraction</code> or <code>mf · Mass fraction</code>, or tick <em>Cell reference</em> to expand a cell-reference input and Pick button below (e.g. <code>$B$1</code>).</td></tr>
             <tr><td>Concentration</td><td>Enter <code>0.5</code>, <code>50%</code>, or a cell reference. Percentages become decimals in the formula.</td></tr>
             <tr><td>Temperature</td><td>Enter a number or a cell reference and choose <code>°C</code> or <code>K</code> right beside it.</td></tr>
-            <tr><td>Target and preview</td><td>The target defaults to the active cell. Single mode shows a large result on the left and the formula on the right; two or more properties switch to scrollable batch details and enable layout and header options.</td></tr>
+            <tr><td>Target and preview</td><td>The target defaults to the active cell. Single mode splits the result into three tiers — a 24 pt value, an 11 pt unit, and a 10 pt formula; two or more properties switch to scrollable batch details and enable layout and header options.</td></tr>
           </tbody>
         </table></div>
         <p>The <strong>Pick</strong> buttons hide the panel and call <code>Application.InputBox(..., Type:=8)</code> instead of <code>RefEdit</code>, so they work in both Excel x64 and WPS x64. Tick <em>Absolute refs $A$1</em> to make picked addresses absolute.</p>

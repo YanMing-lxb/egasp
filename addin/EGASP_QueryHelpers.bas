@@ -444,7 +444,7 @@ Public Function EGASP_SinglePreviewForTest(ByVal code As String, ByVal basis As 
     On Error GoTo Failed
     Load frmEGASPQuery
     frmEGASPQuery.SetInputsForTest code, basis, conc, temp, unit
-    EGASP_SinglePreviewForTest = "OK|" & frmEGASPQuery.BuildFormulaFromInputs() & "|" & frmEGASPQuery.ResultFromInputs()
+    EGASP_SinglePreviewForTest = "OK|" & frmEGASPQuery.BuildFormulaFromInputs() & "|" & frmEGASPQuery.ResultFromInputs() & "|" & frmEGASPQuery.ResultUnitFromInputs()
     Unload frmEGASPQuery
     Set frmEGASPQuery = Nothing
     Exit Function
@@ -510,6 +510,18 @@ Failed:
     On Error Resume Next
     Unload frmEGASPQuery
     EGASP_ThemeForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_ThemeErrorForTest() As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    EGASP_ThemeErrorForTest = "OK|" & frmEGASPQuery.ThemeErrorForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_ThemeErrorForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
 Public Function EGASP_InitErrorForTest() As String
@@ -621,6 +633,15 @@ Failed:
     EGASP_TabOrderForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
+Private Function SelfTestResultLine() As String
+    Dim value As String
+    Dim unit As String
+    value = frmEGASPQuery.ResultFromInputs()
+    unit = frmEGASPQuery.ResultUnitFromInputs()
+    If unit <> "" Then value = value & " " & unit
+    SelfTestResultLine = value
+End Function
+
 Public Function EGASP_QueryPanelSelfTest() As String
     Dim book As Workbook
     Dim extra As Worksheet
@@ -633,15 +654,15 @@ Public Function EGASP_QueryPanelSelfTest() As String
     Load frmEGASPQuery
 
     frmEGASPQuery.SetInputsForTest "rho", "vf", "0.5", "25", "C"
-    report = "OK" & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & frmEGASPQuery.ResultFromInputs()
+    report = "OK" & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & SelfTestResultLine()
     frmEGASPQuery.SetInputsForTest "rho", "$B$1", "$B$2", "A5", "C"
-    report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & frmEGASPQuery.ResultFromInputs()
+    report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & SelfTestResultLine()
     frmEGASPQuery.SetInputsForTest "tb", "vf", "0.5", "", "K"
-    report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & frmEGASPQuery.ResultFromInputs()
+    report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & SelfTestResultLine()
     frmEGASPQuery.SetInputsForTest "h", "vf", "0.5", "25", "C"
-    report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & frmEGASPQuery.ResultFromInputs()
+    report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & SelfTestResultLine()
     frmEGASPQuery.SetInputsForTest "rho", "vf", "0.5", "", "C"
-    report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & frmEGASPQuery.ResultFromInputs()
+    report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & SelfTestResultLine()
 
     frmEGASPQuery.SetInputsForTest "rho", "vf", "0.5", "25", "C"
     frmEGASPQuery.SetAbsoluteForTest True

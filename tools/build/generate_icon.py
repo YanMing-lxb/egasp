@@ -21,7 +21,7 @@ ICO_SIZES = (16, 32, 48, 64, 128, 256)
 ADDIN_LOGO_PATH = Path(__file__).resolve().parents[2] / "addin" / "egasp-logo.bmp"
 ADDIN_LOGO_SIZE = 120
 ADDIN_LOGO_PADDING = 12
-ADDIN_LOGO_BASE = (250, 242, 223)
+ADDIN_LOGO_BASE = (255, 255, 255)
 
 
 def generate_icons(inkscape: str) -> tuple[Path, Path]:

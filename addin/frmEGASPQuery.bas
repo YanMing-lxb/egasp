@@ -30,7 +30,12 @@ Private mBatchWritten As Long
 Private mBatchSkipped As Long
 Private mBatchFailed As Long
 Private mLogoState As String
+Private mLogoPath As String
+Private mLogoErrorNumber As Long
+Private mLogoErrorDescription As String
 Private mInitError As String
+Private mThemeError As String
+Private mThemeStage As String
 
 Private Function W(ByVal code As Long) As String
     W = ChrW$(code)
@@ -62,9 +67,9 @@ End Function
 Private Function Zh(ByVal key As String) As String
     Select Case key
         Case "title"
-            Zh = W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2)
-        Case "subtitle"
-            Zh = W(&H4E59) & W(&H4E8C) & W(&H9187) & W(&H6C34) & W(&H6EB6) & W(&H6DB2) & " " & W(&H00B7) & " " & W(&H516C) & W(&H5F0F) & W(&H63D2) & W(&H5165)
+            Zh = "EGASP " & W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2)
+        Case "solution"
+            Zh = W(&H4E59) & W(&H4E8C) & W(&H9187) & W(&H6C34) & W(&H6EB6) & W(&H6DB2)
         Case "group_card"
             Zh = W(&H7269) & W(&H6027) & W(&H4E0E) & W(&H5206) & W(&H7EC4)
         Case "input_card"
@@ -220,8 +225,8 @@ End Function
 
 Private Function En(ByVal key As String) As String
     Select Case key
-        Case "title": En = "Property query"
-        Case "subtitle": En = "Glycol solution " & W(&H00B7) & " formula insert"
+        Case "title": En = "EGASP Property Query"
+        Case "solution": En = "Ethylene glycol solution"
         Case "group_card": En = "Properties & groups"
         Case "input_card": En = "Conditions & target"
         Case "preview_card": En = "Live preview"
@@ -468,9 +473,8 @@ End Function
 
 Private Sub ApplyLanguage()
     Dim index As Long
-    Me.Caption = "EGASP " & L("title")
-    lblBrand.Caption = L("title")
-    lblSubtitle.Caption = L("subtitle")
+    Me.Caption = L("title")
+    lblBrand.Caption = L("solution")
     btnLang.Caption = L("lang")
     lblGroupTitle.Caption = L("group_card")
     lblGroup.Caption = L("group")
@@ -598,7 +602,7 @@ End Sub
 Private Sub StyleCheck(ByVal ctrl As Object, ByVal fontName As String, ByVal size As Single)
     On Error Resume Next
     ctrl.BackStyle = 0
-    ctrl.ForeColor = RGB(25, 57, 62)
+    ctrl.ForeColor = RGB(32, 38, 46)
     ctrl.Font.Name = fontName
     ctrl.Font.Size = size
     On Error GoTo 0
@@ -608,12 +612,21 @@ Private Sub StyleInput(ByVal ctrl As Object, ByVal fontName As String, ByVal siz
     On Error Resume Next
     ctrl.SpecialEffect = 0
     ctrl.BorderStyle = 1
-    ctrl.BorderColor = RGB(178, 200, 198)
+    ctrl.BorderColor = RGB(220, 226, 232)
     ctrl.BackColor = vbWhite
-    ctrl.ForeColor = RGB(25, 57, 62)
+    ctrl.ForeColor = RGB(32, 38, 46)
     ctrl.Font.Name = fontName
     ctrl.Font.Size = size
     On Error GoTo 0
+End Sub
+
+Private Sub ThemeCheck(ByVal stage As String)
+    If Err.Number <> 0 Then
+        If mThemeError = "" Then
+            mThemeError = stage & "|" & CStr(Err.Number) & "|" & Err.Description
+        End If
+        Err.Clear
+    End If
 End Sub
 
 Private Sub UpdatePropertyCards()
@@ -622,11 +635,11 @@ Private Sub UpdatePropertyCards()
     For index = 0 To PROP_COUNT - 1
         selected = IsSelected(index)
         On Error Resume Next
-        PropCard(index).BackColor = IIf(selected, RGB(232, 244, 240), RGB(251, 253, 252))
-        PropCard(index).BorderColor = IIf(selected, RGB(121, 169, 163), RGB(217, 229, 227))
-        PropNameLabel(index).ForeColor = RGB(25, 57, 62)
-        PropCodeLabelControl(index).ForeColor = RGB(77, 102, 106)
-        PropCheckBox(index).ForeColor = RGB(25, 57, 62)
+        PropCard(index).BackColor = IIf(selected, RGB(232, 243, 241), vbWhite)
+        PropCard(index).BorderColor = IIf(selected, RGB(122, 181, 173), RGB(220, 226, 232))
+        PropNameLabel(index).ForeColor = RGB(32, 38, 46)
+        PropCodeLabelControl(index).ForeColor = RGB(83, 94, 107)
+        PropCheckBox(index).ForeColor = RGB(32, 38, 46)
         On Error GoTo 0
     Next index
 End Sub
@@ -634,92 +647,112 @@ End Sub
 Private Sub ApplyTheme()
     Dim bodyFont As String
     Dim index As Long
+    On Error Resume Next
     bodyFont = IIf(mChinese, "Microsoft YaHei UI", "Segoe UI")
-    Me.BackColor = RGB(243, 247, 246)
+    mThemeError = ""
+    Me.BackColor = RGB(245, 246, 248)
 
+    mThemeStage = "header"
     fraBanner.Caption = ""
-    fraBanner.BackColor = RGB(18, 69, 77)
+    fraBanner.BackColor = vbWhite
     fraBanner.BorderStyle = 0
     fraBanner.SpecialEffect = 0
-    imgLogo.BackColor = RGB(250, 242, 223)
+    lblHeaderLine.Caption = ""
+    lblHeaderLine.BackStyle = 1
+    lblHeaderLine.BackColor = RGB(220, 226, 232)
+    imgLogo.BackColor = vbWhite
     imgLogo.BorderStyle = 0
     imgLogo.SpecialEffect = 0
     imgLogo.PictureSizeMode = 3
-    lblLogoFallback.Caption = "EG" & vbCrLf & "ASP"
-    lblLogoFallback.BackColor = RGB(250, 242, 223)
-    lblLogoFallback.ForeColor = RGB(18, 69, 77)
-    lblLogoFallback.BorderStyle = 0
-    lblLogoFallback.TextAlign = 2
-    lblLogoFallback.Font.Name = bodyFont
-    lblLogoFallback.Font.Size = 8
-    lblLogoFallback.Font.Bold = True
-    StyleLabel lblBrand, bodyFont, 16, True, RGB(250, 242, 223)
-    StyleLabel lblSubtitle, bodyFont, 8.5, False, RGB(212, 229, 226)
-    StyleButton btnLang, bodyFont, 8.5, True, RGB(18, 69, 77), RGB(250, 242, 223), RGB(136, 170, 168)
+    StyleLabel lblBrand, bodyFont, 12, True, RGB(32, 38, 46)
+    lblBrand.TextAlign = 1
+    StyleButton btnLang, bodyFont, 10.5, False, vbWhite, RGB(83, 94, 107), RGB(220, 226, 232)
+    ThemeCheck "header"
 
-    StyleCard fraGroup, vbWhite, RGB(217, 229, 227)
-    StyleCard fraInput, vbWhite, RGB(217, 229, 227)
-    StyleCard fraPreview, RGB(232, 244, 240), RGB(209, 230, 223)
-    StyleCard fraFooter, vbWhite, RGB(217, 229, 227)
-    StyleLabel lblGroupTitle, bodyFont, 11, True, RGB(18, 69, 77)
-    StyleLabel lblInputTitle, bodyFont, 11, True, RGB(18, 69, 77)
-    StyleLabel lblPreviewTitle, bodyFont, 11, True, RGB(18, 69, 77)
-    StyleLabel lblGroupHint, bodyFont, 8, False, RGB(77, 102, 106)
+    mThemeStage = "cards"
+    StyleCard fraGroup, vbWhite, RGB(220, 226, 232)
+    StyleCard fraInput, vbWhite, RGB(220, 226, 232)
+    StyleCard fraPreview, vbWhite, RGB(220, 226, 232)
+    StyleCard fraFooter, vbWhite, RGB(220, 226, 232)
+    ThemeCheck "cards"
+
+    mThemeStage = "titles"
+    StyleLabel lblGroupTitle, bodyFont, 12, True, RGB(32, 38, 46)
+    StyleLabel lblInputTitle, bodyFont, 12, True, RGB(32, 38, 46)
+    StyleLabel lblPreviewTitle, bodyFont, 12, True, RGB(32, 38, 46)
+    StyleLabel lblGroupHint, bodyFont, 9.5, False, RGB(83, 94, 107)
     lblGroupHint.TextAlign = 3
+    ThemeCheck "titles"
 
-    StyleLabel lblGroup, bodyFont, 8.5, False, RGB(25, 57, 62)
-    StyleLabel lblBasis, bodyFont, 8.5, True, RGB(25, 57, 62)
-    StyleLabel lblConc, bodyFont, 8.5, True, RGB(25, 57, 62)
-    StyleLabel lblTemp, bodyFont, 8.5, True, RGB(25, 57, 62)
-    StyleLabel lblTarget, bodyFont, 8.5, True, RGB(25, 57, 62)
-    StyleLabel lblLayout, bodyFont, 8, False, RGB(77, 102, 106)
-    StyleLabel lblPreviewName, bodyFont, 8, False, RGB(77, 102, 106)
-    StyleLabel lblFormulaTitle, bodyFont, 8, False, RGB(77, 102, 106)
-    StyleLabel lblBatchHint, bodyFont, 8, False, RGB(77, 102, 106)
-    StyleLabel lblResultValue, bodyFont, 18, True, RGB(18, 69, 77)
+    mThemeStage = "labels"
+    StyleLabel lblGroup, bodyFont, 10.5, False, RGB(32, 38, 46)
+    StyleLabel lblBasis, bodyFont, 10.5, False, RGB(32, 38, 46)
+    StyleLabel lblConc, bodyFont, 10.5, False, RGB(32, 38, 46)
+    StyleLabel lblTemp, bodyFont, 10.5, False, RGB(32, 38, 46)
+    StyleLabel lblTarget, bodyFont, 10.5, False, RGB(32, 38, 46)
+    StyleLabel lblLayout, bodyFont, 9.5, False, RGB(83, 94, 107)
+    ThemeCheck "labels"
+
+    mThemeStage = "result"
+    StyleLabel lblPreviewName, bodyFont, 9.5, False, RGB(83, 94, 107)
+    StyleLabel lblFormulaTitle, bodyFont, 9.5, False, RGB(83, 94, 107)
+    StyleLabel lblBatchHint, bodyFont, 9.5, False, RGB(83, 94, 107)
+    StyleLabel lblResultValue, bodyFont, 24, True, RGB(18, 69, 77)
     lblResultValue.TextAlign = 1
-
+    StyleLabel lblResultUnit, bodyFont, 11, False, RGB(83, 94, 107)
+    lblResultUnit.TextAlign = 1
     lblDivider.Caption = ""
     lblDivider.BackStyle = 1
-    lblDivider.BackColor = RGB(191, 216, 210)
+    lblDivider.BackColor = RGB(220, 226, 232)
     lblBatchSep.Caption = ""
     lblBatchSep.BackStyle = 1
-    lblBatchSep.BackColor = RGB(200, 222, 216)
+    lblBatchSep.BackColor = RGB(220, 226, 232)
+    ThemeCheck "result"
 
+    mThemeStage = "property-cards"
     For index = 0 To PROP_COUNT - 1
-        StyleCard PropCard(index), RGB(251, 253, 252), RGB(217, 229, 227)
-        StyleCheck PropCheckBox(index), bodyFont, 8.5
-        StyleLabel PropNameLabel(index), bodyFont, 8.5, True, RGB(25, 57, 62)
-        StyleLabel PropCodeLabelControl(index), bodyFont, 7, False, RGB(77, 102, 106)
+        StyleCard PropCard(index), vbWhite, RGB(220, 226, 232)
+        StyleCheck PropCheckBox(index), bodyFont, 10.5
+        StyleLabel PropNameLabel(index), bodyFont, 10.5, False, RGB(32, 38, 46)
+        StyleLabel PropCodeLabelControl(index), bodyFont, 9.5, False, RGB(83, 94, 107)
     Next index
     UpdatePropertyCards
-    StyleCheck chkCellBasis, bodyFont, 8
-    StyleCheck chkAbsolute, bodyFont, 8
-    StyleCheck chkIncludeHeader, bodyFont, 8
-    StyleCheck chkKeepOpen, bodyFont, 8.5
+    ThemeCheck "property-cards"
 
-    StyleInput cboGroup, bodyFont, 8.5
-    StyleInput cboBasis, bodyFont, 8.5
-    StyleInput cboUnit, bodyFont, 8.5
-    StyleInput cboLayout, bodyFont, 8
-    StyleInput txtBasis, bodyFont, 8.5
-    StyleInput txtConc, bodyFont, 8.5
-    StyleInput txtTemp, bodyFont, 8.5
-    StyleInput txtTarget, bodyFont, 8.5
-    StyleInput txtPreview, "Consolas", 8.5
+    mThemeStage = "checks"
+    StyleCheck chkCellBasis, bodyFont, 10.5
+    StyleCheck chkAbsolute, bodyFont, 10.5
+    StyleCheck chkIncludeHeader, bodyFont, 10.5
+    StyleCheck chkKeepOpen, bodyFont, 10.5
+    ThemeCheck "checks"
+
+    mThemeStage = "inputs"
+    StyleInput cboGroup, bodyFont, 10.5
+    StyleInput cboBasis, bodyFont, 10.5
+    StyleInput cboUnit, bodyFont, 10.5
+    StyleInput cboLayout, bodyFont, 10.5
+    StyleInput txtBasis, bodyFont, 10.5
+    StyleInput txtConc, bodyFont, 10.5
+    StyleInput txtTemp, bodyFont, 10.5
+    StyleInput txtTarget, bodyFont, 10.5
+    StyleInput txtPreview, "Consolas", 10
     txtPreview.BackColor = vbWhite
+    ThemeCheck "inputs"
 
-    StyleButton btnSaveGroup, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(217, 229, 227)
-    StyleButton btnDeleteGroup, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(217, 229, 227)
-    StyleButton btnSelectAll, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(217, 229, 227)
-    StyleButton btnReset, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(217, 229, 227)
-    StyleButton btnPickBasis, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(178, 200, 198)
-    StyleButton btnPickConc, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(178, 200, 198)
-    StyleButton btnPickTemp, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(178, 200, 198)
-    StyleButton btnPickTarget, bodyFont, 8, False, vbWhite, RGB(25, 57, 62), RGB(178, 200, 198)
-    StyleButton btnInsert, bodyFont, 9, True, RGB(18, 69, 77), vbWhite, RGB(18, 69, 77)
-    StyleButton btnInsertValue, bodyFont, 9, False, vbWhite, RGB(25, 57, 62), RGB(178, 200, 198)
-    StyleButton btnClose, bodyFont, 9, False, vbWhite, RGB(77, 102, 106), -1
+    mThemeStage = "buttons"
+    StyleButton btnSaveGroup, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
+    StyleButton btnDeleteGroup, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
+    StyleButton btnSelectAll, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
+    StyleButton btnReset, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
+    StyleButton btnPickBasis, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
+    StyleButton btnPickConc, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
+    StyleButton btnPickTemp, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
+    StyleButton btnPickTarget, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
+    StyleButton btnInsert, bodyFont, 10.5, True, RGB(23, 107, 102), vbWhite, RGB(23, 107, 102)
+    StyleButton btnInsertValue, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
+    StyleButton btnClose, bodyFont, 10.5, False, vbWhite, RGB(83, 94, 107), -1
+    ThemeCheck "buttons"
+    On Error GoTo 0
 End Sub
 
 Private Sub UpdateGroupHint()
@@ -762,24 +795,24 @@ Private Sub LayoutInputRows()
     expanded = (chkCellBasis.Value = True)
     txtBasis.Visible = expanded
     btnPickBasis.Visible = expanded
-    txtBasis.Top = 52
-    btnPickBasis.Top = 51
+    txtBasis.Top = 62
+    btnPickBasis.Top = 61
     If expanded Then
-        rowTop = 80
+        rowTop = 90
     Else
-        rowTop = 54
+        rowTop = 64
     End If
-    lblConc.Top = rowTop + 3
+    lblConc.Top = rowTop + 4
     txtConc.Top = rowTop
     btnPickConc.Top = rowTop - 1
-    lblTemp.Top = rowTop + 29
-    txtTemp.Top = rowTop + 26
-    cboUnit.Top = rowTop + 26
-    btnPickTemp.Top = rowTop + 25
-    lblTarget.Top = rowTop + 55
-    txtTarget.Top = rowTop + 52
-    btnPickTarget.Top = rowTop + 51
-    chkAbsolute.Top = rowTop + 78
+    lblTemp.Top = rowTop + 34
+    txtTemp.Top = rowTop + 30
+    cboUnit.Top = rowTop + 30
+    btnPickTemp.Top = rowTop + 29
+    lblTarget.Top = rowTop + 64
+    txtTarget.Top = rowTop + 60
+    btnPickTarget.Top = rowTop + 59
+    chkAbsolute.Top = rowTop + 90
 End Sub
 
 Private Sub UpdateBatchHintText()
@@ -901,7 +934,7 @@ Private Function ErrorText(ByVal value As Variant) As String
     End If
 End Function
 
-Private Function FormatResult(ByVal value As Double, ByVal code As String) As String
+Private Function FormatNumberOnly(ByVal value As Double, ByVal code As String) As String
     Dim digits As Long
     Select Case code
         Case "rho": digits = 2
@@ -914,10 +947,14 @@ Private Function FormatResult(ByVal value As Double, ByVal code As String) As St
         Case Else: digits = 4
     End Select
     If digits = 0 Then
-        FormatResult = Format$(value, "0") & " " & ResultUnit(code)
+        FormatNumberOnly = Format$(value, "0")
     Else
-        FormatResult = Format$(value, "0." & String$(digits, "0")) & " " & ResultUnit(code)
+        FormatNumberOnly = Format$(value, "0." & String$(digits, "0"))
     End If
+End Function
+
+Private Function FormatResult(ByVal value As Double, ByVal code As String) As String
+    FormatResult = FormatNumberOnly(value, code) & " " & ResultUnit(code)
 End Function
 
 Private Function ResultUnit(ByVal code As String) As String
@@ -940,8 +977,9 @@ Private Sub RefreshPreview()
         txtPreview.Text = L("group_none")
         lblPreviewName.Caption = ""
         lblFormulaTitle.Caption = L("formula_title")
-        lblResultValue.Font.Size = 10
+        lblResultValue.Font.Size = 10.5
         lblResultValue.Caption = "-"
+        lblResultUnit.Caption = ""
         UpdateGroupHint
         UpdateBatchHintText
         Exit Sub
@@ -970,23 +1008,25 @@ Private Sub RefreshSinglePreview()
     End If
     lblFormulaTitle.Caption = L("formula_title")
     result = ComputePreview(state)
-    lblResultValue.Font.Size = 18
+    lblResultValue.Font.Size = 24
+    lblResultUnit.Caption = ""
     Select Case state
         Case "basis"
-            lblResultValue.Font.Size = 10
+            lblResultValue.Font.Size = 10.5
             lblResultValue.Caption = L("basis_invalid")
         Case "temp"
-            lblResultValue.Font.Size = 10
+            lblResultValue.Font.Size = 10.5
             lblResultValue.Caption = L("temp_missing")
         Case "ok"
             If IsError(result) Then
-                lblResultValue.Font.Size = 10
+                lblResultValue.Font.Size = 10.5
                 lblResultValue.Caption = ErrorText(result)
             Else
-                lblResultValue.Caption = FormatResult(CDbl(result), CurrentCode())
+                lblResultValue.Caption = FormatNumberOnly(CDbl(result), CurrentCode())
+                lblResultUnit.Caption = ResultUnit(CurrentCode())
             End If
         Case Else
-            lblResultValue.Font.Size = 10
+            lblResultValue.Font.Size = 10.5
             lblResultValue.Caption = L("incomplete")
     End Select
 End Sub
@@ -1032,8 +1072,9 @@ Private Sub RefreshBatchPreview()
     txtPreview.Text = Join(lines, vbCrLf)
     lblPreviewName.Caption = Replace(L("selected_items"), "%1", CStr(itemCount))
     lblFormulaTitle.Caption = L("formula_title_batch")
-    lblResultValue.Font.Size = 18
-    lblResultValue.Caption = CStr(itemCount) & " " & L("items")
+    lblResultValue.Font.Size = 24
+    lblResultValue.Caption = CStr(itemCount)
+    lblResultUnit.Caption = L("items")
 End Sub
 
 Private Sub SetAllSelected(ByVal value As Boolean)
@@ -1368,23 +1409,42 @@ End Sub
 Private Function ApplyLogo(ByVal path As String) As String
     Dim loaded As Boolean
     loaded = False
+    mLogoPath = path
+    mLogoErrorNumber = 0
+    mLogoErrorDescription = ""
     On Error Resume Next
+    Err.Clear
     Set imgLogo.Picture = Nothing
-    If path <> "" Then
-        If Len(Dir$(path)) > 0 Then
-            Set imgLogo.Picture = LoadPicture(path)
-            If Err.Number = 0 Then loaded = True
+    Err.Clear
+    If path = "" Then
+        mLogoErrorNumber = 53
+        mLogoErrorDescription = "Logo path is empty"
+    ElseIf Len(Dir$(path)) = 0 Then
+        mLogoErrorNumber = 53
+        mLogoErrorDescription = "Logo file not found"
+    Else
+        Set imgLogo.Picture = LoadPicture(path)
+        If Err.Number <> 0 Then
+            mLogoErrorNumber = Err.Number
+            mLogoErrorDescription = Err.Description
+        Else
+            loaded = True
         End If
     End If
     Err.Clear
     On Error GoTo 0
     imgLogo.Visible = loaded
-    lblLogoFallback.Visible = Not loaded
     If loaded Then
+        lblBrand.Left = 68
         ApplyLogo = "loaded"
     Else
+        lblBrand.Left = 14
         ApplyLogo = "fallback"
     End If
+End Function
+
+Public Function LogoDiagForTest() As String
+    LogoDiagForTest = mLogoState & "|" & mLogoPath & "|" & CStr(mLogoErrorNumber) & "|" & mLogoErrorDescription & "|" & CStr(imgLogo.Visible) & "|" & CStr(CLng(lblBrand.Left))
 End Function
 
 Private Sub ApplyTabOrder()
@@ -2155,6 +2215,10 @@ Public Function ResultFromInputs() As String
     ResultFromInputs = lblResultValue.Caption
 End Function
 
+Public Function ResultUnitFromInputs() As String
+    ResultUnitFromInputs = lblResultUnit.Caption
+End Function
+
 Public Function SelectPropertiesForTest(ByVal codes As String) As Boolean
     mLoading = True
     SetSelectionCodes codes
@@ -2260,16 +2324,20 @@ Public Function SingleSelectForTest(ByVal index As Long) As String
 End Function
 
 Public Function ThemeForTest() As String
-    ThemeForTest = CStr(Me.BackColor) & "|" & CStr(fraBanner.BackColor) & "|" & CStr(fraGroup.BackColor) & "|" & CStr(fraPreview.BackColor) & "|" & CStr(btnInsert.BackColor) & "|" & CStr(btnInsertValue.BackColor) & "|" & txtPreview.Font.Name & "|" & lblGroupTitle.Font.Name & "|" & PropCheckBox(0).Font.Name & "|" & CStr(imgLogo.BackColor) & "|" & CStr(imgLogo.Visible)
+    ThemeForTest = CStr(Me.BackColor) & "|" & CStr(fraBanner.BackColor) & "|" & CStr(fraGroup.BackColor) & "|" & CStr(fraPreview.BackColor) & "|" & CStr(btnInsert.BackColor) & "|" & CStr(btnInsertValue.BackColor) & "|" & txtPreview.Font.Name & "|" & lblGroupTitle.Font.Name & "|" & PropCheckBox(0).Font.Name & "|" & CStr(imgLogo.BackColor) & "|" & CStr(imgLogo.Visible) & "|" & CStr(lblResultValue.Font.Size) & "|" & CStr(lblResultUnit.Font.Size) & "|" & CStr(txtPreview.Font.Size) & "|" & CStr(lblGroupTitle.Font.Size) & "|" & CStr(PropNameLabel(0).Font.Size) & "|" & CStr(PropCodeLabelControl(0).Font.Size) & "|" & CStr(lblResultValue.Font.Bold)
+End Function
+
+Public Function ThemeErrorForTest() As String
+    ThemeErrorForTest = mThemeError
 End Function
 
 Public Function LogoForTest() As String
-    LogoForTest = mLogoState & "|" & CStr(imgLogo.Visible) & "|" & CStr(lblLogoFallback.Visible)
+    LogoForTest = LogoDiagForTest()
 End Function
 
 Public Function LogoFromPathForTest(ByVal path As String) As String
     mLogoState = ApplyLogo(path)
-    LogoFromPathForTest = mLogoState & "|" & CStr(imgLogo.Visible) & "|" & CStr(lblLogoFallback.Visible)
+    LogoFromPathForTest = LogoDiagForTest()
 End Function
 
 Public Function InputLayoutForTest() As String

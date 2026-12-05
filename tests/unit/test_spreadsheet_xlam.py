@@ -84,6 +84,14 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             "EGASP_GroupSelectionForTest",
             "EGASP_LanguageForTest",
             "EGASP_ThemeForTest",
+            "EGASP_ThemeErrorForTest",
+            "EGASP_InitErrorForTest",
+            "EGASP_LogoForTest",
+            "EGASP_InputLayoutForTest",
+            "EGASP_CardStateForTest",
+            "EGASP_BasisComboForTest",
+            "EGASP_BatchHeadersForTest",
+            "EGASP_TabOrderForTest",
         ):
             assert symbol in helpers
         code = workbook.get_module("frmEGASPQuery")
@@ -99,8 +107,10 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             "SelectPropertiesForTest",
             "ApplyTheme",
             "ApplyLogo",
+            "LogoDiagForTest",
             "LayoutInputRows",
             "UpdatePropertyCards",
+            "ResultUnitFromInputs",
             "chkProp0",
             "imgLogo",
             "cboGroup",
@@ -110,21 +120,34 @@ def test_build_xlam_embeds_query_panel(tmp_path):
             assert symbol in code
         assert all(ord(character) < 128 for character in code)
 
-        assert xlam.FORM_WIDTH == 660
-        assert xlam.FORM_HEIGHT == 452
-        assert (tmp_path / "egasp-logo.bmp").is_file()
-        assert (tmp_path / "egasp-logo.bmp").read_bytes()[:2] == b"BM"
+        assert xlam.FORM_WIDTH == 720
+        assert xlam.FORM_HEIGHT == 480
+        logo = tmp_path / "egasp-logo.bmp"
+        assert logo.is_file()
+        data = logo.read_bytes()
+        assert data[:2] == b"BM"
+        width, height = int.from_bytes(data[18:22], "little"), int.from_bytes(data[22:26], "little")
+        assert (width, height) == (120, 120)
+        assert int.from_bytes(data[28:30], "little") == 24
+        # The 1x1 pixel at the top-left of the 24-bit BMP is the white base.
+        pixels = data[54:]
+        assert pixels[0:3] == b"\xff\xff\xff"
+
         forms = {form.name: form for form in workbook.forms()}
-        controls = {control.name for control in forms["frmEGASPQuery"].walk()}
+        form = forms["frmEGASPQuery"]
+        controls = {control.name for control in form.walk()}
         assert set(xlam.FORM_CONTROL_NAMES) <= controls
         assert {
             "fraBanner",
             "imgLogo",
-            "lblLogoFallback",
+            "lblBrand",
+            "lblHeaderLine",
             "fraGroup",
             "fraInput",
             "fraPreview",
             "fraFooter",
+            "lblResultValue",
+            "lblResultUnit",
             "cboGroup",
             "cboLayout",
             "chkIncludeHeader",
@@ -137,5 +160,15 @@ def test_build_xlam_embeds_query_panel(tmp_path):
         assert {f"chkProp{index}" for index in range(9)} <= controls
         assert {f"lblPropName{index}" for index in range(9)} <= controls
         assert {f"lblPropCode{index}" for index in range(9)} <= controls
-        assert {"cboOut", "txtFormula", "lblOutInfo"}.isdisjoint(controls)
+        assert {"cboOut", "txtFormula", "lblOutInfo", "lblLogoFallback", "lblSubtitle", "lblUnit", "lblHint"}.isdisjoint(controls)
         assert "MSForms" in {reference.name for reference in workbook.references()}
+
+        # The designer must not persist any visible caption: every string is
+        # applied once by UserForm_Initialize, so no stale "EGASP" flashes.
+        assert form.get("Caption") in (None, "")
+        header = next(line for line in form.designer_source.splitlines() if line.strip().startswith("Caption"))
+        assert header.split("=", 1)[1].strip() == '""'
+        for name in ("fraBanner", "fraGroup", "fraInput", "fraPreview", "fraFooter", "lblBrand"):
+            assert form.control(name).get("Caption") in (None, "")
+        for index in range(9):
+            assert form.control(f"fraProp{index}").get("Caption") in (None, "")
