@@ -30,8 +30,14 @@ def validate_bridge_payload(payload: Path) -> None:
 
 
 def validate_payload(payload: Path, expected: str) -> None:
-    for name in ("egasp.exe", "egasp_bridge.dll", "python315.dll", "python315.zip", "EGASP-LICENSE.txt",
-                 "EGASP-Spreadsheet-Help.html"):
+    for name in (
+        "egasp.exe",
+        "egasp_bridge.dll",
+        "python315.dll",
+        "python315.zip",
+        "EGASP-LICENSE.txt",
+        "EGASP-Spreadsheet-Help.html",
+    ):
         if not (payload / name).is_file():
             raise ValueError(f"载荷校验失败：缺少 {name}")
     version = runpy.run_path(str(payload / "packages/egasp/version.py"))["__version__"]
@@ -62,18 +68,25 @@ def main() -> None:
     validate_payload(payload, version)
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     size = sum(
-        path.stat().st_size for path in payload.rglob("*")
-        if path.is_file() and path.suffix != ".pyc" and not {"build", "__pycache__"}.intersection(
-            path.relative_to(payload).parts[:-1]
-        )
+        path.stat().st_size
+        for path in payload.rglob("*")
+        if path.is_file()
+        and path.suffix != ".pyc"
+        and not {"build", "__pycache__"}.intersection(path.relative_to(payload).parts[:-1])
     )
     output.mkdir(parents=True, exist_ok=True)
     _step("调用 Inno Setup 打包 Windows 安装程序…")
     subprocess.run(
         [
-            compiler, "-q", f"-dEGASPVersion={version}", f"-dPayload={payload}", f"-o{output}",
-            f"-dEGASPPublisher={project['authors'][0]['name']}", f"-dEGASPHomepage={project['urls']['Homepage']}",
-            f"-dEGASPSupportURL={project['urls']['Bug Tracker']}", f"-dEGASPPayloadSize={size}",
+            compiler,
+            "-q",
+            f"-dEGASPVersion={version}",
+            f"-dPayload={payload}",
+            f"-o{output}",
+            f"-dEGASPPublisher={project['authors'][0]['name']}",
+            f"-dEGASPHomepage={project['urls']['Homepage']}",
+            f"-dEGASPSupportURL={project['urls']['Bug Tracker']}",
+            f"-dEGASPPayloadSize={size}",
             str(Path(__file__).with_name("spreadsheet.iss")),
         ],
         check=True,

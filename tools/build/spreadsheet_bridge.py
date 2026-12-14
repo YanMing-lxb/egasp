@@ -22,6 +22,8 @@ from zipfile import ZipFile
 from cffi import FFI
 
 ROOT = Path(__file__).resolve().parents[2]
+# 表格桥接只做标量数值查询，不需要 rich 的可选高亮/ Markdown 依赖。
+_SKIP_DISTRIBUTIONS = {"pygments", "markdown-it-py"}
 RUNTIME_NAME = "python-3.15.2-embed-amd64.zip"
 RUNTIME_URL = f"https://www.python.org/ftp/python/3.15.2/{RUNTIME_NAME}"
 RUNTIME_SHA256 = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
@@ -67,6 +69,8 @@ def create_builder() -> FFI:
 
 
 def copy_distribution(distribution: importlib.metadata.Distribution, destination: Path) -> None:
+    if distribution.metadata["Name"].lower() in _SKIP_DISTRIBUTIONS:
+        return
     if distribution.files is None:
         raise ValueError(f"{distribution.metadata['Name']} 缺少文件清单")
     for entry in distribution.files:
@@ -154,9 +158,16 @@ def build_cli(compiler: str, output: Path) -> None:
     executable = output / "egasp.exe"
     subprocess.run(
         [
-            compiler, "/nologo", "/W4", f"/I{python / 'include'}", f"/Fe:{executable}",
-            str(Path(__file__).with_name("egasp_cli.c")), "egasp_cli.res",
-            "/link", f"/LIBPATH:{python / 'libs'}", "python315.lib",
+            compiler,
+            "/nologo",
+            "/W4",
+            f"/I{python / 'include'}",
+            f"/Fe:{executable}",
+            str(Path(__file__).with_name("egasp_cli.c")),
+            "egasp_cli.res",
+            "/link",
+            f"/LIBPATH:{python / 'libs'}",
+            "python315.lib",
         ],
         cwd=work,
         check=True,
@@ -239,7 +250,7 @@ def main() -> None:
         check=True,
     )
     subprocess.run([str(probe), str(output / "egasp_bridge.dll")], check=True, timeout=30)
-    _ok("原始载荷：ABI 和私有 Python 路径正确，25 °C、乙二醇体积分数 50% 的密度为 1071.11 kg/m³。")
+    _ok("原始载荷：ABI 和私有 Python 路径正确，25 °C、乙二醇体积分数 50% 的密度为 1064.73 kg/m³。")
     _ok("异常输入：超范围温度返回预期错误，保留原输出值。")
     verify_failures(probe, output)
     _ok(f"桥接载荷构建完成：{output}")

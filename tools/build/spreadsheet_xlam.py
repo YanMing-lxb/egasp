@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 from importlib.metadata import version as installed_version
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[2]
 ADDIN_SOURCE = ROOT / "addin"
@@ -20,6 +20,8 @@ def _step(message: str) -> None:
 
 def _ok(message: str) -> None:
     print(f"✓ {message}", flush=True)
+
+
 REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 RIBBON_PART = "customUI/customUI14.xml"
@@ -33,6 +35,20 @@ Private Sub Workbook_Open()
     Application.Run "EGASP", "rho", "vf", 0.5, 25
 End Sub
 """
+FIXED_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+def _fixed_info(name: str, external_attr: int = 0) -> ZipInfo:
+    """构造固定时间戳的 ZIP 条目，保证同一源码重复构建字节一致。"""
+    info = ZipInfo(name, date_time=FIXED_ZIP_TIME)
+    info.compress_type = ZIP_DEFLATED
+    info.create_system = 0
+    info.external_attr = external_attr
+    return info
+
+
+def _fixed_zip_info(item: ZipInfo) -> ZipInfo:
+    return _fixed_info(item.filename, item.external_attr)
 
 
 def add_ribbon(output: Path, version: str) -> None:
@@ -43,17 +59,23 @@ def add_ribbon(output: Path, version: str) -> None:
                 data = source.read(item)
                 if item.filename == "_rels/.rels":
                     root = ET.fromstring(data)
-                    ET.SubElement(root, f"{{{REL_NS}}}Relationship", {
-                        "Id": "rIdEGASPRibbon",
-                        "Type": "http://schemas.microsoft.com/office/2007/relationships/ui/extensibility",
-                        "Target": RIBBON_PART,
-                    })
+                    ET.SubElement(
+                        root,
+                        f"{{{REL_NS}}}Relationship",
+                        {
+                            "Id": "rIdEGASPRibbon",
+                            "Type": "http://schemas.microsoft.com/office/2007/relationships/ui/extensibility",
+                            "Target": RIBBON_PART,
+                        },
+                    )
                     data = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
                 elif item.filename == "[Content_Types].xml":
                     root = ET.fromstring(data)
                     ET.SubElement(
-                        root, f"{{{TYPES_NS}}}Override",
-                        PartName=f"/{RIBBON_PART}", ContentType="application/xml",
+                        root,
+                        f"{{{TYPES_NS}}}Override",
+                        PartName=f"/{RIBBON_PART}",
+                        ContentType="application/xml",
                     )
                     data = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
                 elif item.filename == "docProps/core.xml":
@@ -65,8 +87,9 @@ def add_ribbon(output: Path, version: str) -> None:
                     # xsi:type="dcterms:W3CDTF" 引用的前缀必须与 XML 声明一致。
                     ET.register_namespace("dcterms", DCTERMS_NS)
                     data = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
-                destination.writestr(item, data)
-            destination.write(ADDIN_SOURCE / "customUI.xml", RIBBON_PART)
+                destination.writestr(_fixed_zip_info(item), data)
+            with (ADDIN_SOURCE / "customUI.xml").open("rb") as ribbon:
+                destination.writestr(_fixed_info(RIBBON_PART), ribbon.read())
         temp.replace(output)
     finally:
         temp.unlink(missing_ok=True)

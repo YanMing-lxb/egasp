@@ -250,7 +250,7 @@ begin
     HostStatus('wps', 'ket.Application', 'WPS');
   if RegisteredHosts <> '' then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10 +
-      '试算 / Test: =EGASP("rho","vf",50%,25) → 1071.11';
+      '试算 / Test: =EGASP("rho","vf",50%,25) → 1064.73';
   WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
     CustomMessage('FindGuide');
   WizardForm.AdjustLabelHeight(WizardForm.FinishedLabel);

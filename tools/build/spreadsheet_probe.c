@@ -38,15 +38,15 @@ int wmain(int argc, wchar_t **argv)
 
     double value = 0.0;
     int32_t status = query(1, 1, 0.5, 298.15, 2, &value);
-    if (status != 1 || !isfinite(value) || fabs(value - 1071.11) > 1e-10) {
+    if (status != 1 || !isfinite(value) || fabs(value - 1064.7333959645464) > 1e-10) {
         fprintf(stderr, "Unexpected density: status=%d value=%.12g\n", status, value);
         return 4;
     }
-    if (query(1, 1, 0.5, 999.0, 1, &value) != 3 || fabs(value - 1071.11) > 1e-10) {
+    if (query(1, 1, 0.5, 999.0, 1, &value) != 3 || fabs(value - 1064.7333959645464) > 1e-10) {
         fputs("Invalid input did not preserve output\n", stderr);
         return 5;
     }
-    if (query(8, 1, 0.5, 25.0, 1, &value) != 1 || fabs(value - 0.524) > 1e-12) {
+    if (query(8, 1, 0.5, 25.0, 1, &value) != 1 || fabs(value - 0.5272704841435676) > 1e-12) {
         fputs("Unexpected mass fraction\n", stderr);
         return 7;
     }

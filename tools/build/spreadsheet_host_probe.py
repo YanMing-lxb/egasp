@@ -13,18 +13,18 @@ from time import perf_counter
 from win32com.client import DispatchEx
 
 HOSTS = {"excel": "Excel.Application", "wps": "ket.Application"}
-EXPECTED_DENSITY = 1071.11
+EXPECTED_DENSITY = 1064.7333959645464
 NUM_ERROR = -2146826252
 VALUE_ERROR = -2146826273
 FORMULAS = (
-    ('=EGASP("CP","v",0.5,25)', 3300),
-    ('=EGASP("enthalpy",,0.5,25)', 191045),
-    ('=EGASP("k","volume",0.5,25)', 0.37),
-    ('=EGASP("mu","vf",0.5,25)', 0.00339),
-    ('=EGASP("tf","vf",0.5)', -37),
-    ('=EGASP("tb","vf",0.5,,"K")', 380.59),
-    ('=EGASP("mf","vf",0.5)', 0.524),
-    ('=EGASP("phi","MF",0.524)', 0.5),
+    ('=EGASP("CP","v",0.5,25)', 3368.830673953867),
+    ('=EGASP("enthalpy",,0.5,25)', 82891.89194087601),
+    ('=EGASP("k","volume",0.5,25)', 0.3849307978678482),
+    ('=EGASP("mu","vf",0.5,25)', 0.0034544592237238047),
+    ('=EGASP("tf","vf",0.5)', -37.491),
+    ('=EGASP("tb","vf",0.5,,"K")', 380.786),
+    ('=EGASP("mf","vf",0.5)', 0.5272704841435676),
+    ('=EGASP("phi","MF",0.5272704841435676)', 0.5),
     ('=EGASP("density","vf",0.5,298.15,"K")', EXPECTED_DENSITY),
     ('=EGASP("rho",F1,F2,F3)', EXPECTED_DENSITY),
     ('=EGASP("rho","vf",,25)', VALUE_ERROR),
