@@ -112,14 +112,20 @@ jobs:
         run: |
           set -euo pipefail
           uv run --no-project python tools/release/manifest.py candidate assets --records records --tag "$GITHUB_REF_NAME"
-          if gh release view "$GITHUB_REF_NAME" --json isDraft > release.json 2>/dev/null; then
+          view_code=0
+          view_out=$(gh release view "$GITHUB_REF_NAME" --json isDraft 2>view.err) || view_code=$?
+          if [[ "$view_code" == "0" ]]; then
+            echo "$view_out" > release.json
             jq -e '.isDraft' release.json >/dev/null
             gh release download "$GITHUB_REF_NAME" --dir existing
             uv run --no-project python tools/release/manifest.py verify-candidate existing --records records --tag "$GITHUB_REF_NAME"
-          else
+          elif grep -qi "not found" view.err; then
             uv run --no-project python tools/release/changelog_notes.py "$GITHUB_REF_NAME" > release-notes.md
             gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --draft \
               --title "EGASP $GITHUB_REF_NAME" --notes-file release-notes.md
+          else
+            cat view.err >&2
+            exit 1
           fi
           echo "Draft $GITHUB_REF_NAME staged. Candidate run ID: $GITHUB_RUN_ID." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
@@ -170,7 +176,7 @@ jobs:
           OFFICE_ACCEPTANCE: ${{ inputs.office_acceptance }}
         run: |
           set -euo pipefail
-          printf '%s\n' "$OFFICE_ACCEPTANCE" > records/office-acceptance.json
+          printf '%s\n' "$OFFICE_ACCEPTANCE" | jq -e . > records/office-acceptance.json
           gh release download "$GITHUB_REF_NAME" --dir assets
           uv run --no-project python tools/release/manifest.py verify assets --records records --tag "$GITHUB_REF_NAME"
           if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" == true ]]; then

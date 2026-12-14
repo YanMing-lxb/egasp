@@ -52,6 +52,15 @@ jobs:
         # 失败回显全部警告：3.15 的 DeprecationWarning 是迁移哨兵
         run: uv run --locked pytest -q -W default
 
+      - name: Compile check
+        run: uv run --locked python -m compileall -q src/egasp
+
+      - name: CLI smoke (version)
+        run: uv run --locked python -m egasp --version
+
+      - name: CLI smoke (JSON query parses)
+        run: uv run --locked python -m egasp --format json 25 | uv run --locked python -c "import sys, json; json.load(sys.stdin)"
+
       - name: Validate Windows spreadsheet DLL
         if: runner.os == 'Windows'
         uses: ./.github/actions/build-spreadsheet
