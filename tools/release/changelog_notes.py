@@ -30,7 +30,7 @@ def extract(tag: str, changelog: Path = CHANGELOG) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tag", help="标签或版本号，例如 v0.4.2 或 0.4.2")
+    parser.add_argument("tag", help="标签或版本号，例如 v0.3.4 或 0.3.4")
     parser.add_argument("--changelog", type=Path, default=CHANGELOG)
     args = parser.parse_args(argv)
     try:

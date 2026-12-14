@@ -17,12 +17,12 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 
 
 def test_extracts_current_version_section() -> None:
-    body = extract("v0.4.3", CHANGELOG)
-    assert body.startswith("## v0.4.3")
+    body = extract("v0.3.4", CHANGELOG)
+    assert body.startswith("## v0.3.4")
     assert "derived" in body
     assert "TP5 0.1.15" in body
     assert "SR-1 0.1.4" in body
-    assert "## v0.4.2" not in body
+    assert "## v0.3.3" not in body
 
 
 def test_missing_version_fails() -> None:

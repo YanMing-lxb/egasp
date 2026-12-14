@@ -1,6 +1,6 @@
 # EGW-TP5 0.1.13 → 0.1.14 / SR-1 0.1.3 迁移说明（主仓）
 
-> 0.1.13 与 SR-1 0.1.2 是历史基线；当前数据包为 EGW-TP5 0.1.14、EGW-SR1 0.1.3，主仓 0.4.2。
+> 0.1.13 与 SR-1 0.1.2 是历史基线；当前数据包为 EGW-TP5 0.1.14、EGW-SR1 0.1.3，主仓 0.3.4。
 
 ## 1. h/s 参考系
 
@@ -51,7 +51,7 @@ SR-1 已改成与 TP5 相同的运行时包结构：`egw_sr1_runtime.npz`、`egw
 
 SR-1 0.1.3 在主仓适配层、包内 evaluator 与 `runtime_reader.RuntimeTable.sample()` / `h_from_cp()` 统一了 `1e-3 vol%` 节点吸附：10/90 vol% 精确端点不会再被 5/95 vol% 空行污染。区间内若一端相态无效，插值仍保守返回 NaN，不做单边重归一化。
 
-## 8. 0.4.0 API 迁移
+## 8. API 迁移
 
 - `compile_mixture(vol_pct, dataset="tp5")` 的 `vol_pct` 是 **0–100** 体积百分数；`compile_mixture(0.5)` 是 0.5 vol%，不是 50 vol%。旧版按 0–1 小数分数调用请改用 `compile_mixture_fraction(0.5)`。
 - `CompiledMixture.evaluate(T)` 的温度超出 -50–125 °C 会抛 `PropertyOutOfRangeError`，NaN/Inf 抛 `InvalidInputError`；需要旧版静默钳制行为时，先自行裁剪温度并记录。

@@ -54,7 +54,7 @@ tests/
 - 发布辅助：`make dryrun` 触发 Release 工作流 dry_run（只构建不发布）；
   `make actions` 检查 CI action 版本（`ARGS=--apply` 升级 semver 引用）；
   `make upload` 打标签并推送；`make inswhl` 安装当前版本的本地 wheel，`ARGS=--check` 只检查。
-- 发布说明：`uv run python tools/release/changelog_notes.py v0.4.2` 提取
+- 发布说明：`uv run python tools/release/changelog_notes.py v0.3.4` 提取
   `CHANGELOG.md` 对应章节；`make upload` 仍是打标签入口。
 
 ## 验证
