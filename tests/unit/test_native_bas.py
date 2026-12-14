@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +41,16 @@ def test_numeric_and_finite_guards_present() -> None:
     assert "IsNumeric(conc)" in source
     assert "IsNumeric(temp)" in source
     assert "IsFiniteDouble" in source
+
+
+def test_scientific_literals_stay_within_double_range() -> None:
+    source = _bas()
+    # VBA rejects a numeric literal above IEEE 754 Double max at compile time,
+    # which would break EGASP_Native before any formula can run.
+    literals = re.findall(r"(?<![\w.])(\d+(?:\.\d+)?[eE][+-]?\d+)", source)
+    assert literals, "expected the finite-range guard literal"
+    for literal in literals:
+        assert float(literal) <= sys.float_info.max, f"{literal} exceeds the VBA Double range"
 
 
 def test_help_path_resolution_with_fallback() -> None:

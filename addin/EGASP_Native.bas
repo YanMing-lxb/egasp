@@ -60,8 +60,12 @@ Failed:
 End Function
 
 Private Function IsFiniteDouble(ByVal value As Double) As Boolean
+    On Error GoTo NotFinite
     ' NaN fails value = value; +/-Inf is outside the finite Double range.
-    IsFiniteDouble = (value = value) And Abs(value) < 1E309
+    IsFiniteDouble = (value = value) And (Abs(value) <= 1.79769313486231E+308)
+    Exit Function
+NotFinite:
+    IsFiniteDouble = False
 End Function
 
 Private Function ResolveHelpPath() As String
