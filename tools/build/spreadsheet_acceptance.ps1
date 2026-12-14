@@ -60,7 +60,7 @@ function Test-InstalledCli($version, [bool]$withPath = $true) {
         throw 'Installed spreadsheet help is missing.'
     }
     $text = Get-Content -LiteralPath $guide -Raw -Encoding UTF8
-    foreach ($step in @('VBA', 'Tools > Add-ins', 'Excel Add-ins > Go', 'WinGet', '#NAME?', 'egasp --version')) {
+    foreach ($step in @('VBA', 'Tools > Add-ins', 'Excel Add-ins > Go', '#NAME?', 'egasp --version')) {
         if (-not $text.Contains($step)) { throw "Installed setup guide is missing: $step" }
     }
     $entry = Get-ItemProperty -LiteralPath $uninstallKey

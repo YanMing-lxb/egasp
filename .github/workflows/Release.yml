@@ -135,8 +135,6 @@ jobs:
     permissions:
       actions: read
       contents: write
-    outputs:
-      installer_sha256: ${{ steps.promote.outputs.installer_sha256 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -167,7 +165,6 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.candidate_run_id }}
       - name: Promote the verified draft
-        id: promote
         env:
           GH_TOKEN: ${{ github.token }}
           OFFICE_ACCEPTANCE: ${{ inputs.office_acceptance }}
@@ -179,8 +176,6 @@ jobs:
           if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" == true ]]; then
             gh release edit "$GITHUB_REF_NAME" --draft=false
           fi
-          hash=$(jq -r --arg name "egasp-${GITHUB_REF_NAME#v}-windows-x64.exe" '.files[$name]' records/candidate.json)
-          echo "installer_sha256=$hash" >> "$GITHUB_OUTPUT"
           gh release view "$GITHUB_REF_NAME" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
@@ -223,41 +218,3 @@ jobs:
         if: steps.files.outputs.pending == 'true'
         with:
           packages-dir: pypi-upload/
-
-  publish-to-winget:
-    if: vars.WINGET_AUTO_SUBMIT == 'true'
-    needs: publish-to-github-release
-    runs-on: windows-2025
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          python-version: '3.15.2'
-      - name: Prepare manifests from the public verified installer
-        id: winget
-        env:
-          INSTALLER_SHA256: ${{ needs.publish-to-github-release.outputs.installer_sha256 }}
-          GH_TOKEN: ${{ github.token }}
-        run: uv run --no-project python tools/release/winget.py $env:GITHUB_REF_NAME manifests --sha256 $env:INSTALLER_SHA256 --check-upstream
-      - uses: actions/upload-artifact@v7
-        with:
-          name: winget-manifests
-          path: manifests/
-          if-no-files-found: error
-          overwrite: true
-      - name: Submit manifests
-        if: steps.winget.outputs.pending == 'true'
-        env:
-          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
-        run: |
-          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) { throw 'Missing WINGET_GITHUB_TOKEN.' }
-          $tool = Join-Path $env:RUNNER_TEMP 'wingetcreate.exe'
-          Invoke-WebRequest -Uri 'https://aka.ms/wingetcreate/latest' -OutFile $tool
-          $signature = Get-AuthenticodeSignature -LiteralPath $tool
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation(?:,|$)') {
-            throw 'WinGetCreate is not signed by Microsoft.'
-          }
-          $version = $env:GITHUB_REF_NAME.Substring(1)
-          & $tool submit "manifests/y/YanMing-lxb/EGASP/$version" --prtitle "Update YanMing-lxb.EGASP to $version" --no-open

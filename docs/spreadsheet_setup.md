@@ -21,15 +21,9 @@
 
 勾选 PATH 后，在新终端运行 `egasp --version` 验证。也可以从开始菜单打开 EGASP 或运行安装目录中的 `addin/egasp.exe`。查到多个同名命令时，用 `Get-Command egasp -All` 确认路径。
 
-入库后，WinGet 默认静默安装，在终端显示下载进度和安装说明。需要选择安装任务时可使用 `--interactive` 打开向导。安装器在静默模式下将本机的宿主配置和检测结果写入日志。
+使用本地 EXE 可静默安装，安装器在静默模式下将本机的宿主配置和检测结果写入日志；需要选择安装任务时从安装向导交互安装。
 
 ```powershell
-# 入库后，默认静默安装
-winget install --id YanMing-lxb.EGASP --exact
-
-# 入库后，使用 WinGet 打开交互安装向导
-winget install --id YanMing-lxb.EGASP --exact --interactive
-
 # 使用本地 EXE，仅静默安装 WPS 加载项
 .\egasp-<版本>-windows-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=wps
 ```

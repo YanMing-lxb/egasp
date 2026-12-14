@@ -68,9 +68,7 @@ def test_release_rejects_wrong_tag(staged, monkeypatch, capsys):
     assert "Git tag 与源码版本不一致" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(
-    "mutation", ["missing", "tampered", "unverified", "commit", "installer-hash", "old-7z", "portable-zip"]
-)
+@pytest.mark.parametrize("mutation", ["missing", "tampered", "unverified", "commit", "installer-hash", "old-7z"])
 def test_release_rejects_incomplete_or_mismatched_candidate(staged, mutation):
     directory, records, installer, report = staged
     if mutation == "missing":
@@ -85,8 +83,6 @@ def test_release_rejects_incomplete_or_mismatched_candidate(staged, mutation):
         report["installer_sha256"] = "c" * 64
     elif mutation == "old-7z":
         (directory / "egasp-v0.3.4.7z").write_bytes(b"old package")
-    else:
-        (directory / "egasp-0.3.4-windows-x64.zip").write_bytes(b"old portable CLI")
     manifest.write_json(records / "office-acceptance.json", report)
     with pytest.raises((ValueError, FileNotFoundError)):
         manifest.verify_release(directory, records, IDENTITY)

@@ -71,7 +71,7 @@ egasp                                        # 不带参数进入交互模式
 | Windows 安装程序 | Releases 页下载 `egasp-<版本>-windows-x64.exe`，可选 Excel / WPS / PATH，支持简体中文与 English |
 | Python 分发包 | wheel / sdist，通过 `uv` 或 `pip` 安装；升级用 `uv lock --upgrade-package egasp` 后 `uv sync` |
 
-安装选项、WinGet / 静默安装与首次设置见 [表格版安装指南](docs/spreadsheet_setup.md)。
+安装选项、静默安装与首次设置见 [表格版安装指南](docs/spreadsheet_setup.md)。
 
 ## 使用文档
 
@@ -104,7 +104,7 @@ Windows 安装器通过 pyOpenVBA 从源码生成加载项，打包机无需安�
 |---|---|
 | [快速入门](docs/quickstart.md) | Python API 与 CLI 的常用示例、参数说明、异常处理 |
 | [API 参考](docs/api_reference.md) | Python 查询接口、物性单位、异常与数据边界 |
-| [表格版安装](docs/spreadsheet_setup.md) | Excel / WPS 安装、首次设置、WinGet / 静默安装、升级卸载 |
+| [表格版安装](docs/spreadsheet_setup.md) | Excel / WPS 安装、首次设置、静默安装、升级卸载 |
 | [Excel / WPS 公式参考](docs/spreadsheet_functions.md) | 工作表函数、参数、单位、单元格示例和错误诊断 |
 | [表格版构建验收](docs/spreadsheet_build.md) | 嵌入包准备、桥接构建、宿主探针与安装包验收 |
 | [发布流程](docs/release.md) | 候选草稿、双宿主验收、正式发布与失败恢复 |
