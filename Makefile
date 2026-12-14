@@ -13,7 +13,7 @@
 .DEFAULT_GOAL := help
 
 # 这些目标是命令，始终执行。
-.PHONY: help build icon whl inswhl clean pot add-lang update mo release-build actions dryrun upload
+.PHONY: help build icon whl inswhl clean release-build actions dryrun upload data-check
 
 # Windows 下使用 cmd 作为 shell（确保 echo 等内置命令可用）
 ifeq ($(OS),Windows_NT)
@@ -29,15 +29,12 @@ help:
 	@echo   icon         从 SVG 重生成透明 PNG 和多尺寸 Windows ICO
 	@echo   whl         构建 Python 分发包（wheel 和 sdist，保留已有构建产物）
 	@echo   inswhl      安装当前源码版本的本地 wheel（ARGS=--check 只检查文件）
-	@echo   clean       清理 dist 构建产物
-	@echo   pot         提取文本字符串至 POT 模板文件（locale/templates/*.pot）
-	@echo   add-lang    交互式新增语言代码并初始化全部 .po 文件
-	@echo   update      重新提取 POT，合并更新到所有已有语言的 .po 文件
-	@echo   mo          将所有语言的 .po 文件编译为二进制 .mo 文件
+	@echo   clean       清理 dist/build、egg-info 与 pytest/ruff/__pycache__ 缓存
 	@echo   release-build 构建 Windows 安装程序及 Python 分发包
 	@echo   dryrun      触发 GitHub Actions 打包 dry_run（只构建不发布，默认跟踪结果）
 	@echo   actions     检查 CI 引用的 action 是否有新版本（ARGS=--apply 可更新）
 	@echo   upload      打版本标签并推送至远程仓库
+	@echo   data-check  检查数据包分发口径（ARGS=--public 时遇到 private_use_only 直接失败）
 	@echo   help        显示本帮助信息
 
 # ------------------------------------------------------------------------------
@@ -60,28 +57,15 @@ whl:
 inswhl:
 	@uv run --no-project python ./tools/release/inswhl.py $(ARGS)
 
+# 检查数据分发口径；公开构建用 ARGS=--public 拦截 private_use_only 数据
+data-check:
+	@uv run python ./tools/build/check_data_policy.py $(ARGS)
+
 # ------------------------------------------------------------------------------
 # 清理相关目标
 # ------------------------------------------------------------------------------
 clean:
 	@uv run python ./tools/build/clean.py
-
-# ------------------------------------------------------------------------------
-# 国际化 (i18n) 相关目标 —— 严格遵循 pybabel 官方 4 命令工作流
-# 工作流：pot (extract) → add-lang (init) → update (合并新 msgid) → mo (compile)
-# ------------------------------------------------------------------------------
-
-pot:
-	@uv run python ./tools/i18n/babel.py pot
-
-add-lang:
-	@uv run python ./tools/i18n/babel.py add-lang
-
-update:
-	@uv run python ./tools/i18n/babel.py update
-
-mo:
-	@uv run python ./tools/i18n/babel.py mo
 
 # Windows 安装程序与 Python 分发包
 release-build: build whl

@@ -14,11 +14,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 TOOLS_DIR = ROOT_DIR / "tools"
 SRC_DIR = ROOT_DIR / "src" / PROJECT_NAME
 DATA_DIR = SRC_DIR / "data"
-SRC_LOCALE_DIR = SRC_DIR / "locale"
-POT_DIR = SRC_LOCALE_DIR / "templates"
 ICO_PATH = DATA_DIR / "egasp.ico"
 LOGO_SOURCE = DATA_DIR / "egasp-icon.svg"
-BABEL_CFG_PATH = ROOT_DIR / "babel.cfg"
 
 
 def _read_version() -> str:
@@ -35,15 +32,12 @@ def _read_version() -> str:
 __version__ = _read_version()
 
 __all__ = [
-    "BABEL_CFG_PATH",
     "DATA_DIR",
     "ICO_PATH",
     "LOGO_SOURCE",
-    "POT_DIR",
     "PROJECT_NAME",
     "ROOT_DIR",
     "SRC_DIR",
-    "SRC_LOCALE_DIR",
     "TOOLS_DIR",
     "__version__",
 ]
