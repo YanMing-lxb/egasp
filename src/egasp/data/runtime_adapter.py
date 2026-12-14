@@ -18,6 +18,9 @@ from egasp.validate import check_finite
 
 _EXPECTED_PROPERTIES = ("rho", "mu", "cp", "k", "h")
 
+# 焓参考基准校验容差：参考温度点偏离 0 °C、0 °C 焓残留的判定阈值（J/kg）。
+_H_REFERENCE_TOL = 1e-9
+
 
 def _fraction_array(value: float | np.ndarray, *, name: str, upper: float) -> np.ndarray:
     """把公开浓度入口统一成有限、在 [0, upper] 内的 float64 数组。"""
@@ -30,7 +33,12 @@ def _fraction_array(value: float | np.ndarray, *, name: str, upper: float) -> np
 
 
 class RuntimeAdapter:
-    """固定浓度运行时表的只读视图，由具体数据源子类配置包路径。"""
+    """固定浓度运行时表的只读视图，由具体数据源子类配置包路径。
+
+    异常口径（适配层）：NaN/Inf 输入抛 ``InvalidInputError``；有限值越界抛
+    裸 ``ValueError``。上层 ``EGASP`` / CLI 入口把越界归一为
+    ``PropertyOutOfRangeError``，两层不要混作同一类型捕获。
+    """
 
     _ENV_VAR: str = ""
     _PACKAGE_NAME: str = ""
@@ -115,10 +123,11 @@ class RuntimeAdapter:
             raise ValueError("metadata.composition missing rho_w20_c/rho_eg20_c") from exc
         if not np.isfinite(self.rho_w20) or not np.isfinite(self.rho_eg20) or min(self.rho_w20, self.rho_eg20) <= 0:
             raise ValueError("metadata.composition densities must be finite and positive")
-        if self.metadata.get("h_reference_c") != 0.0:
+        reference_c = self.metadata.get("h_reference_c")
+        if reference_c is None or not np.isfinite(reference_c) or abs(float(reference_c)) > _H_REFERENCE_TOL:
             raise ValueError(f"{self._LABEL} requires h_reference_c = 0")
         j0 = int(np.argmin(np.abs(self.T_C - 0.0)))
-        if np.nanmax(np.abs(self._values[:, self._index["h"], j0])) > 1e-9:
+        if np.nanmax(np.abs(self._values[:, self._index["h"], j0])) > _H_REFERENCE_TOL:
             raise ValueError(f"{self._LABEL} h(0 C) is not zero")
 
     # -- 浓度换算 ---------------------------------------------------------
@@ -246,6 +255,7 @@ class RuntimeAdapter:
         j = self._t_index(T)
         if prop in ("rho", "mu", "cp", "k"):
             code = max(int(self._quality[i0, j, self._index[prop]]), int(self._quality[i1, j, self._index[prop]]))
+        # h 走 thermo 第 0 列；第 1 列对应预留熵 s，当前不导出。
         elif prop in ("h", "s"):
             k = 0 if prop == "h" else 1
             code = max(int(self._thermo_quality[i0, j, k]), int(self._thermo_quality[i1, j, k]))
@@ -274,6 +284,7 @@ class RuntimeAdapter:
         if prop in ("rho", "mu", "cp", "k"):
             quality = self._quality[:, :, self._index[prop]]
             valid = self._valid[:, :, self._index[prop]]
+        # h 走 thermo 第 0 列；第 1 列对应预留熵 s，当前不导出。
         elif prop in ("h", "s"):
             k = 0 if prop == "h" else 1
             quality = self._thermo_quality[:, :, k]

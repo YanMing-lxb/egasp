@@ -20,7 +20,7 @@
 | 只查冰点、沸点，或换算质量分数与体积分数 | `fb_props(query, query_type, dataset="tp5")` |
 | 批量读取原始运行时数组、质量分级、相态 | `TP5Runtime()` 或 `SR1Runtime()` |
 
-浓度参数有两个口径：`EGASP.prop()` / `props()` / `fb_props()` 用 **0–1 小数分数**（`0.5` 表示 50%）；`compile_mixture()` 用 **0–100 体积百分数**（`50.0` 表示 50%）。体积浓度范围 0–1（或 0–100），温度范围 -50–125 °C，超出即抛 `PropertyOutOfRangeError`。相态无效（冻结或沸腾）或表外节点返回 `NaN`。
+浓度参数有两个口径：`EGASP.prop()` / `props()` / `fb_props()` 用 **0–1 小数分数**（`0.5` 表示 50%）；`compile_mixture()` 用 **0–100 体积百分数**（`50.0` 表示 50%）。体积浓度范围 0–1（或 0–100），温度范围 -50–125 °C。**上层入口**（`EGASP` / `props` / `compile_mixture`）越界抛 `PropertyOutOfRangeError`、NaN/Inf 抛 `InvalidInputError`；**原始适配器**（`TP5Runtime` / `SR1Runtime`，见下文）有限越界抛裸 `ValueError`，NaN/Inf 仍抛 `InvalidInputError`。相态无效（冻结或沸腾）或表外节点返回 `NaN`。
 
 ## 固定浓度求值
 
