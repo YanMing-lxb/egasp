@@ -88,6 +88,19 @@ def test_release_rejects_incomplete_or_mismatched_candidate(staged, mutation):
         manifest.verify_release(directory, records, IDENTITY)
 
 
+def test_asset_hash_error_lists_missing_and_extra(tmp_path):
+    directory = tmp_path / "assets"
+    directory.mkdir()
+    (directory / "extra.bin").write_bytes(b"x")
+    with pytest.raises(ValueError) as exc_info:
+        manifest.asset_hashes(directory, "0.3.4")
+    message = str(exc_info.value)
+    assert "缺失" in message
+    assert "多余" in message
+    assert "extra.bin" in message
+    assert "egasp-0.3.4.tar.gz" in message
+
+
 def test_pypi_retry_only_uploads_missing_files(staged, monkeypatch):
     directory, _, _, _ = staged
     wheel = directory / "egasp-0.3.4-py3-none-any.whl"

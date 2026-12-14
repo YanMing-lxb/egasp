@@ -33,6 +33,10 @@ custom_theme = Theme(
 )
 console = Console(theme=custom_theme)
 
+# 子进程输出保留的最近行数；错误详情只回显末尾窗口，避免日志过长。
+_RECENT_LINES_CAP = 20
+_ERROR_DETAIL_LINES = 8
+
 
 # ======================
 # 工具函数
@@ -107,7 +111,7 @@ def run_command(
             text=True,
             bufsize=1,
             encoding=encoding,
-            errors="ignore",
+            errors="replace",
             cwd=cwd,
             env=env,
         )
@@ -148,7 +152,7 @@ def run_command(
                 if line:
                     console.print(f"[dim]{line.strip()}[/]")
                     recent_lines.append(line.strip())
-                    if len(recent_lines) > 20:
+                    if len(recent_lines) > _RECENT_LINES_CAP:
                         recent_lines.pop(0)
 
         if timed_out:
@@ -156,7 +160,8 @@ def run_command(
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                pass
+                _kill_process_tree(process.pid)
+                console.print(f"⚠ 终止后进程仍未退出 (pid={process.pid})", style="warning")
             reader_thread.join(timeout=2)
             console.print(
                 f"✗ {error_msg}: 命令执行超时 / Command timed out after {timeout}s",
@@ -168,7 +173,8 @@ def run_command(
         try:
             process.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            pass
+            _kill_process_tree(process.pid)
+            console.print(f"⚠ 等待进程退出超时，已兜底终止 (pid={process.pid})", style="warning")
 
         if process.returncode == 0:
             duration = time.time() - start_time
@@ -182,7 +188,7 @@ def run_command(
         raise subprocess.CalledProcessError(process.returncode, command, f"退出码: {process.returncode}")
 
     except subprocess.CalledProcessError as exc:
-        detail = " | ".join(recent_lines[-8:])
+        detail = " | ".join(recent_lines[-_ERROR_DETAIL_LINES:])
         if len(detail) > 1200:
             detail = detail[-1200:]
         message = f"✗ {error_msg}: {exc}"
@@ -196,7 +202,7 @@ def run_command(
         console.print(message, style="error", markup=False)
         return False
     except OSError as exc:
-        detail = " | ".join(recent_lines[-8:])
+        detail = " | ".join(recent_lines[-_ERROR_DETAIL_LINES:])
         message = f"✗ {error_msg}: {exc}"
         if detail:
             message += f"\n最近输出: {detail}"

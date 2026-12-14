@@ -35,6 +35,21 @@ def test_branch_ref_is_not_reported_as_semver_outdated() -> None:
     assert "分支跟踪" in note
 
 
+def test_latest_tag_picks_semver_max_when_no_release(monkeypatch) -> None:
+    tags = [
+        {"name": "v0.3.4"},
+        {"name": "v0.10.0"},
+        {"name": "v0.2.9"},
+        {"name": "legacy"},
+    ]
+
+    def fake_api_get(path: str, token: str | None):
+        return [] if "releases/latest" in path else tags
+
+    monkeypatch.setattr(_MODULE, "api_get", fake_api_get)
+    assert _MODULE.latest_tag("some/action", None) == "v0.10.0"
+
+
 def test_collect_references_scans_workflow_and_action_dirs(tmp_path: Path, monkeypatch) -> None:
     workflow_dir = tmp_path / "workflows"
     action_dir = tmp_path / "actions"

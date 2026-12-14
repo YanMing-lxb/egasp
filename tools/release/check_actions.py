@@ -93,14 +93,19 @@ def api_get(path: str, token: str):
 
 
 def latest_tag(slug: str, token: str) -> str | None:
-    """优先取最新 release 标签；没有 release 时回退到首个 tag。"""
+    """优先取最新 release 标签；没有 release 时回退到 semver 最大的 tag。"""
     release = api_get(f"/repos/{slug}/releases/latest", token)
     if release and release.get("tag_name"):
         return release["tag_name"]
-    tags = api_get(f"/repos/{slug}/tags?per_page=1", token)
-    if tags:
-        return tags[0]["name"]
-    return None
+    tags = api_get(f"/repos/{slug}/tags?per_page=100", token)
+    if not tags:
+        return None
+
+    def _sort_key(tag: dict[str, Any]) -> tuple[bool, tuple[int, int, int]]:
+        version = semver_tuple(tag["name"])
+        return (version is not None, version or (-1, -1, -1))
+
+    return max(tags, key=_sort_key)["name"]
 
 
 def semver_tuple(ref: str) -> tuple[int, int, int] | None:

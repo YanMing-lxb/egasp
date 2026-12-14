@@ -69,8 +69,16 @@ def check_identity(report: dict, expected: dict) -> None:
 
 def asset_hashes(directory: Path, version: str) -> dict[str, str]:
     names = release_names(version)
-    if {path.name for path in directory.iterdir()} != names:
-        raise ValueError("Release 资产必须为同一版本的 sdist、wheel 和 Windows 安装器")
+    actual = {path.name for path in directory.iterdir()}
+    missing = sorted(names - actual)
+    extra = sorted(actual - names)
+    if missing or extra:
+        detail = []
+        if missing:
+            detail.append(f"缺失: {', '.join(missing)}")
+        if extra:
+            detail.append(f"多余: {', '.join(extra)}")
+        raise ValueError("发布资产与清单不符（应为同版本 sdist、wheel 和 Windows 安装器）：" + "；".join(detail))
     return {name: digest(directory / name) for name in sorted(names)}
 
 
