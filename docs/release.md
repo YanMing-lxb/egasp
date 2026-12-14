@@ -2,10 +2,12 @@
 
 GitHub Release 分发同一次构建的 Windows x64 安装器、wheel 和源码包。PyPI 接收其中的两个 Python 分发包，WinGet 引用公开的 Windows 安装器。
 
+数据包目前标记为 `private_use_only`。`Release.yml` 的公开发布作业会在提升草稿前强制执行 `uv run python tools/build/check_data_policy.py --public`；本地预检也可手动运行同一命令。若返回非零，必须先取得再分发授权，或按[数据分发口径](data_policy.md)把数据移出公开载荷。
+
 ## 1. 创建候选草稿
 
 1. 运行 `make dryrun`。这会演练构建和无 Office 环境的安装验收，并生成 Actions 工件。只构建 Python 分发包时，用 `make dryrun ARGS=--no-spreadsheet`。
-2. 确认源码版本和提交。用 `git ls-remote origin refs/tags/v<版本>` 检查远端标签。标签已指向其他提交时，先解决版本冲突。确认可发布后运行 `make upload`，标签触发的工作流会构建并创建 GitHub Release 草稿。
+2. 确认源码版本和提交。用 `git ls-remote origin refs/tags/v<版本>` 检查远端标签。标签已指向其他提交时，先解决版本冲突。确认可发布后运行 `make upload`，标签触发的工作流会构建并创建 GitHub Release 草稿；草稿正文由 `tools/release/changelog_notes.py` 从 `CHANGELOG.md` 对应版本章节生成。
 3. 记下成功运行的 ID，将该次运行的 `release-candidate` 工件下载到 `records`，将草稿的三个资产下载到 `assets`。从同一标签检出源码后生成验收模板。
 
 ```powershell

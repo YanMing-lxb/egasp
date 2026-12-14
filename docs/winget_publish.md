@@ -4,10 +4,10 @@
 
 ## 本地预览
 
-根据本地 EXE 生成预览。以下以本地 `0.3.3` 为例，目录可按实际构建结果调整。
+根据本地 EXE 生成预览。以下以本地 `0.4.2` 为例，目录可按实际构建结果调整。
 
 ```powershell
-$version = '0.3.3'
+$version = '0.4.2'
 $tag = "v$version"
 $installer = "dist/egasp-$version-local/installer/egasp-$version-windows-x64.exe"
 $sha = (Get-FileHash $installer -Algorithm SHA256).Hash
@@ -21,7 +21,7 @@ winget validate --manifest "dist/winget-preview/manifests/y/YanMing-lxb/EGASP/$v
 
 1. 完成 GitHub Release 晋升，从该次运行的 `verified-release` 工件取得对应 EXE 的 SHA-256。
 2. 用正式版本和验收哈希运行 `uv run --no-project python tools/release/winget.py $tag dist/winget --sha256 $sha`。生成器会下载公开 EXE 并比对哈希。用 `winget validate --manifest` 校验生成的版本目录。
-3. 在测试机验证交互安装、静默安装和卸载。仅测试 CLI 和 PATH 时，可用 `--silent --custom '/TASKS=clipath'`。
+3. 在测试机用 `winget install --manifest <清单目录>` 验证默认静默安装和终端安装说明，再验证交互安装和卸载。仅测试 CLI 和 PATH 时，可用 `--silent --custom '/TASKS=clipath'`。
 4. 将 `manifests/y/YanMing-lxb/EGASP/<版本>/` 下四份 YAML 提交到 `microsoft/winget-pkgs`，跟进审核。首版合并后可用 `winget show --id YanMing-lxb.EGASP --exact --source winget` 检查索引。
 
 ## 后续自动更新

@@ -6,7 +6,7 @@
 
 1. 从 [GitHub Releases](https://github.com/YanMing-lxb/egasp/releases) 下载 `egasp-<版本>-windows-x64.exe`。手动核验时，用 `Get-FileHash` 与该版本晋升运行的 `verified-release` 工件中的 `SHA256SUMS` 比对。
 2. 保存工作并退出准备使用 EGASP 的宿主，以及已加载 EGASP 的宿主。运行安装器，分别选择 Excel、WPS 和是否将 CLI 加入当前用户的 PATH。
-3. 重启表格软件，在单元格输入 `=EGASP("rho","vf",50%,25)`，预期结果为 `1071.11`。在功能区选择 **EGASP → 表格帮助** 打开离线双语指南。也可直接打开安装目录中的 `addin/EGASP-Spreadsheet-Help.html`。
+3. 重启表格软件，在单元格输入 `=EGASP("rho","vf",50%,25)`，预期结果为 `1064.73`。在功能区选择 **EGASP → 表格帮助** 打开离线双语指南。也可直接打开安装目录中的 `addin/EGASP-Spreadsheet-Help.html`。
 
 若公式显示 `#NAME?`，请确认 `EGASP.xlam` 已启用。
 
@@ -21,7 +21,12 @@
 
 勾选 PATH 后，在新终端运行 `egasp --version` 验证。也可以从开始菜单打开 EGASP 或运行安装目录中的 `addin/egasp.exe`。查到多个同名命令时，用 `Get-Command egasp -All` 确认路径。
 
+入库后，WinGet 默认静默安装，在终端显示下载进度和安装说明。需要选择安装任务时可使用 `--interactive` 打开向导。安装器在静默模式下将本机的宿主配置和检测结果写入日志。
+
 ```powershell
+# 入库后，默认静默安装
+winget install --id YanMing-lxb.EGASP --exact
+
 # 入库后，使用 WinGet 打开交互安装向导
 winget install --id YanMing-lxb.EGASP --exact --interactive
 

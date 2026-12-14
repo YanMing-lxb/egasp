@@ -2,107 +2,95 @@
 
 本页适用于通过 `import egasp` 调用物性的 Python 程序。Excel / WPS 的 `EGASP(...)` 是工作表公式，参数和返回值见[表格公式参考](spreadsheet_functions.md)。命令行用法见[快速入门](quickstart.md)。
 
+## 数据源选择
+
+| 数据源 | 选择方式 | 说明 |
+|---|---|---|
+| `EGW-TP5`（默认） | `EGASP()`、`compile_tp5_mixture()`、`compile_mixture(..., "tp5")` | 21 × 176 网格，0–100 vol%，-50–125 °C |
+| `EGW-SR1` | `EGASP(dataset="sr1")`、`compile_mixture(..., "sr1")` | 同一套 21 × 176 数组；源表只覆盖 10–90 vol%、-35–125 °C，表外为 NaN；10/90 vol% 端点有 1e-3 vol% 吸附 |
+
+两个数据源使用相同的 `property_names = ("rho", "mu", "cp", "k", "h")`、数组形状、dtype、相态/质量编码和按名取物性接口。默认始终是 `tp5`。
+
 ## 选择入口
 
 | 需要计算什么 | 使用 |
 |---|---|
-| 固定体积分数下的密度、比热容、焓、导热系数、动力黏度 | `compile_mixture(volume_fraction)` 后调用单项方法或 `evaluate(T)` |
-| 给定温度与质量分数或体积分数，一次查询全部结果 | `props(query_temp, query_type, query_value)` |
-| 只查冰点、沸点，或换算质量分数与体积分数 | `fb_props(query, query_type)` |
-| 已知固定浓度溶液的焓，需要反查温度 | `mixture.temperature_from_h(h)` |
+| 固定体积浓度下的密度、黏度、比热容、导热系数、焓 | `compile_mixture(vol_pct, dataset="tp5")` 后按 `property_names` 取 |
+| 给定温度与质量分数或体积分数，一次查询全部结果 | `EGASP().props(query_temp, query_type, query_value)` |
+| 只查冰点、沸点，或换算质量分数与体积分数 | `fb_props(query, query_type, dataset="tp5")` |
+| 批量读取原始运行时数组、质量分级、相态 | `TP5Runtime()` 或 `SR1Runtime()` |
 
-浓度参数用小数分数。例如 `0.5` 表示 50%，`50` 会越界。五项温度相关物性按体积分数 0.10–0.90 查表，温度表覆盖 −35 至 125 °C。各物性的实际温区随浓度变化。冰点、沸点和浓度换算使用另一张表，输入基准对应的浓度范围约为 0–0.95。
+浓度参数有两个口径：`EGASP.prop()` / `props()` / `fb_props()` 用 **0–1 小数分数**（`0.5` 表示 50%）；`compile_mixture()` 用 **0–100 体积百分数**（`50.0` 表示 50%）。体积浓度范围 0–1（或 0–100），温度范围 -50–125 °C，超出即抛 `PropertyOutOfRangeError`。相态无效（冻结或沸腾）或表外节点返回 `NaN`。
 
 ## 固定浓度求值
 
-`compile_mixture(concentration, temp_unit="C")` 返回一个 `CompiledEGMixture`。第一个参数是**体积分数**。温度单位可用 `"C"` 或 `"K"`，也接受大小写不敏感的 `"celsius"` 和 `"kelvin"`。相同体积分数和单位的编译结果会缓存。
+`compile_mixture(vol_pct, dataset="tp5")` 接受 0–100 的体积百分数，返回 `CompiledMixture`；如果手里是 0–1 小数分数，用 `compile_mixture_fraction(fraction, dataset)`，避免把 0.5 当成 0.5 vol%。相同 `(dataset, vol_pct)` 命中 LRU 缓存；节点之间沿浓度方向线性插值。
 
 ```python
 import numpy as np
-from egasp import compile_mixture
+from egasp import compile_mixture, compile_tp5_mixture
 
-mixture = compile_mixture(0.5)
-rho = mixture.rho(25.0)                    # 1071.11 kg/m³
-temps = np.array([20.0, 25.0, 30.0])
-rho, cp, h, k, mu = mixture.evaluate(temps) # 每项是长度为 3 的数组
-temperature = mixture.temperature_from_h(mixture.h(25.0))  # 约 25 °C
+tp5 = compile_tp5_mixture(50.0)  # 默认 TP5
+sr1 = compile_mixture(50.0, "sr1")  # SR-1，同一套成员
 
-mixture_k = compile_mixture(0.5, "K")
-rho_k = mixture_k.rho(298.15)              # 同一工况的密度
+values = dict(zip(tp5.property_names, tp5.evaluate(25.0)))
+rho = values["rho"]  # TP5 1064.73 kg/m³
+sr1_rho = dict(zip(sr1.property_names, sr1.evaluate(25.0)))["rho"]  # SR-1 1071.11 kg/m³
+temps = np.array([0.0, 25.0, 50.0])
+rho_arr = tp5.rho(temps)  # 一维数组
 ```
 
-| 方法 | 输入与返回 |
+| 成员 | 输入与返回 |
 |---|---|
-| `rho(T)`、`cp(T)`、`h(T)`、`k(T)`、`mu(T)` | 标量返回 `float`，一维数组返回同长度的数组。按各属性自己的有效温区检查。 |
-| `evaluate(T)` | 标量返回形状 `(5,)` 的数组，一维数组返回 `(5, N)`。行顺序为 **rho、cp、h、k、mu**，使用五项物性的公共温区。 |
-| `temperature_from_h(h)` | 按焓反查温度，支持标量和一维数组，返回编译时所选的温度单位。输入焓须在 `hmin` 至 `hmax` 内。 |
-| `drho_dT(T)`、`dcp_dT(T)`、`dh_dT(T)`、`dk_dT(T)`、`dmu_dT(T)` | 返回查询温度所在插值区间的斜率，支持标量和一维数组。单位为相应物性的单位每 K。 |
+| `dataset` | `"tp5"` 或 `"sr1"` |
+| `property_names` | `("rho", "mu", "cp", "k", "h")` |
+| `evaluate(T)` | 标量返回 `(5,)`，一维数组返回 `(5, N)`；顺序按 `property_names`；温度超出 -50–125 °C 抛 `PropertyOutOfRangeError`，NaN/Inf 抛 `InvalidInputError` |
+| `rho(T)`、`mu(T)`、`cp(T)`、`k(T)`、`h(T)` | 标量返回 `float`，数组返回同长度数组 |
+| `property(name)` | 返回该物性的 `(176,)` 表，副本 |
+| `quality`、`phase` | 每个温度节点的质量分级与相态代码 |
 
-`Tmin`、`Tmax` 是该混合物五项物性的公共温区。它们和 `freezing_point`、`boiling_point` 均采用 `mixture.temp_unit`。浓度可以通过 `volume_fraction` 和 `mass_fraction` 读取，数据表中的缺值可能返回 `None`。
+物性与单位：
 
-| 物性代码 | 物性 | 单位 |
+| 名称 | 物性 | 单位 |
 |---|---|---|
 | `rho` | 密度 | kg/m³ |
-| `cp` | 比热容 | J/(kg·K) |
-| `h` | 焓，相对于物性表参考点 | J/kg |
-| `k` | 导热系数 | W/(m·K) |
 | `mu` | 动力黏度 | Pa·s |
+| `cp` | 比热容 | J/(kg·K) |
+| `k` | 导热系数 | W/(m·K) |
+| `h` | 相对焓，0 °C 为零点 | J/kg |
 
-### 重复批量计算
-
-`evaluate_into(T, out)` 将五项结果写入预分配的 `(5, N)` 数组。`mu_into(T, out)` 只写入黏度，输出数组长度为 `N`。同一规模反复计算时也可以复用 `PropertyWorkspace`，并通过 `workspace.rho` 等属性分别读出结果。
-
-```python
-from egasp import compile_mixture
-import numpy as np
-
-mixture = compile_mixture(0.5)
-temps = np.linspace(20.0, 40.0, 100)
-out = np.empty((5, temps.size), dtype=np.float64)
-mixture.evaluate_into(temps, out)
-
-workspace = mixture.make_workspace(temps.size)
-mixture.update_into(temps, workspace)
-# workspace.update(mixture, temps) 等效
-```
-
-## 质量分数、冰点和沸点
-
-这三个函数可以从 `egasp` 直接导入，也可以通过 `EGASP()` 实例调用。
-
-| 调用 | 返回 |
-|---|---|
-| `prop(temp, conc, egp_key, temp_unit="C")` | 给定**体积分数**与物性代码，返回一项物性。支持标量或一维温度数组。 |
-| `props(query_temp, query_type="volume", query_value=0.5, temp_unit="C")` | 给定一个温度及浓度，返回九元组 **`(mass, volume, freezing, boiling, rho, cp, k, mu, h)`**。冰点、沸点与输入温度采用同一单位。 |
-| `fb_props(query, query_type="volume")` | 返回 **`(mass, volume, freezing, boiling)`**。只需要浓度，冰点与沸点固定返回摄氏度。 |
-
-`query_type` 接受 `"volume"` / `"v"` 和 `"mass"` / `"m"`。使用 `props()` 时，质量分数先换算为体积分数，再检查五项物性的体积分数范围。缺失的冰点或沸点可能返回 `None`，`fb_props()` 的浓度换算结果也可能缺值。
+## 全量查询
 
 ```python
-from egasp import fb_props, props
+from egasp import EGASP, props, fb_props
 
-mass, volume, freezing, boiling = fb_props(0.3, "mass")  # volume 约 0.277
-mass, volume, freezing, boiling, rho, cp, k, mu, h = props(
-    298.15, "mass", 0.3, temp_unit="K"
-)
+mass, volume, freezing, boiling, rho, cp, k, mu, h = props(25.0, "volume", 0.5)
+mass, volume, freezing, boiling = fb_props(0.5, "volume")
+
+eg_sr1 = EGASP(dataset="sr1")
+sr1_result = eg_sr1.props(25.0, "volume", 0.5)
 ```
 
-## 异常
+`props()` 的返回顺序固定为 `(mass, volume, freezing, boiling, rho, cp, k, mu, h)`；`temp_unit="K"` 时温度输入与冻/沸点输出都用开尔文。`fb_props()` 只做浓度换算与冻/沸点查询，不检查温度；SR-1 在 96–100 vol% 无相界数据，冻/沸点返回 `None`。
 
-所有库异常都继承 `EGASPError`。如果只关心越界，可以捕获 `PropertyOutOfRangeError` 并读取其 `value`、`lo`、`hi` 和 `param`。
-
-| 异常 | 常见原因 |
-|---|---|
-| `PropertyOutOfRangeError` | 浓度、温度或焓超出有效范围。 |
-| `InvalidInputError` | 输入温度或焓含 NaN / Inf，或单位、浓度基准、物性代码无效。 |
-| `MissingPropertyDataError` | 所求物性缺少可用数据，或整张冰点、沸点数据表缺失。 |
-| `CompilationError` | 编译浓度为非有限值，或物性表未通过编译检查。 |
+## 原始运行时表
 
 ```python
-from egasp import PropertyOutOfRangeError, compile_mixture
+from egasp.data.egw_tp5 import TP5Runtime
+from egasp.data.egw_sr1 import SR1Runtime
 
-try:
-    compile_mixture(0.5).rho(150)
-except PropertyOutOfRangeError as exc:
-    print(f"{exc.param} {exc.value} 超出 {exc.lo}–{exc.hi}")
+rt = TP5Runtime()
+rt.at(50.0, 25.0)  # 五物性 dict；浓度可为 0–100 任意值
+rt.h_from_cp(50.0, 25.0)  # 从 0 °C 积分 cp，严格能量平衡用此路径
+rt.quality(0.0, 1.0, "rho")
+rt.phase_limits(65.0)  # (freezing_c, boiling_c)
+
+sr1 = SR1Runtime()
+sr1.at(50.0, 25.0)  # SR-1 同样按名返回；表外为 NaN
 ```
+
+`TP5Runtime` / `SR1Runtime` 不再提供 `derived()` 方法；数据包也不带 `..._derived.npz` sidecar。需要 `nu/alpha/Pr` 时用 `rho/mu/cp/k` 按定义现算，不进入主适配层契约。
+
+SR-1 的 10/90 vol% 端点会在节点 `1e-3 vol%` 内吸附到单行，避免质量↔体积往返误差落到空列；节点之间若一端相态无效，插值结果保守返回 NaN，不做单边重归一化。包内 `runtime_reader.RuntimeTable.sample()` / `h_from_cp()` 使用相同的吸附规则。
+
+异常：`InvalidInputError`（NaN/Inf、非法枚举）、`PropertyOutOfRangeError`（浓度或温度越界）。`RuntimeAdapter.mass_fraction()` / `volume_fraction()` 对 NaN/Inf 抛 `InvalidInputError`，超出 0–100 vol% 或 0–1 质量分数抛 `ValueError`。

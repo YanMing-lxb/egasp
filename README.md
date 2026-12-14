@@ -1,4 +1,4 @@
-# EGASP — DOWTHERM SR-1 水溶液物性计算
+# EGASP — 乙二醇水溶液物性计算（TP5 / SR-1）
 
 计算乙二醇水溶液的**密度、比热容、焓、导热系数、动力黏度**，并给出冰点、沸点，支持质量浓度与体积浓度相互换算。提供 Python 库、命令行（CLI）以及 Windows 下的 Excel / WPS 表格加载项三种使用方式。
 
@@ -9,10 +9,11 @@
 
 ## 特性
 
-- **高性能批量求值**：固定浓度一次性编译物性表（LRU 缓存），NumPy 融合求值，一次调用拿到五属性数组。
-- **双温度单位**：摄氏度 / 开尔文，单位偏移在编译期烘焙，热路径不做逐元素换算。
-- **焓值反解**：由焓值安全反查温度，编译阶段校验焓值单调性。
-- **明确异常体系**：数据缺失、超范围、NaN/Inf 等输入抛出明确异常，核心库不调用 `sys.exit`。
+- **双数据源**：默认 `EGW-TP5 0.1.15`；`EGASP(dataset="sr1")` 或 `compile_mixture(..., "sr1")` 切换到 `EGW-SR1 0.1.4`。两者使用同一套运行时数组名、形状、dtype 和按名取物性接口；`nu/alpha/Pr` 不入包，按需由 `rho/mu/cp/k` 现算。
+- **按名取物性**：固定浓度表 `property_names` 明确为 `rho/mu/cp/k/h`，禁止位置索引。
+- **双温度单位**：摄氏度 / 开尔文；`prop()` 在入口做单位换算。
+- **质量分级**：每个节点带 `supported/limited/extrapolated/no_data/not_applicable`，不做隐式区间推断。
+- **明确异常体系**：超范围、NaN/Inf、相态无效等输入抛出明确异常或返回 NaN，核心库不调用 `sys.exit`。
 - **多端可用**：Python 库、交互式 / 非交互 CLI（表格与 JSON 输出）、Windows x64 Excel / WPS 加载项。
 
 ## 快速上手
@@ -27,13 +28,18 @@ uv add egasp
 
 ```python
 import numpy as np
-from egasp import compile_mixture
+from egasp import EGASP, compile_mixture, compile_tp5_mixture
 
-cm = compile_mixture(0.5)          # 体积浓度 50%，摄氏度
-rho = cm.rho(25)                   # 密度 kg/m³，≈ 1071.11
-rho_arr, cp_arr, h_arr, k_arr, mu_arr = cm.evaluate(np.linspace(-30, 120, 1000))
-T_back = cm.temperature_from_h(191045.0)   # 焓反解温度，≈ 25.0 °C
+cm = compile_tp5_mixture(50.0)  # 默认 TP5，体积浓度 50%，摄氏度
+rho = dict(zip(cm.property_names, cm.evaluate(25.0)))["rho"]  # kg/m³，≈ 1064.73
+sr1 = compile_mixture(50.0, "sr1")  # SR-1，同一套接口
+sr1_rho = dict(zip(sr1.property_names, sr1.evaluate(25.0)))["rho"]  # ≈ 1071.11
+
+eg_sr1 = EGASP(dataset="sr1")
+eg_sr1.prop(25.0, 0.5, "rho")
 ```
+
+注意两个浓度入口的单位不同：`EGASP.prop()` / `props()` / `fb_props()` 接收 **0–1 小数分数**，而 `compile_mixture()` 接收 **0–100 体积百分数**；`compile_mixture(0.5)` 是 0.5 vol%，不是 50 vol%。
 
 ### 命令行（CLI）
 
@@ -41,7 +47,8 @@ T_back = cm.temperature_from_h(191045.0)   # 焓反解温度，≈ 25.0 °C
 
 ```powershell
 egasp --version
-egasp --format json 25                       # 体积浓度 50%，25 °C，JSON 输出
+egasp --format json 25                       # 默认 TP5，体积浓度 50%，25 °C，JSON 输出
+egasp -d sr1 25                              # 使用 SR-1 数据源
 egasp -qt mass -qv 0.3 10 20 30              # 质量浓度 30%，多温度查询
 egasp -u K 298.15                            # 开尔文输入（298.15 K = 25 °C）
 egasp                                        # 不带参数进入交互模式
@@ -55,7 +62,7 @@ egasp                                        # 不带参数进入交互模式
 =EGASP("rho","vf",50%,25)
 ```
 
-预期结果 `1071.11`。安装包同时提供 CLI，并内置私有 Python 运行时；没有兼容的 Office 宿主时仍可使用命令行。
+预期结果 `1064.73`。表格加载项默认使用 EGW-TP5；SR-1 通过 Python / CLI 的 `dataset="sr1"` 选择。安装包同时提供 CLI，并内置私有 Python 运行时；没有兼容的 Office 宿主时仍可使用命令行。
 
 ## 安装与分发
 
@@ -71,6 +78,7 @@ egasp                                        # 不带参数进入交互模式
 - [CLI 与 Python 快速入门](docs/quickstart.md)
 - [Python API 参考](docs/api_reference.md)
 - [Excel / WPS 公式参考](docs/spreadsheet_functions.md)
+- [数据分发口径](docs/data_policy.md)
 
 ## 开发与发布
 
@@ -103,6 +111,7 @@ Windows 安装器通过 pyOpenVBA 从源码生成加载项，打包机无需安�
 
 ## 数据范围与来源
 
-- 温度节点：`-35 ~ 125 °C`，步长 5 °C（开尔文模式 238.15 ~ 398.15 K）。
-- 浓度节点：体积 / 质量分数 `0.1 ~ 0.9`，非节点值沿浓度方向双线性插值。
-- 物性数据来源：[Dowtherm SR-1 / Ethylene Glycol 物性表](https://www.glycolsales.com.au/dowtherm/dowtherm-sr-1/)。
+- 默认数据源：`EGW-TP5`，21 × 176 网格（0–100 vol%，-50–125 °C，1 °C 步长），覆盖 0–100 vol%。
+- 可选数据源：`EGW-SR1`，同一套 21 × 176 运行时数组；源表只覆盖 10–90 vol%、-35–125 °C，未覆盖格为 NaN，不做外推。0/5/95/100 vol% 的物性行无数据，但 0 vol% 的冰/沸点锚点保留。
+- 质量↔体积统一用 20 °C 端点密度公式；两者 `h` 均以 0 °C 为 0。
+- 物性数据来源：[Dowtherm SR-1 / Ethylene Glycol 物性表](https://www.glycolsales.com.au/dowtherm/dowtherm-sr-1/)；TP5 为基于文献拟合的网格，SR-1 为冻结表。

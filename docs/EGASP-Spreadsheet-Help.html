@@ -123,7 +123,7 @@
         <div class="example">
           <p>第一条公式</p>
           <pre><code>=EGASP("rho","vf",0.5,25)</code></pre>
-          <p>50% 体积分数，25 °C · <span class="result">1071.11 kg/m³</span></p>
+          <p>50% 体积分数，25 °C · <span class="result">1064.73 kg/m³</span></p>
         </div>
       </header>
       <div class="sections" role="group" aria-label="帮助栏目" hidden>
@@ -145,7 +145,7 @@
             <tr><td><code>unit</code></td><td><code>"C"</code>（默认）或 <code>"K"</code>。此参数决定输入温度和冰点、沸点的输出单位。</td></tr>
           </tbody>
         </table></div>
-        <p class="note">省略中间参数时保留它两侧的分隔符。<code>=EGASP("tb","vf",0.5,,"K")</code> 中的 <code>,,</code> 略过温度，返回 <strong>380.59 K</strong>。如果软件使用分号分隔参数，写成 <code>=EGASP("tb";"vf";0.5;;"K")</code>，数值的小数点按软件的区域设置输入。</p>
+        <p class="note">省略中间参数时保留它两侧的分隔符。<code>=EGASP("tb","vf",0.5,,"K")</code> 中的 <code>,,</code> 略过温度，返回 <strong>380.79 K</strong>。如果软件使用分号分隔参数，写成 <code>=EGASP("tb";"vf";0.5;;"K")</code>，数值的小数点按软件的区域设置输入。</p>
       </section>
       <section id="zh-properties" class="content">
         <h2>物性代码</h2>
@@ -163,12 +163,12 @@
             <tr><td><code>vf</code></td><td>体积分数</td><td>0–1</td><td class="aliases"><code>vol</code>、<code>phi</code>、<code>volume</code>、<code>volume_fraction</code>、<code>volume_concentration</code></td></tr>
           </tbody>
         </table></div>
-        <p>焓相对于同浓度物性表的参考点。分数结果可直接参与下一条公式，也可用单元格百分比格式显示。</p>
+        <p>相对焓以 0 °C 为参考点。分数结果可直接参与下一条公式，也可用单元格百分比格式显示。</p>
       </section>
       <section id="zh-patterns" class="content">
         <h2>常用公式</h2>
         <div class="patterns">
-          <div class="pattern"><h3>查询冰点</h3><pre><code>=EGASP("tf","vf",0.5)</code></pre><p>50% 体积分数的冰点为 <strong>−37 °C</strong>。</p></div>
+          <div class="pattern"><h3>查询冰点</h3><pre><code>=EGASP("tf","vf",0.5)</code></pre><p>50% 体积分数的冰点为 <strong>−37.49 °C</strong>。</p></div>
           <div class="pattern"><h3>换算浓度</h3><pre><code>=EGASP("vf","mf",0.3)</code></pre><p>30% 质量分数对应体积分数 <strong>0.277</strong>。设置为百分比格式可显示 27.7%。</p></div>
           <div class="pattern"><h3>引用参数单元格</h3><pre><code>=EGASP("rho",$B$1,$B$2,A5)</code></pre><p>B1 填 <code>mf</code>，B2 填 <code>30%</code>，A 列填各行温度。向下填充即可逐行计算。</p></div>
           <div class="pattern"><h3>横向计算多项物性</h3><pre><code>=EGASP(C$4,$B$1,$B$2,$A5)</code></pre><p>C4、D4 分别填 <code>cp</code>、<code>h</code>。从 C5 向右、向下填充。</p></div>
@@ -185,7 +185,7 @@
             <tr><td><code>#N/A</code></td><td>数据表中缺少该工况的值。</td></tr>
           </tbody>
         </table></div>
-        <p class="note">温度输入范围为 −35 至 125 °C（238.15 至 398.15 K）。密度、比热容、焓、导热系数和黏度使用体积分数 10% 至 90% 的表，实际可用温区随物性和浓度变化。冰点、沸点和浓度换算的表覆盖 0% 至 95%。</p>
+        <p class="note">五项基础物性的温度节点覆盖 −50 至 125 °C（223.15 至 398.15 K）。密度、比热容、焓、导热系数和黏度使用体积分数 0% 至 100% 的表，实际可用温区随物性和浓度变化。冰点、沸点和浓度换算的表覆盖 0% 至 100%。</p>
       </section>
     </article>
     <article id="en" class="wrap language" lang="en" aria-labelledby="en-title">
@@ -198,7 +198,7 @@
         <div class="example">
           <p>Your first formula</p>
           <pre><code>=EGASP("rho","vf",0.5,25)</code></pre>
-          <p>50% by volume at 25 °C · <span class="result">1071.11 kg/m³</span></p>
+          <p>50% by volume at 25 °C · <span class="result">1064.73 kg/m³</span></p>
         </div>
       </header>
       <div class="sections" role="group" aria-label="Help topics" hidden>
@@ -220,7 +220,7 @@
             <tr><td><code>unit</code></td><td><code>"C"</code> (default) or <code>"K"</code>, for the input temperature and for freezing and boiling point results.</td></tr>
           </tbody>
         </table></div>
-        <p class="note">Keep both separators when skipping a middle argument. In <code>=EGASP("tb","vf",0.5,,"K")</code>, <code>,,</code> skips the temperature argument and the result is <strong>380.59 K</strong>. If your app uses semicolons, use <code>=EGASP("tb";"vf";0.5;;"K")</code> and enter numbers with your locale’s decimal mark.</p>
+        <p class="note">Keep both separators when skipping a middle argument. In <code>=EGASP("tb","vf",0.5,,"K")</code>, <code>,,</code> skips the temperature argument and the result is <strong>380.79 K</strong>. If your app uses semicolons, use <code>=EGASP("tb";"vf";0.5;;"K")</code> and enter numbers with your locale’s decimal mark.</p>
       </section>
       <section id="en-properties" class="content">
         <h2>Property codes</h2>
@@ -238,12 +238,12 @@
             <tr><td><code>vf</code></td><td>Volume fraction</td><td>0–1</td><td class="aliases"><code>vol</code>, <code>phi</code>, <code>volume</code>, <code>volume_fraction</code>, <code>volume_concentration</code></td></tr>
           </tbody>
         </table></div>
-        <p>Enthalpy is relative to the data table’s reference point at the same concentration. Pass a fraction directly to another formula or format its cell as a percentage.</p>
+        <p>Relative enthalpy is referenced to 0 °C. Pass a fraction directly to another formula or format its cell as a percentage.</p>
       </section>
       <section id="en-patterns" class="content">
         <h2>Common formulas</h2>
         <div class="patterns">
-          <div class="pattern"><h3>Find the freezing point</h3><pre><code>=EGASP("tf","vf",0.5)</code></pre><p>At 50% by volume, the freezing point is <strong>−37 °C</strong>.</p></div>
+          <div class="pattern"><h3>Find the freezing point</h3><pre><code>=EGASP("tf","vf",0.5)</code></pre><p>At 50% by volume, the freezing point is <strong>−37.49 °C</strong>.</p></div>
           <div class="pattern"><h3>Convert a concentration</h3><pre><code>=EGASP("vf","mf",0.3)</code></pre><p>30% by mass gives a volume fraction of <strong>0.277</strong>. Percentage formatting displays 27.7%.</p></div>
           <div class="pattern"><h3>Use cell references</h3><pre><code>=EGASP("rho",$B$1,$B$2,A5)</code></pre><p>Put <code>mf</code> in B1 and <code>30%</code> in B2. Put temperatures in column A and fill the formula down.</p></div>
           <div class="pattern"><h3>Query several properties</h3><pre><code>=EGASP(C$4,$B$1,$B$2,$A5)</code></pre><p>Put <code>cp</code> in C4 and <code>h</code> in D4. Start in C5, then fill across and down.</p></div>
@@ -260,7 +260,7 @@
             <tr><td><code>#N/A</code></td><td>The data table has no value for the requested conditions.</td></tr>
           </tbody>
         </table></div>
-        <p class="note">Input temperatures span −35 to 125 °C (238.15 to 398.15 K). Density, specific heat, enthalpy, thermal conductivity, and viscosity use a 10% to 90% volume fraction table, with narrower temperature ranges for some properties and concentrations. Freezing point, boiling point, and concentration conversions use a 0% to 95% table.</p>
+        <p class="note">The five base properties span −50 to 125 °C (223.15 to 398.15 K). Density, specific heat, enthalpy, thermal conductivity, and viscosity use a 0% to 100% volume fraction table, with narrower temperature ranges for some properties and concentrations. Freezing point, boiling point, and concentration conversions use a 0% to 100% table.</p>
       </section>
     </article>
   </main>

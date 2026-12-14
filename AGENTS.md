@@ -2,7 +2,7 @@
 
 ## 开始前
 
-1. 先跑基线：`uv run --with ruff ruff check src tools tests` 与 `uv run pytest -q`；
+1. 先跑基线：`uv run --locked ruff check src tools tests`、`uv run --locked ruff format --check src tools tests` 与 `uv run pytest -q`；
    不要凭记忆判断行为或格式是否通过。
 2. 确认本次只做哪一类：行为修复 / Python 3.15 迁移 / pathlib 现代化 / 纯风格清理；
    行为修复不要夹带风格轮次，反之亦然。
@@ -24,12 +24,10 @@
 ```
 src/egasp/            # 运行时包：内核、CLI、数据、版本与日志配置
   data/               # 乙二醇物性表与图标等数据资源
-  locale/             # i18n：templates/*.pot 与 <locale>/LC_MESSAGES/*.po/.mo
 addin/                # 表格加载项的 VBA 模块与功能区 XML
 tools/
   shared/             # 路径/版本常量、console、性能计时、命令执行等公共件
   build/             # 多尺寸 ICO、Excel/WPS 加载项与安装器
-  i18n/              # Babel 四命令封装（pot / add-lang / update / mo）
   release/           # 标签推送与守卫、dry_run 触发、本地 wheel 安装、CI action 版本检查
 tests/
   unit/  cli/  integration/  regressions/   # 分层标记由 conftest.py 按目录自动打
@@ -43,10 +41,7 @@ tests/
 - **异常与退出码收口**：内核数据缺失 / 超范围 / NaN 时 `raise` 明确异常
   （`PropertyOutOfRangeError` / `InvalidInputError`），不在库内 `sys.exit`；
   退出码只在 `__main__.py` 顶层统一返回。
-- **i18n 工具链是 Babel，不是 GNU gettext 外部脚本**：`.pot/.po/.mo` 的抽取、init、
-  update、编译均走 `pybabel`（封装在 `tools/i18n/babel.py`，配置 `babel.cfg`，
-  依赖 `babel>=2.18.0`）；当前源码尚未接入 `set_language('domain')`，`pot` 等命令
-  无 domain 时按设计退出 1。文档表述不要把整套 i18n 笼统称作 gettext 工具链。
+- **当前版本不包含翻译链**：`src/egasp` 没有 `set_language('domain')` 调用，`tools/i18n`、`babel.cfg`、`src/egasp/locale` 与 Babel 开发依赖已移除；不要再恢复半成品 i18n 目标。需要国际化时按 gettext/Babel 正式接入并补 smoke test。
 - **运行时依赖保持精简**：第三方 `toml` 已由标准库 `tomllib` / `json` 替代，
   不得再加回运行时依赖；未使用的第三方包先确认无引用再移除。
 - 注释与日志以中文为主；对外命令行输出保持极简、表格对齐。
@@ -54,19 +49,21 @@ tests/
 
 ## 常用工具入口
 
-- i18n 语言包：`tools/i18n/babel.py`（`make pot / add-lang / update / mo`）。
 - 打包：`make build`（Excel/WPS 安装程序）、`make icon`（重生成多尺寸 ICO）、
   `make whl`（sdist + wheel）、`make release-build`（安装程序与 Python 分发包）。
 - 发布辅助：`make dryrun` 触发 Release 工作流 dry_run（只构建不发布）；
   `make actions` 检查 CI action 版本（`ARGS=--apply` 升级 semver 引用）；
   `make upload` 打标签并推送；`make inswhl` 安装当前版本的本地 wheel，`ARGS=--check` 只检查。
+- 发布说明：`uv run python tools/release/changelog_notes.py v0.4.2` 提取
+  `CHANGELOG.md` 对应章节；`make upload` 仍是打标签入口。
 
 ## 验证
 
 以下命令在 `.venv` 解释器下执行（等价 `uv run …`），不要用系统 Python：
 
 ```powershell
-uv run --with ruff ruff check src tools tests
+uv run --locked ruff check src tools tests
+uv run --locked ruff format --check src tools tests
 uv run python -m compileall -q src/egasp
 uv run pytest -q
 uv run python -m egasp --version
