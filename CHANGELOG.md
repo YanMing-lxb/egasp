@@ -101,7 +101,13 @@
 - `run_command()` 解码由 `ignore` 改为 `replace`，等待/线程 join 超时兜底终止并告警；日志保留与截取条数提为命名常量。
 - 发布资产清单不符时分别列出缺失与多余文件；无 release 回退标签时按 semver 取最大版本，不再取标签列表首项。
 - Release 各 job 开启 uv 缓存；`pypa/gh-action-pypi-publish` 钉到 `v1.14.3`；actionlint 固定 Go `1.26`；PyPI 上传前复校公开数据策略。
-- 本批不动物性表数值与回归基准；测试由 229 增至 239 个用例。
+- 编译切片构造直接取相邻两浓度列源表行，不再经 `property()` 整行拷贝后只留两行；最近温度节点索引提到物性循环外计算一次；`CompiledMixture` 缓存物性名→行号映射，取代线性 `.index()` 查找。
+- CLI 核心实例改为在 `main()` 内按所选 dataset 惰性构造；通用异常兜底补一行用户可见提示，详细栈仍只进日志。
+- `upload.py` / `manifest.py` / `ci_dryrun.py` 的 git/gh 子进程输出解码补 `errors="replace"`；`ci_dryrun --interval` 接线到初始发现轮询，消除两处轮询间隔口径；`spreadsheet_bridge.py` 嵌入包缺成员给出明确构建错误，版本/JSON 自检输出解码容错。
+- 焓参考基准校验容差提为命名常量 `_H_REFERENCE_TOL`，参考温度改有限性+容差判断；API 参考与适配器 docstring 写明两层异常口径：上层越界 `PropertyOutOfRangeError`，原始适配器有限越界裸 `ValueError`。
+- 预留熵 `s` 通道（thermo 第 1 列）在编译切片与质量/包络查询处补注释：当前 `property_names` 不导出 `s`。
+- 待核验（本批不改代码与数据包 hash）：包内 `runtime_reader.py` 元数据密度缺失回退与 npz 缺键收口、方程层 `nu/alpha/Pr` 分母为零保护、两份 reader 类体合并；release-drafter 死配置与 VBA `*ForTest` 钩子发布策略仍待拍板。
+- 本批不改动物性表数值与回归基准；测试保持 239 个用例通过。
 
 ### 构建与安装
 
