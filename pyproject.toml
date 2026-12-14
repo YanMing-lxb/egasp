@@ -56,11 +56,12 @@ egasp = "egasp:main"
 # ------------------------------------------------------------------------------
 [project.optional-dependencies]
 dev = [
-    "babel>=2.18.0",
+    "jsonschema>=4.26.0",
     "packaging>=26.4",
     "pillow>=13.0.0",
     "pyopenvba>=6.6.0",
     "pytest>=9.2.0",
+    "ruff>=0.17.7",
     "setuptools>=84.2.1",
 ]
 
@@ -81,19 +82,25 @@ include = ["egasp*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-# 分发包收录应用图标和编译译文。翻译模板留在源码树供构建使用。
+# 分发包收录应用图标；数据包目录随包分发，翻译链不在当前版本。
 "egasp" = [
     "data/egasp.ico",
-    "locale/**/*.mo",
+    "data/egw-tp5/*",
+    "data/egw-tp5/equation/*",
+    "data/egw-tp5/tables/runtime/*",
+    "data/egw-sr1/*",
+    "data/egw-sr1/equation/*",
+    "data/egw-sr1/tables/runtime/*",
 ]
 
 [dependency-groups]
 dev = [
-    "babel>=2.18.0",
+    "jsonschema>=4.26.0",
     "packaging>=26.4",
     "pillow>=13.0.0",
     "pyopenvba>=6.6.0",
     "pytest>=9.2.0",
+    "ruff>=0.17.7",
     "setuptools>=84.2.1",
 ]
 
