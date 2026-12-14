@@ -34,7 +34,7 @@ jobs:
         uses: ./.github/actions/set-utf8
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           python-version: "3.15.2"
@@ -43,7 +43,10 @@ jobs:
         run: uv sync --locked --dev
 
       - name: Lint (ruff, target-version=py315)
-        run: uv run --locked --with ruff ruff check src tools tests
+        run: uv run --locked ruff check src tools tests
+
+      - name: Format check (ruff)
+        run: uv run --locked ruff format --check src tools tests
 
       - name: Run tests (pytest on 3.15)
         # 失败回显全部警告：3.15 的 DeprecationWarning 是迁移哨兵
@@ -57,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: false
