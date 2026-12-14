@@ -81,6 +81,7 @@ class CompiledMixture:
     quality: np.ndarray  # (5, 176) int8
     phase: np.ndarray  # (176,) int8
     valid: np.ndarray  # (5, 176) bool，相邻两浓度列保守有效掩码
+    _name_index: dict[str, int]  # property_names 到行号的缓存映射
 
     def evaluate(self, T: float | np.ndarray) -> np.ndarray:
         arr = np.asarray(T, dtype=np.float64)
@@ -94,18 +95,19 @@ class CompiledMixture:
         flat = arr.reshape(-1)
         out = np.empty((len(self.property_names), flat.size), dtype=np.float64)
         phase_bad = self.phase == 1
+        # 最近温度节点只依赖温度数组，与物性无关，循环外计算一次。
+        j = np.clip(np.argmin(np.abs(self.T_C[None, :] - flat[:, None]), axis=1), 0, len(self.T_C) - 1)
         for k in range(len(self.property_names)):
             out[k] = np.interp(flat, self.T_C, self.table[k])
-            j = np.clip(np.argmin(np.abs(self.T_C[None, :] - flat[:, None]), axis=1), 0, len(self.T_C) - 1)
             out[k][~self.valid[k][j] | phase_bad[j]] = np.nan
         if not shape:
             return out[:, 0]
         return out.reshape((len(self.property_names), *shape))
 
     def property(self, name: str) -> np.ndarray:
-        if name not in self.property_names:
+        if name not in self._name_index:
             raise KeyError(name)
-        return self.table[self.property_names.index(name)].copy()
+        return self.table[self._name_index[name]].copy()
 
     def rho(self, T: float | np.ndarray) -> float | np.ndarray:
         return self._one("rho", T)
@@ -162,10 +164,10 @@ def _compile_cached(dataset: str, vol_pct: float) -> CompiledMixture:
     runtime = get_runtime(dataset)
     i0, i1, f = runtime._vol_bracket(vol_pct)  # noqa: SLF001 - 同包适配层内部索引
     names = runtime.property_names
-    table = np.stack(
-        [(1.0 - f) * runtime.property(name)[i0] + f * runtime.property(name)[i1] for name in names],
-        axis=0,
-    )
+    # 直接取相邻两浓度列的源表行，避免 property() 整行拷贝后只留两行。
+    table = np.empty((len(names), len(runtime.T_C)), dtype=np.float64)
+    for _name, k in runtime._index.items():  # noqa: SLF001
+        table[k] = (1.0 - f) * runtime._values[i0, k, :] + f * runtime._values[i1, k, :]  # noqa: SLF001
     quality_rows = []
     valid_rows = []
     for name in names:
@@ -173,6 +175,7 @@ def _compile_cached(dataset: str, vol_pct: float) -> CompiledMixture:
             k = runtime._index[name]  # noqa: SLF001
             quality_rows.append(np.maximum(runtime._quality[i0, :, k], runtime._quality[i1, :, k]))  # noqa: SLF001
             valid_rows.append(runtime._valid[i0, :, k] & runtime._valid[i1, :, k])  # noqa: SLF001
+        # h 走 thermo 第 0 列；第 1 列对应预留的熵 s，当前 property_names 不导出 s。
         elif name in ("h", "s"):
             k = 0 if name == "h" else 1
             quality_rows.append(np.maximum(runtime._thermo_quality[i0, :, k], runtime._thermo_quality[i1, :, k]))  # noqa: SLF001
@@ -194,4 +197,5 @@ def _compile_cached(dataset: str, vol_pct: float) -> CompiledMixture:
         quality=quality,
         phase=phase,
         valid=valid,
+        _name_index={name: i for i, name in enumerate(names)},
     )
