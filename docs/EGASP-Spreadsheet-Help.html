@@ -139,9 +139,9 @@
           <thead><tr><th scope="col">参数</th><th scope="col">如何填写</th></tr></thead>
           <tbody>
             <tr><td><code>hOut</code></td><td>要查询的物性代码，例如密度 <code>"rho"</code>。代码和别名均不区分大小写。</td></tr>
-            <tr><td><code>basis</code></td><td><code>"vf"</code> 表示体积分数（默认，别名 <code>volume</code>、<code>v</code>），<code>"mf"</code> 表示质量分数（别名 <code>mass</code>、<code>m</code>）。</td></tr>
-            <tr><td><code>conc</code></td><td>输入小数分数。单元格里的 <code>0.5</code> 和 <code>50%</code> 等价。</td></tr>
-            <tr><td><code>temp</code></td><td>密度、比热容、焓、导热系数和黏度需要温度。查询 <code>tf</code>、<code>tb</code>、<code>mf</code> 或 <code>vf</code> 时可省略。</td></tr>
+            <tr><td><code>basis</code></td><td><code>"vf"</code> 表示体积分数（省略或留空时默认，别名 <code>volume</code>、<code>v</code>），<code>"mf"</code> 表示质量分数（别名 <code>mass</code>、<code>m</code>）。</td></tr>
+            <tr><td><code>conc</code></td><td>必填，输入小数分数。单元格里的 <code>0.5</code> 和 <code>50%</code> 等价。</td></tr>
+            <tr><td><code>temp</code></td><td>可选。所有物性均可省略，缺省按 25 °C 计算（K 模式为 298.15 K）。</td></tr>
             <tr><td><code>unit</code></td><td><code>"C"</code>（默认）或 <code>"K"</code>。此参数决定输入温度和冰点、沸点的输出单位。</td></tr>
           </tbody>
         </table></div>
@@ -168,6 +168,7 @@
       <section id="zh-patterns" class="content">
         <h2>常用公式</h2>
         <div class="patterns">
+          <div class="pattern"><h3>缺省温度查询</h3><pre><code>=EGASP("rho","vf",0.5)</code></pre><p>省略温度时按 <strong>25 °C</strong> 计算，密度为 <strong>1064.73 kg/m³</strong>。</p></div>
           <div class="pattern"><h3>查询冰点</h3><pre><code>=EGASP("tf","vf",0.5)</code></pre><p>50% 体积分数的冰点为 <strong>−37.49 °C</strong>。</p></div>
           <div class="pattern"><h3>换算浓度</h3><pre><code>=EGASP("vf","mf",0.3)</code></pre><p>30% 质量分数对应体积分数 <strong>0.277</strong>。设置为百分比格式可显示 27.7%。</p></div>
           <div class="pattern"><h3>引用参数单元格</h3><pre><code>=EGASP("rho",$B$1,$B$2,A5)</code></pre><p>B1 填 <code>mf</code>，B2 填 <code>30%</code>，A 列填各行温度。向下填充即可逐行计算。</p></div>
@@ -214,9 +215,9 @@
           <thead><tr><th scope="col">Argument</th><th scope="col">What to enter</th></tr></thead>
           <tbody>
             <tr><td><code>hOut</code></td><td>The output property code, such as <code>"rho"</code> for density. Codes and aliases are case-insensitive.</td></tr>
-            <tr><td><code>basis</code></td><td><code>"vf"</code> for volume fraction (default; aliases <code>volume</code>, <code>v</code>) or <code>"mf"</code> for mass fraction (aliases <code>mass</code>, <code>m</code>).</td></tr>
-            <tr><td><code>conc</code></td><td>A fractional concentration. Enter <code>0.5</code> or <code>50%</code> for the same value.</td></tr>
-            <tr><td><code>temp</code></td><td>Required for density, specific heat, enthalpy, thermal conductivity, and viscosity. Optional for <code>tf</code>, <code>tb</code>, <code>mf</code>, and <code>vf</code>.</td></tr>
+            <tr><td><code>basis</code></td><td><code>"vf"</code> for volume fraction (default when omitted or blank; aliases <code>volume</code>, <code>v</code>) or <code>"mf"</code> for mass fraction (aliases <code>mass</code>, <code>m</code>).</td></tr>
+            <tr><td><code>conc</code></td><td>Required. A fractional concentration. Enter <code>0.5</code> or <code>50%</code> for the same value.</td></tr>
+            <tr><td><code>temp</code></td><td>Optional. Available for every property; when omitted it defaults to 25 °C (298.15 K in K mode).</td></tr>
             <tr><td><code>unit</code></td><td><code>"C"</code> (default) or <code>"K"</code>, for the input temperature and for freezing and boiling point results.</td></tr>
           </tbody>
         </table></div>
@@ -243,6 +244,7 @@
       <section id="en-patterns" class="content">
         <h2>Common formulas</h2>
         <div class="patterns">
+          <div class="pattern"><h3>Query at the default temperature</h3><pre><code>=EGASP("rho","vf",0.5)</code></pre><p>When the temperature is omitted it defaults to <strong>25 °C</strong>; density is <strong>1064.73 kg/m³</strong>.</p></div>
           <div class="pattern"><h3>Find the freezing point</h3><pre><code>=EGASP("tf","vf",0.5)</code></pre><p>At 50% by volume, the freezing point is <strong>−37.49 °C</strong>.</p></div>
           <div class="pattern"><h3>Convert a concentration</h3><pre><code>=EGASP("vf","mf",0.3)</code></pre><p>30% by mass gives a volume fraction of <strong>0.277</strong>. Percentage formatting displays 27.7%.</p></div>
           <div class="pattern"><h3>Use cell references</h3><pre><code>=EGASP("rho",$B$1,$B$2,A5)</code></pre><p>Put <code>mf</code> in B1 and <code>30%</code> in B2. Put temperatures in column A and fill the formula down.</p></div>
