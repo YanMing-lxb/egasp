@@ -4,7 +4,7 @@ from math import isfinite
 
 from egasp import fb_props
 from egasp.compiled import compile_tp5_mixture
-from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
+from egasp.exceptions import EGASPError, InvalidInputError, PropertyOutOfRangeError
 from egasp.validate import TEMP_MAX, TEMP_MIN, clamp_or_raise, validate_concentration
 
 ABI_VERSION = 2
@@ -48,3 +48,9 @@ def evaluate_property(
         return INVALID_ARGUMENT, None
     except PropertyOutOfRangeError:
         return OUT_OF_RANGE, None
+    except EGASPError:
+        # 其余库内异常（如数据包损坏）统一收口为内部错误，避免穿透 ABI。
+        return INTERNAL_ERROR, None
+    except Exception:
+        # 未预期异常兜底：表格端拿到稳定的内部错误码，而非崩溃。
+        return INTERNAL_ERROR, None

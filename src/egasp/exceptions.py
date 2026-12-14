@@ -30,3 +30,7 @@ class InvalidInputError(EGASPError):
     def __init__(self, message: str, *, value: Any | None = None) -> None:
         self.value = value
         super().__init__(message)
+
+
+class RuntimeDataError(EGASPError):
+    """运行时数据包缺失、损坏或数组契约不符（库内部状态错误，非用户输入非法）。"""

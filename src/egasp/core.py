@@ -14,6 +14,7 @@ import numpy as np
 from egasp.compiled import compile_mixture, get_runtime, normalize_dataset
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 from egasp.validate import (
+    FRACTION_EPS,
     TEMP_MAX,
     TEMP_MIN,
     check_finite,
@@ -82,7 +83,7 @@ class EGASP:
         temp_unit = normalize_temp_unit(temp_unit)
         temp_offset = 273.15 if temp_unit == "K" else 0.0
         celsius = round(query_temp - temp_offset, 6)
-        query_temp = clamp_or_raise(celsius, TEMP_MIN, TEMP_MAX, param="温度") + temp_offset
+        clamp_or_raise(celsius, TEMP_MIN, TEMP_MAX, param="温度")
 
         mass, volume, freezing, boiling = self.fb_props(query_value, query_type=query_type)
         validate_concentration(volume)
@@ -123,8 +124,9 @@ class EGASP:
             mass = validate_concentration(float(query))
             volume = runtime.volume_fraction(mass) / 100.0
 
-        if volume < 0.0 or volume > 1.0:
+        if volume < -FRACTION_EPS or volume > 1.0 + FRACTION_EPS:
             raise PropertyOutOfRangeError(volume, 0.0, 1.0, param="浓度 (volume)")
+        volume = min(1.0, max(0.0, volume))
         freezing, boiling = runtime.phase_limits(volume * 100.0)
         freezing = None if not np.isfinite(freezing) else float(freezing)
         boiling = None if not np.isfinite(boiling) else float(boiling)

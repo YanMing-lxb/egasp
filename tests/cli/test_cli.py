@@ -168,3 +168,23 @@ def test_cli_mass_out_of_domain() -> None:
     with pytest.raises(SystemExit) as exc:
         main(["-qt", "m", "-qv", "1.01", "25"])
     assert exc.value.code == 2
+
+
+def test_cli_json_volume_to_mass_conversion_consistent(capsys: pytest.CaptureFixture[str]) -> None:
+    """体积入口：记录中 volume 为输入口径，mass 为换算口径（行为冻结）。"""
+    main(["--format", "json", "-qt", "v", "-qv", "0.5", "25"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["query"]["concentration_type"] == "volume"
+    rec = payload["results"][0]
+    assert rec["volume"] == pytest.approx(0.5)
+    assert rec["mass"] == pytest.approx(0.5272704841435676, abs=1e-6)
+
+
+def test_cli_json_mass_to_volume_conversion_consistent(capsys: pytest.CaptureFixture[str]) -> None:
+    """质量入口：记录中 mass 为输入口径，volume 为换算口径（行为冻结）。"""
+    main(["--format", "json", "-qt", "m", "-qv", "0.5272704841435676", "25"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["query"]["concentration_type"] == "mass"
+    rec = payload["results"][0]
+    assert rec["mass"] == pytest.approx(0.5272704841435676, abs=1e-6)
+    assert rec["volume"] == pytest.approx(0.5, abs=1e-6)

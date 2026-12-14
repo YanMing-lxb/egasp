@@ -6,7 +6,9 @@ import egasp.spreadsheet_bridge as bridge
 from egasp import fb_props, props
 from egasp.compiled import compile_tp5_mixture
 from egasp.data.egw_tp5 import TP5Runtime
+from egasp.exceptions import RuntimeDataError
 from egasp.spreadsheet_bridge import (
+    INTERNAL_ERROR,
     INVALID_ARGUMENT,
     OUT_OF_RANGE,
     SUCCESS,
@@ -91,3 +93,19 @@ def test_phase_point_without_value_returns_status(monkeypatch):
     )
     assert evaluate_property(6, 1, 0.5, 25, 1) == (OUT_OF_RANGE, None)
     assert evaluate_property(7, 1, 0.5, 25, 1) == (OUT_OF_RANGE, None)
+
+
+def test_runtime_data_error_returns_internal(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeDataError("corrupt payload")
+
+    monkeypatch.setattr(bridge, "fb_props", boom)
+    assert evaluate_property(6, 1, 0.5, 25, 1) == (INTERNAL_ERROR, None)
+
+
+def test_unexpected_exception_returns_internal(monkeypatch):
+    def boom(*args, **kwargs):
+        raise KeyError("missing node")
+
+    monkeypatch.setattr(bridge, "compile_tp5_mixture", boom)
+    assert evaluate_property(1, 1, 0.5, 25, 1) == (INTERNAL_ERROR, None)

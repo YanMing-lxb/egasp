@@ -160,7 +160,12 @@ def print_single_table(result: dict[str, Any], unit: str) -> None:
 
 
 def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit: str) -> None:
-    """多温度查询结果 — 单张 rich 表格 + 固定属性脚注。"""
+    """多温度查询结果 — 单张 rich 表格 + 固定属性脚注。
+
+    脚注展示的是与输入口径相对的换算口径：用户按体积浓度查询时，
+    脚注列出换算后的质量浓度（mass×100）；按质量浓度查询时列出
+    换算后的体积浓度（volume×100）。标签与数值始终对应，请勿互换。
+    """
     normalized = normalize_query_type(query_type)
     conc_label = "质量浓度" if normalized == "volume" else "体积浓度"
     conc_value = results[0]["mass"] * 100 if normalized == "volume" else results[0]["volume"] * 100

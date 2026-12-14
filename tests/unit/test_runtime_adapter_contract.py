@@ -9,7 +9,7 @@ import pytest
 
 from egasp.data.egw_sr1 import SR1Runtime
 from egasp.data.egw_tp5 import TP5Runtime
-from egasp.exceptions import InvalidInputError
+from egasp.exceptions import EGASPError, InvalidInputError, RuntimeDataError
 
 RUNTIMES = (TP5Runtime, SR1Runtime)
 
@@ -110,5 +110,13 @@ def test_corrupt_values_shape_is_rejected(tmp_path, monkeypatch) -> None:
     np.savez(runtime, **payload)
     monkeypatch.delenv(TP5Runtime._ENV_VAR, raising=False)
 
-    with pytest.raises(ValueError, match="values shape mismatch"):
+    with pytest.raises(RuntimeDataError, match="values shape mismatch") as exc:
         TP5Runtime(package=package)
+    assert isinstance(exc.value, EGASPError)
+
+
+def test_missing_package_is_runtime_data_error(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv(TP5Runtime._ENV_VAR, raising=False)
+    with pytest.raises(RuntimeDataError) as exc:
+        TP5Runtime(package=tmp_path / "does-not-exist")
+    assert isinstance(exc.value, EGASPError)

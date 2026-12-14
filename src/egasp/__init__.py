@@ -22,6 +22,7 @@ from egasp.exceptions import (
     EGASPError,
     InvalidInputError,
     PropertyOutOfRangeError,
+    RuntimeDataError,
 )
 from egasp.version import __version__
 
@@ -63,6 +64,7 @@ __all__ = [
     "EGASPError",
     "InvalidInputError",
     "PropertyOutOfRangeError",
+    "RuntimeDataError",
     "SR1Runtime",
     "TP5Runtime",
     "__version__",

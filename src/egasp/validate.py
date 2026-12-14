@@ -17,6 +17,8 @@ CONC_MAX: Final[float] = 1.0
 # 相界锚点覆盖的浓度范围
 FB_CONC_MIN: Final[float] = 0.0
 FB_CONC_MAX: Final[float] = 1.0
+# 质量↔体积分数往返换算的浮点容差：端点附近 ulp 偏差在此范围内吸附回 [0,1]。
+FRACTION_EPS: Final[float] = 1e-12
 TEMP_MIN: Final[float] = -50.0
 TEMP_MAX: Final[float] = 125.0
 

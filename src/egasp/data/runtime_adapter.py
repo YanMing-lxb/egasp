@@ -12,10 +12,10 @@ from pathlib import Path
 
 import numpy as np
 
-from egasp.exceptions import InvalidInputError
+from egasp.data import _runtime_core as core
+from egasp.exceptions import InvalidInputError, RuntimeDataError
 from egasp.validate import check_finite
 
-_VOL_SNAP = 1e-3
 _EXPECTED_PROPERTIES = ("rho", "mu", "cp", "k", "h")
 
 
@@ -48,10 +48,19 @@ class RuntimeAdapter:
         root = Path(os.environ.get(self._ENV_VAR, package or default))
         runtime = root / "tables" / "runtime"
         if not runtime.exists():
-            raise FileNotFoundError(f"{self._LABEL} runtime package not found: {root}")
+            raise RuntimeDataError(f"{self._LABEL} runtime package not found: {root}")
         self.package = root
+        try:
+            self._init_payload(runtime, root)
+        except RuntimeDataError:
+            raise
+        except (FileNotFoundError, OSError, KeyError, ValueError, json.JSONDecodeError) as exc:
+            raise RuntimeDataError(f"{self._LABEL} 数据包损坏或契约不符: {exc}") from exc
+
+    def _init_payload(self, runtime: Path, root: Path) -> None:
+        """读取并校验运行时数据包；构造期裸异常由 ``__init__`` 收口为 RuntimeDataError。"""
         self.metadata = json.loads((runtime / self._METADATA).read_text(encoding="utf-8"))
-        self.model = json.loads((root / "equation" / "model.json").read_text(encoding="utf-8"))
+        model = json.loads((root / "equation" / "model.json").read_text(encoding="utf-8"))
         with np.load(runtime / self._RUNTIME_NPZ) as data:
             self.vol_pct = np.array(data["vol_pct"], dtype=np.float64)
             self.mass_pct = np.array(data["mass_pct"], dtype=np.float64)
@@ -64,7 +73,7 @@ class RuntimeAdapter:
             self._quality = np.array(data["quality_class"], dtype=np.int8)
             self._thermo_valid = np.array(data["thermo_valid"], dtype=bool)
             self._thermo_quality = np.array(data["thermo_quality_class"], dtype=np.int8)
-        surface = self.model.get("phase_surface", {})
+        surface = model.get("phase_surface", {})
         try:
             self.freezing_c = np.asarray(surface["freezing_c"], dtype=np.float64)
             self.boiling_c = np.asarray(surface["boiling_c"], dtype=np.float64)
@@ -116,13 +125,13 @@ class RuntimeAdapter:
     def mass_fraction(self, vol_pct: float | np.ndarray) -> float | np.ndarray:
         """体积分数（0–100 vol%）→ 质量分数（0–1）。"""
         phi = _fraction_array(vol_pct, name="体积分数", upper=100.0) / 100.0
-        mass = phi * self.rho_eg20 / (phi * self.rho_eg20 + (1.0 - phi) * self.rho_w20)
+        mass = core.mass_fraction(phi, self.rho_w20, self.rho_eg20)
         return float(mass) if mass.ndim == 0 else mass
 
     def volume_fraction(self, mass: float | np.ndarray) -> float | np.ndarray:
         """质量分数（0–1）→ 体积分数（0–100 vol%）。"""
         m = _fraction_array(mass, name="质量分数", upper=1.0)
-        volume = 100.0 * m * self.rho_w20 / (self.rho_eg20 * (1.0 - m) + m * self.rho_w20)
+        volume = core.volume_fraction(m, self.rho_w20, self.rho_eg20)
         return float(volume) if volume.ndim == 0 else volume
 
     # -- 表取值 -----------------------------------------------------------
@@ -137,15 +146,7 @@ class RuntimeAdapter:
             raise InvalidInputError(f"体积分数必须是有限数值，得到 {vol_pct!r}")
         if value < self.vol_pct[0] or value > self.vol_pct[-1]:
             raise ValueError(f"vol_pct {value} outside [{self.vol_pct[0]}, {self.vol_pct[-1]}]")
-        i1 = int(np.searchsorted(self.vol_pct, value, side="left"))
-        i1 = min(max(i1, 1), len(self.vol_pct) - 1)
-        i0 = i1 - 1
-        if abs(value - self.vol_pct[i0]) <= _VOL_SNAP:
-            return i0, i0, 0.0
-        if abs(value - self.vol_pct[i1]) <= _VOL_SNAP:
-            return i1, i1, 0.0
-        f = (value - self.vol_pct[i0]) / (self.vol_pct[i1] - self.vol_pct[i0])
-        return i0, i1, float(f)
+        return core.vol_bracket(self.vol_pct, value)
 
     def phase_limits(self, vol_pct: float) -> tuple[float, float]:
         """任意体积分数的物理冻点 / 沸点（线性插值相界锚点）。"""
@@ -169,30 +170,58 @@ class RuntimeAdapter:
             raise KeyError(f"unknown property {name!r}; expected one of {self.property_names}")
         return self._values[:, self._index[name], :].copy()
 
+    def _prop_valid(self, name: str) -> np.ndarray:
+        """返回 (n_vol, n_t) 物性有效布尔；h 走热焓有效列，其余走 property_valid。"""
+        if name in ("rho", "mu", "cp", "k"):
+            return self._valid[:, :, self._index[name]]
+        if name == "h":
+            return self._thermo_valid[:, :, 0]
+        return np.zeros((len(self.vol_pct), len(self.T_C)), dtype=bool)
+
+    def _node_valid(self, name: str, i0: int, i1: int, j: int) -> bool:
+        """相邻两浓度列在节点 j 处都有效时才保守判为有效。"""
+        valid = self._prop_valid(name)
+        return bool(valid[i0, j] and valid[i1, j])
+
     def at(self, vol_pct: float, T: float) -> dict[str, float]:
-        """任意体积分数的五物性；先跨浓度线性插值，再在 1 °C 网格内插值。"""
+        """任意体积分数的五物性；先跨浓度线性插值，再在 1 °C 网格内插值。
+
+        相态无效或物性无效格返回 NaN，不依赖源表数值是否填了哨兵值。
+        """
         temp = float(check_finite(T, param="温度"))
         if temp < self.T_C[0] or temp > self.T_C[-1]:
             raise ValueError(f"T {temp} outside [{self.T_C[0]}, {self.T_C[-1]}]")
         i0, i1, f = self._vol_bracket(vol_pct)
+        j = int(np.argmin(np.abs(self.T_C - temp)))
+        phase_ok = bool(self._phase[i0, j] == 0 and self._phase[i1, j] == 0)
         out = {}
         for name, k in self._index.items():
             y = (1.0 - f) * self._values[i0, k, :] + f * self._values[i1, k, :]
-            out[name] = float(np.interp(temp, self.T_C, y))
+            value = float(np.interp(temp, self.T_C, y))
+            out[name] = value if (phase_ok and self._node_valid(name, i0, i1, j)) else float("nan")
         return out
 
     def at_many(self, vol_pct: float, T: np.ndarray) -> dict[str, np.ndarray]:
-        """任意体积分数、批量温度的五物性；返回 dict[str, ndarray]。"""
+        """任意体积分数、批量温度的五物性；返回 dict[str, ndarray]。
+
+        无效温度节点按相邻两浓度列保守掩码置 NaN。
+        """
         i0, i1, f = self._vol_bracket(vol_pct)
         t = np.asarray(T, dtype=np.float64)
         if not np.all(np.isfinite(t)):
             raise InvalidInputError("温度数组中包含 NaN/Inf")
         if t.size and (t.min() < self.T_C[0] or t.max() > self.T_C[-1]):
             raise ValueError(f"T outside [{self.T_C[0]}, {self.T_C[-1]}]")
-        return {
-            name: np.interp(t, self.T_C, (1.0 - f) * self._values[i0, k, :] + f * self._values[i1, k, :])
-            for name, k in self._index.items()
-        }
+        phase_ok = (self._phase[i0, :] == 0) & (self._phase[i1, :] == 0)
+        j = np.clip(np.argmin(np.abs(self.T_C[None, :] - t[:, None]), axis=1), 0, len(self.T_C) - 1)
+        out = {}
+        for name, k in self._index.items():
+            y = (1.0 - f) * self._values[i0, k, :] + f * self._values[i1, k, :]
+            raw = np.interp(t, self.T_C, y)
+            valid = self._prop_valid(name)
+            node_ok = (valid[i0, :] & valid[i1, :]) & phase_ok
+            out[name] = np.where(node_ok[j], raw, np.nan)
+        return out
 
     def h_interp(self, vol_pct: float, T: float) -> float:
         """直接插值运行时 h；严格能量平衡请用 h_from_cp。"""
@@ -207,13 +236,7 @@ class RuntimeAdapter:
         if temp > self.T_C[-1] or temp < self.T_C[0]:
             raise ValueError(f"T {temp} outside [{self.T_C[0]}, {self.T_C[-1]}]")
         cp = (1.0 - f) * self._values[i0, self._index["cp"], :] + f * self._values[i1, self._index["cp"], :]
-        if temp > 0:
-            xs = np.concatenate(([0.0], self.T_C[(self.T_C > 0) & (self.T_C < temp)], [temp]))
-        else:
-            xs = np.concatenate(([temp], self.T_C[(self.T_C > temp) & (self.T_C < 0)], [0.0]))
-        ys = np.interp(xs, self.T_C, cp)
-        area = float(np.trapezoid(ys, xs))
-        return area if temp > 0 else -area
+        return core.cp_integral(self.T_C, cp, temp)
 
     def quality(self, vol_pct: float, T: float, prop: str) -> str:
         """返回指定物性在最近温度节点的质量分级名称；跨浓度取较差档。"""
@@ -257,9 +280,4 @@ class RuntimeAdapter:
             valid = self._thermo_valid[:, :, k]
         else:
             return np.full((len(self.vol_pct), 2), np.nan)
-        out = np.full((len(self.vol_pct), 2), np.nan)
-        for i in range(len(self.vol_pct)):
-            ok = valid[i] & (quality[i] <= int(limit))
-            if ok.any():
-                out[i] = [float(self.T_C[ok].min()), float(self.T_C[ok].max())]
-        return out
+        return core.quality_envelope(self.vol_pct, self.T_C, quality, valid, int(limit))

@@ -80,6 +80,7 @@ class CompiledMixture:
     table: np.ndarray  # (5, 176)，按 property_names 排列
     quality: np.ndarray  # (5, 176) int8
     phase: np.ndarray  # (176,) int8
+    valid: np.ndarray  # (5, 176) bool，相邻两浓度列保守有效掩码
 
     def evaluate(self, T: float | np.ndarray) -> np.ndarray:
         arr = np.asarray(T, dtype=np.float64)
@@ -92,8 +93,11 @@ class CompiledMixture:
         shape = arr.shape
         flat = arr.reshape(-1)
         out = np.empty((len(self.property_names), flat.size), dtype=np.float64)
+        phase_bad = self.phase == 1
         for k in range(len(self.property_names)):
             out[k] = np.interp(flat, self.T_C, self.table[k])
+            j = np.clip(np.argmin(np.abs(self.T_C[None, :] - flat[:, None]), axis=1), 0, len(self.T_C) - 1)
+            out[k][~self.valid[k][j] | phase_bad[j]] = np.nan
         if not shape:
             return out[:, 0]
         return out.reshape((len(self.property_names), *shape))
@@ -161,18 +165,23 @@ def _compile_cached(dataset: str, vol_pct: float) -> CompiledMixture:
         axis=0,
     )
     quality_rows = []
+    valid_rows = []
     for name in names:
         if name in ("rho", "mu", "cp", "k"):
             k = runtime._index[name]  # noqa: SLF001
             quality_rows.append(np.maximum(runtime._quality[i0, :, k], runtime._quality[i1, :, k]))  # noqa: SLF001
+            valid_rows.append(runtime._valid[i0, :, k] & runtime._valid[i1, :, k])  # noqa: SLF001
         elif name in ("h", "s"):
             k = 0 if name == "h" else 1
             quality_rows.append(np.maximum(runtime._thermo_quality[i0, :, k], runtime._thermo_quality[i1, :, k]))  # noqa: SLF001
+            valid_rows.append(runtime._thermo_valid[i0, :, k] & runtime._thermo_valid[i1, :, k])  # noqa: SLF001
         else:
             quality_rows.append(np.full(len(runtime.T_C), 4, dtype=np.int8))
+            valid_rows.append(np.zeros(len(runtime.T_C), dtype=bool))
     quality = np.stack(quality_rows, axis=0)
+    valid = np.stack(valid_rows, axis=0)
     phase = np.maximum(runtime._phase[i0], runtime._phase[i1])  # noqa: SLF001
-    for arr in (table, quality, phase):
+    for arr in (table, quality, phase, valid):
         arr.flags.writeable = False
     return CompiledMixture(
         dataset=dataset,
@@ -182,4 +191,5 @@ def _compile_cached(dataset: str, vol_pct: float) -> CompiledMixture:
         table=table,
         quality=quality,
         phase=phase,
+        valid=valid,
     )
