@@ -29,7 +29,8 @@ from egasp.validate import (
 from egasp.version import __project_name__, __version__
 
 logger = logging.getLogger("egasp")
-eg = EGASP()  # 初始化核心计算类实例
+# 核心实例在 main() 内按所选 dataset 构造，避免 import 阶段冗余实例化。
+eg: EGASP | None = None
 console = Console()  # 模块级复用同一 Console 实例
 
 # ---------------------------------------------------------------------------
@@ -497,6 +498,7 @@ def main(argv: list[str] | None = None) -> int:
         return 130
     except Exception:
         logger.exception("内部错误:")
+        console.print("[red]内部错误：详情见日志（加 -vb 可查看调试输出）[/red]")
         return 2
 
 
