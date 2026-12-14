@@ -11,13 +11,13 @@ from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 # 有效域常量（CLI / 内核 / Excel 层共用，避免多处硬编码）
 # ---------------------------------------------------------------------------
 
-# 五物性表节点覆盖的体积浓度范围（rho/cp/h/k/mu 插值域）
-CONC_MIN: Final[float] = 0.1
-CONC_MAX: Final[float] = 0.9
-# fb 表（冰点 / 沸点 / 质量↔体积换算）覆盖的浓度范围
+# TP5 物性表覆盖的浓度与温度范围
+CONC_MIN: Final[float] = 0.0
+CONC_MAX: Final[float] = 1.0
+# 相界锚点覆盖的浓度范围
 FB_CONC_MIN: Final[float] = 0.0
-FB_CONC_MAX: Final[float] = 0.95
-TEMP_MIN: Final[float] = -35.0
+FB_CONC_MAX: Final[float] = 1.0
+TEMP_MIN: Final[float] = -50.0
 TEMP_MAX: Final[float] = 125.0
 
 _VALID_TYPES: Final[dict[str, str]] = {
@@ -48,9 +48,10 @@ def normalize_query_type(query_type: str, default: str = "volume") -> str:
 
     空字符串或合法别名返回规范化值；非法值 raise InvalidInputError。
     """
-    if query_type == "":
+    raw = str(query_type).strip()
+    if raw == "":
         return default
-    key = query_type.lower()
+    key = raw.lower()
     if key not in _VALID_TYPES:
         raise InvalidInputError(f"无效查询类型 '{query_type}'，支持的值: volume/v/mass/m")
     return _VALID_TYPES[key]
@@ -58,9 +59,10 @@ def normalize_query_type(query_type: str, default: str = "volume") -> str:
 
 def validate_prop_key(key: str) -> str:
     """规范化物性 key；非法值 raise InvalidInputError。"""
-    if key not in _PROP_KEY_MAP:
+    raw = str(key).strip().lower()
+    if raw not in _PROP_KEY_MAP:
         raise InvalidInputError(f"无效物性参数 '{key}'，可选值: rho/cp/h/k/mu")
-    return _PROP_KEY_MAP[key]
+    return _PROP_KEY_MAP[raw]
 
 
 def normalize_temp_unit(temp_unit: str) -> str:
@@ -90,15 +92,15 @@ def clamp_or_raise(value: float, lo: float, hi: float, *, param: str = "value") 
 
 
 def validate_concentration(value: float) -> float:
-    """校验五物性体积浓度 ∈ [0.1, 0.9]（小数分数），超范围 raise PropertyOutOfRangeError。"""
+    """校验体积浓度 ∈ [0, 1]（小数分数），超范围 raise PropertyOutOfRangeError。"""
     return clamp_or_raise(value, CONC_MIN, CONC_MAX, param="浓度")
 
 
 def validate_fb_concentration(value: float) -> float:
-    """校验 fb 路径浓度 ∈ [0.0, 0.95]（小数分数），超范围 raise PropertyOutOfRangeError。"""
+    """校验浓度 ∈ [0, 1]（小数分数），超范围 raise PropertyOutOfRangeError。"""
     return clamp_or_raise(value, FB_CONC_MIN, FB_CONC_MAX, param="浓度")
 
 
 def validate_temperature(value: float) -> float:
-    """校验温度 ∈ [-35, 125] °C，超范围 raise PropertyOutOfRangeError。"""
+    """校验温度 ∈ [-50, 125] °C，超范围 raise PropertyOutOfRangeError。"""
     return clamp_or_raise(value, TEMP_MIN, TEMP_MAX, param="温度")

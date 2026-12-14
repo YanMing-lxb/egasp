@@ -24,39 +24,9 @@ class PropertyOutOfRangeError(EGASPError):
         super().__init__(f"{param} {value} 超出有效范围 [{lo}, {hi}]")
 
 
-class MissingPropertyDataError(EGASPError):
-    """数据库在查询区域存在 NaN / None，插值无法进行。"""
-
-    def __init__(
-        self,
-        *,
-        temperature: float | None = None,
-        concentration: float | None = None,
-        prop_key: str | None = None,
-        message: str | None = None,
-    ) -> None:
-        self.temperature = temperature
-        self.concentration = concentration
-        self.prop_key = prop_key
-        parts: list[str] = []
-        if temperature is not None:
-            parts.append(f"温度 {temperature}")
-        if concentration is not None:
-            parts.append(f"浓度 {concentration}")
-        if prop_key is not None:
-            parts.append(f"属性 {prop_key}")
-        loc = ", ".join(parts) if parts else "查询位置"
-        detail = message or f"数据库在 {loc} 存在缺失数据 (NaN)"
-        super().__init__(detail)
-
-
 class InvalidInputError(EGASPError):
     """输入类型或取值非法（例如空字符串、未支持的 mode）。"""
 
     def __init__(self, message: str, *, value: Any | None = None) -> None:
         self.value = value
         super().__init__(message)
-
-
-class CompilationError(EGASPError):
-    """compile_mixture 编译阶段的内部错误。"""
