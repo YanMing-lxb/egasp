@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import sys
 from typing import Any
 
@@ -69,8 +70,8 @@ _TEMP_UNIT_SUFFIX = {"C": "°C", "K": "K"}
 
 
 def _fmt(value: float | None, format_str: str) -> str:
-    """None 统一显示为 N/A，否则按格式串渲染。"""
-    if value is None:
+    """None/NaN/Inf 统一显示为 N/A，否则按格式串渲染。"""
+    if value is None or not math.isfinite(value):
         return "N/A"
     return f"{value:{format_str}}"
 
@@ -81,7 +82,7 @@ def _fmt(value: float | None, format_str: str) -> str:
 
 
 def _conc_value(text: str) -> float:
-    """解析浓度；先按 fb 域（0.00–0.95）做有限性与范围校验，五物性体积域判界在内核统一处理。"""
+    """解析浓度；TP5 浓度范围 0–1（小数分数）。"""
     try:
         value = float(text)
         validate_fb_concentration(value)
@@ -139,10 +140,10 @@ def print_single_table(result: dict[str, Any], unit: str) -> None:
     units = _result_units(unit)
     for left, right in _SINGLE_ROWS:
         left_label, left_unit = _DISPLAY[left]
-        left_value = _fmt(result[left], ".2f" if left != "mu" else ".5f")
+        left_value = _fmt(result[left], ".4e" if left == "mu" else ".2f")
         if right:
             right_label, right_unit = _DISPLAY[right]
-            right_value = _fmt(result[right], ".2f" if right != "mu" else ".5f")
+            right_value = _fmt(result[right], ".4e" if right == "mu" else ".2f")
             table.add_row(
                 left_label,
                 units[left] if left in ("freezing", "boiling") else left_unit,
@@ -198,8 +199,11 @@ def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit:
 
 
 def _clean(value: float | None) -> float | None:
-    """消除浮点尾差（如 0.0033900000000000002），None 保持 None。"""
-    return None if value is None else round(float(value), 6)
+    """消除浮点尾差；None 与 NaN/Inf 统一转为 JSON 的 null。"""
+    if value is None:
+        return None
+    number = float(value)
+    return round(number, 6) if math.isfinite(number) else None
 
 
 def _build_payload(
@@ -227,6 +231,7 @@ def _build_payload(
             }
         )
     return {
+        "dataset": eg.dataset,
         "query": {
             "concentration_type": normalized,
             "concentration": conc,
@@ -234,7 +239,7 @@ def _build_payload(
             "unit": unit,
         },
         "units": _result_units(unit),
-        "results": records if len(records) > 1 else records[0],
+        "results": records,
     }
 
 
@@ -271,13 +276,14 @@ def build_parser() -> argparse.ArgumentParser:
         prog="egasp",
         description=(
             "[i]乙二醇水溶液物性查询：密度/比热容/焓/导热系数/动力粘度，附冰点、沸点。[/]\n"
-            "[i]五物性体积浓度 0.1~0.9，温度 -35~125°C；无参数进入交互模式。[/]"
+            "[i]体积/质量浓度 0~1，温度 -50~125°C；默认数据源 EGW-TP5，可选 SR-1。[/]"
         ),
         formatter_class=RawDescriptionRichHelpFormatter,
         epilog=(
             "示例:\n"
             "  egasp                            # 无参数，进入交互查询\n"
             "  egasp 25                         # 体积浓度 50%，25°C\n"
+            "  egasp -d sr1 25                  # 使用 SR-1 数据源\n"
             "  egasp -qt mass -qv 0.3 10 20 30  # 质量浓度 30%，多温度查询\n"
             "  egasp -u K --format json 298.15  # 开尔文输入，JSON 输出\n"
             "  egasp -vb 25                     # 查询并输出 DEBUG 日志"
@@ -288,6 +294,13 @@ def build_parser() -> argparse.ArgumentParser:
     g_output = parser.add_argument_group("输出选项")
     g_other = parser.add_argument_group("其他")
 
+    g_input.add_argument(
+        "-d",
+        "--dataset",
+        choices=["tp5", "sr1"],
+        default="tp5",
+        help="数据源：tp5 = EGW-TP5（默认）/ sr1 = EGW-SR1",
+    )
     g_input.add_argument(
         "-qt",
         "--query-type",
@@ -302,7 +315,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=_conc_value,
         default=0.5,
         metavar="FRACTION",
-        help="浓度小数分数（五物性体积域 0.1~0.9），0.5 即 50%%，默认 0.5",
+        help="浓度小数分数（0~1），0.5 即 50%%，默认 0.5",
     )
     g_input.add_argument(
         "-u",
@@ -317,7 +330,7 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="*",
         type=_temp_value,
         metavar="TEMP",
-        help="查询温度，可传多个；单温度出双栏表，多温度出多温度表（°C -35~125，K 模式 238.15~398.15）",
+        help="查询温度，可传多个；单温度出双栏表，多温度出多温度表（°C -50~125，K 模式 223.15~398.15）",
     )
 
     g_output.add_argument(
@@ -334,7 +347,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     g_other.add_argument(
-        "--version", "-v", "-V", action="version", version=f"{__project_name__} {__version__}",
+        "--version",
+        "-v",
+        "-V",
+        action="version",
+        version=f"{__project_name__} {__version__}",
         help="显示版本号并退出",
     )
     return parser
@@ -357,6 +374,7 @@ def cli_main(args: argparse.Namespace) -> int:
     console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
     console.print("-----+--------------------------------------------+-----")
     console.print(f"查询类型: {normalize_query_type(args.query_type)}")
+    console.print(f"数据源: {eg.dataset}")
     console.print(f"查询浓度: {args.query_value}（小数分数）")
     console.print(f"查询温度: {args.query_temp} {_TEMP_UNIT_SUFFIX[unit]}")
     console.print("-----+--------------------------------------------+-----")
@@ -390,6 +408,8 @@ def _ask_concentration() -> float:
             return validate_fb_concentration(float(raw))
         except ValueError:
             console.print("[red]浓度必须是数字，请重新输入[/red]")
+        except InvalidInputError as exc:
+            console.print(f"[red]{exc!s}，请重新输入[/red]")
         except PropertyOutOfRangeError as exc:
             console.print(f"[red]{exc!s}，请重新输入[/red]")
 
@@ -404,6 +424,8 @@ def _ask_temperature(unit: str) -> float:
             return temp
         except ValueError:
             console.print("[red]温度必须是数字，请重新输入[/red]")
+        except InvalidInputError as exc:
+            console.print(f"[red]{exc!s}，请重新输入[/red]")
         except PropertyOutOfRangeError as exc:
             console.print(f"[red]{exc!s}，请重新输入[/red]")
 
@@ -449,10 +471,12 @@ def input_main() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """按是否提供参数分发查询。"""
+    global eg
     raw = sys.argv[1:] if argv is None else argv
 
     parser = build_parser()
     args = parser.parse_args(raw)
+    eg = EGASP(dataset=args.dataset)
 
     setup_logger(args.verbose)
 
