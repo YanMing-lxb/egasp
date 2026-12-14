@@ -43,7 +43,7 @@ def identity() -> dict:
     version = re.search(r'^__version__ = "(\d+\.\d+\.\d+)"$', source, re.MULTILINE)
     if version is None:
         raise ValueError("无法读取 EGASP 版本")
-    head = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+    head = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True, errors="replace").strip()
     return {"schema": 2, "version": version[1], "commit": head}
 
 

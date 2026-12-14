@@ -25,6 +25,7 @@ def _git(*args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        errors="replace",
         check=False,
     )
 
@@ -68,7 +69,7 @@ def upload() -> None:
         console.print("✗ 标签推送失败，已停止发布", style="error")
         sys.exit(1)
 
-    console.log(f"已推送标签 {tag_name}。Release 工作流将生成候选草稿，公开发布需验收后手动晋升。")
+    console.print(f"ℹ️ 已推送标签 {tag_name}。Release 工作流将生成候选草稿，公开发布需验收后手动晋升。", style="info")
 
 
 def main() -> None:

@@ -117,8 +117,9 @@ def default_runtime_archive(*, offline: bool) -> Path:
 def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
     validate_runtime_archive(archive)
     with ZipFile(archive) as zf:
-        zf.getinfo("python315.dll")
-        zf.getinfo("python315.zip")
+        for member in ("python315.dll", "python315.zip"):
+            if member not in zf.namelist():
+                raise ValueError(f"嵌入运行时 ZIP 缺少必需成员 {member}: {archive}")
         # 私有运行时由 egasp.exe 和桥接 DLL 启动，只使用常规 CPython ABI。
         zf.extractall(output, members=[name for name in zf.namelist() if name not in RUNTIME_BUILD_FILES])
     packages = output / "packages"
@@ -135,6 +136,7 @@ def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
         ["uv", "export", "--offline", "--locked", "--no-dev", "--no-emit-project", "--format", "pylock.toml"],
         cwd=ROOT,
         encoding="utf-8",
+        errors="replace",
     )
     for entry in tomllib.loads(lock)["packages"]:
         name = entry["name"]
@@ -172,7 +174,7 @@ def build_cli(compiler: str, output: Path) -> None:
         cwd=work,
         check=True,
     )
-    version = subprocess.check_output([str(executable), "--version"], cwd=work, text=True, timeout=30)
+    version = subprocess.check_output([str(executable), "--version"], cwd=work, text=True, errors="replace", timeout=30)
     result = subprocess.check_output([str(executable), "--format", "json", "25"], cwd=work, timeout=30)
     expected = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
     if not json.loads(result) or version.strip().split()[-1] != expected:

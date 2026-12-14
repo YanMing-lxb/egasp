@@ -40,7 +40,7 @@ FALLBACK_SLUG = "YanMing-lxb/egasp"
 def git(*args: str, default: str = "") -> str:
     """执行 git 命令并返回 stdout；失败时返回 default，不抛异常。"""
     try:
-        result = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+        result = subprocess.run(["git", *args], capture_output=True, text=True, errors="replace", check=False)
     except OSError:
         return default
     return result.stdout.strip() if result.returncode == 0 else default
@@ -60,7 +60,7 @@ def resolve_token() -> str:
         if value:
             return value
     try:
-        result = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=False)
+        result = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, errors="replace", check=False)
     except OSError:
         result = None
     if result is not None and result.returncode == 0 and result.stdout.strip():
@@ -101,8 +101,8 @@ def wait_for_run(
     ref: str,
     token: str,
     since: datetime,
+    interval: int,
     attempts: int = 20,
-    interval: int = 3,
     expected_sha: str = "",
 ) -> dict:
     """等刚触发的那次 workflow_dispatch 出现在 runs 列表里。"""
@@ -116,7 +116,7 @@ def wait_for_run(
                 continue
             return run
         time.sleep(interval)
-    raise SystemExit("触发成功但 60s 内没在 runs 列表里看到本次运行，请到 Actions 页面确认")
+    raise SystemExit(f"触发成功但 {attempts * interval}s 内没在 runs 列表里看到本次运行，请到 Actions 页面确认")
 
 
 def report_jobs(slug: str, run_id: int, token: str) -> bool:
@@ -172,7 +172,7 @@ def main() -> int:
         print(f"已触发，未跟踪结果：https://github.com/{slug}/actions/workflows/{args.workflow}")
         return 0
 
-    run = wait_for_run(slug, args.workflow, ref, token, since, expected_sha=remote)
+    run = wait_for_run(slug, args.workflow, ref, token, since, interval=args.interval, expected_sha=remote)
     print(f"运行地址: {run['html_url']}")
 
     print("等待构建与安装验收结束…")
