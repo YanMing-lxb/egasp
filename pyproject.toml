@@ -65,11 +65,6 @@ dev = [
     "setuptools>=84.2.1",
 ]
 
-[[tool.uv.index]]
-name = "pypi"
-url = "https://pypi.tuna.tsinghua.edu.cn/simple/"
-default = true
-
 [tool.setuptools.dynamic]
 version = { attr = "egasp.version.__version__" }
 
