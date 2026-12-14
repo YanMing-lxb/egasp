@@ -95,6 +95,13 @@
 - schema 校验接入 dev 依赖与数据完整性测试；`.xlam` 固定 ZIP 时间戳；ABI 三处常量新增漂移测试。
 - `Release.yml` 公开发布前强制执行 `check_data_policy.py --public`；删除空壳 i18n 工具链、Babel 依赖与 Makefile 四目标。
 - 旧 TP5 `0.1.13` / SR-1 `0.1.2` 包、ZIP 与验收报告已删除，只保留 0.1.12 回滚归档。
+- 合并等价浓度校验：删除内部 `validate_fb_concentration` 与重复区间常量，CLI 统一走 `validate_concentration()`；补 0–1 边界、NaN/Inf 与越界护栏测试。
+- 交互 CLI 局部窄屏 Console 改名，不再遮蔽模块级共享实例；`compile_tp5_mixture()` / `compile_sr1_mixture()` 快捷入口补齐文档，公开别名保持兼容。
+- `fb_props()` 对质量↔体积换算结果补有限性检查，NaN/Inf 在边界吸附前收口；`props()` 去除对已吸附体积分数的重复范围校验。
+- `run_command()` 解码由 `ignore` 改为 `replace`，等待/线程 join 超时兜底终止并告警；日志保留与截取条数提为命名常量。
+- 发布资产清单不符时分别列出缺失与多余文件；无 release 回退标签时按 semver 取最大版本，不再取标签列表首项。
+- Release 各 job 开启 uv 缓存；`pypa/gh-action-pypi-publish` 钉到 `v1.14.3`；actionlint 固定 Go `1.26`；PyPI 上传前复校公开数据策略。
+- 本批不动物性表数值与回归基准；测试由 229 增至 239 个用例。
 
 ### 构建与安装
 
