@@ -42,9 +42,14 @@ def write_manifests(output: Path, version: str, url: str, sha256: str) -> Path:
     prefix = f"PackageIdentifier: {PACKAGE}\nPackageVersion: {version}\n"
     for suffix, kind, body in (
         ("", "version", "DefaultLocale: en-US\n"),
-        (".installer", "installer", f"""InstallerType: inno
+        (
+            ".installer",
+            "installer",
+            f"""InstallerType: inno
 Scope: user
 UpgradeBehavior: install
+InstallerSwitches:
+  SilentWithProgress: /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 Installers:
 - Architecture: x64
   InstallerUrl: {url}
@@ -55,8 +60,12 @@ Installers:
     Publisher: {publisher}
     DisplayVersion: {version}
     ProductCode: EGASP.Spreadsheet_is1
-"""),
-        (".locale.en-US", "defaultLocale", f"""PackageLocale: en-US
+""",
+        ),
+        (
+            ".locale.en-US",
+            "defaultLocale",
+            f"""PackageLocale: en-US
 Publisher: {publisher}
 PublisherUrl: {project["urls"]["Homepage"]}
 PublisherSupportUrl: {project["urls"]["Bug Tracker"]}
@@ -77,8 +86,16 @@ Tags:
 - excel
 - wps
 ReleaseNotesUrl: https://github.com/{REPOSITORY}/releases/tag/v{version}
-"""),
-        (".locale.zh-CN", "locale", """PackageLocale: zh-CN
+InstallationNotes: |-
+  Open a new terminal and run egasp --version. You can also launch EGASP from the Start menu.
+  Restart Excel or WPS Spreadsheet, then open the EGASP tab for worksheet help. The add-in requires x64 Excel or x64 WPS Spreadsheet with VBA support. Setup skips 32-bit editions.
+  Search the Start menu for EGASP - Setup Guide. See %LOCALAPPDATA%\\EGASP\\Logs for which spreadsheet applications were configured or skipped.
+""",
+        ),
+        (
+            ".locale.zh-CN",
+            "locale",
+            """PackageLocale: zh-CN
 ShortDescription: 适用于 Excel、WPS 表格和命令行的乙二醇水溶液物性查询工具
 Description: |-
   查询乙二醇水溶液的密度、比热容、焓、导热系数、动力黏度、冰点和沸点。
@@ -90,12 +107,18 @@ Tags:
 - 物性查询
 - excel
 - wps
-"""),
+InstallationNotes: |-
+  打开新终端，运行 egasp --version。也可以从开始菜单打开 EGASP。
+  重启 Excel 或 WPS 表格，在 EGASP 选项卡打开表格帮助。加载项仅支持 x64 Excel 或支持 VBA 的 x64 WPS 表格，安装时会跳过 32 位版本。
+  在开始菜单搜索 EGASP - Setup Guide 查看安装指南。已配置或跳过的表格软件可在 %LOCALAPPDATA%\\EGASP\\Logs 中查看。
+""",
+        ),
     ):
         schema = f"https://aka.ms/winget-manifest.{kind}.{SCHEMA}.schema.json"
         (target / f"{PACKAGE}{suffix}.yaml").write_text(
             f"# yaml-language-server: $schema={schema}\n\n{prefix}{body}ManifestType: {kind}\nManifestVersion: {SCHEMA}\n",
-            encoding="utf-8", newline="\n",
+            encoding="utf-8",
+            newline="\n",
         )
     return target
 

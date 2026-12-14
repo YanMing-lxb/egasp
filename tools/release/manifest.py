@@ -13,7 +13,15 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[2]
 PROFILES = {"excel-only": {"excel"}, "wps-only": {"wps"}, "both": {"excel", "wps"}}
 CHECKS = {
-    "download", "install", "restart", "formula", "cli", "upgrade", "uninstall", "reinstall", "other_addins",
+    "download",
+    "install",
+    "restart",
+    "formula",
+    "cli",
+    "upgrade",
+    "uninstall",
+    "reinstall",
+    "other_addins",
 }
 
 
@@ -150,11 +158,16 @@ def main() -> int:
             profiles = {
                 name: {
                     "hosts": dict.fromkeys(sorted(hosts), ""),
-                    "checks": dict.fromkeys(sorted(CHECKS | ({"rollback", "roundtrip"} if name == "both" else set())), False),
+                    "checks": dict.fromkeys(
+                        sorted(CHECKS | ({"rollback", "roundtrip"} if name == "both" else set())), False
+                    ),
                 }
                 for name, hosts in PROFILES.items()
             }
-            write_json(report, {**expected, "installer_sha256": files[installer_name(expected["version"])], "profiles": profiles})
+            write_json(
+                report,
+                {**expected, "installer_sha256": files[installer_name(expected["version"])], "profiles": profiles},
+            )
         else:
             verify_release(args.directory, args.records, expected)
             if args.mode == "pypi":

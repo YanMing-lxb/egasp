@@ -40,14 +40,9 @@ def upload() -> None:
     if existing.stdout.strip():
         head = _git("rev-parse", "HEAD")
         tag_sha = _git("rev-list", "-n", "1", tag_name)
-        if (
-            head.returncode != 0
-            or tag_sha.returncode != 0
-            or head.stdout.strip() != tag_sha.stdout.strip()
-        ):
+        if head.returncode != 0 or tag_sha.returncode != 0 or head.stdout.strip() != tag_sha.stdout.strip():
             console.print(
-                f"✗ 标签 {tag_name} 已存在且不指向当前 HEAD，拒绝覆盖；"
-                f"请先确认版本号或手动处理旧标签",
+                f"✗ 标签 {tag_name} 已存在且不指向当前 HEAD，拒绝覆盖；请先确认版本号或手动处理旧标签",
                 style="error",
             )
             sys.exit(1)

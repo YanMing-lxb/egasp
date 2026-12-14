@@ -29,6 +29,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 
@@ -94,13 +95,26 @@ def parse_ts(value: str) -> datetime:
     return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
 
 
-def wait_for_run(slug: str, workflow: str, ref: str, token: str, since: datetime, attempts: int = 20, interval: int = 3) -> dict:
+def wait_for_run(
+    slug: str,
+    workflow: str,
+    ref: str,
+    token: str,
+    since: datetime,
+    attempts: int = 20,
+    interval: int = 3,
+    expected_sha: str = "",
+) -> dict:
     """等刚触发的那次 workflow_dispatch 出现在 runs 列表里。"""
-    path = f"/repos/{slug}/actions/workflows/{workflow}/runs?event=workflow_dispatch&branch={ref}&per_page=10"
+    encoded_ref = urllib.parse.quote(ref, safe="")
+    path = f"/repos/{slug}/actions/workflows/{workflow}/runs?event=workflow_dispatch&branch={encoded_ref}&per_page=10"
     for _ in range(attempts):
         for run in api("GET", path, token).get("workflow_runs", []):
-            if parse_ts(run["created_at"]) >= since:
-                return run
+            if parse_ts(run["created_at"]) < since:
+                continue
+            if expected_sha and run.get("head_sha") != expected_sha:
+                continue
+            return run
         time.sleep(interval)
     raise SystemExit("触发成功但 60s 内没在 runs 列表里看到本次运行，请到 Actions 页面确认")
 
@@ -124,7 +138,9 @@ def main() -> int:
     parser.add_argument("--ref", default="", help="分支名（默认当前分支）")
     parser.add_argument("--check", action="store_true", help="只校验 token 与目标，不触发")
     parser.add_argument("--no-watch", action="store_true", help="触发后立即返回，不跟踪结果")
-    parser.add_argument("--spreadsheet", action=argparse.BooleanOptionalAction, default=True, help="构建并测试 Windows 安装器")
+    parser.add_argument(
+        "--spreadsheet", action=argparse.BooleanOptionalAction, default=True, help="构建并测试 Windows 安装器"
+    )
     parser.add_argument("--interval", type=int, default=20, help="跟踪时的轮询间隔秒数（默认 20）")
     args = parser.parse_args()
 
@@ -132,7 +148,8 @@ def main() -> int:
     slug = repo_slug()
 
     if args.check:
-        resolve_token()
+        token = resolve_token()
+        api("GET", f"/repos/{slug}/actions/workflows/{args.workflow}", token)
         print(f"[OK] 前置检查通过：{slug} / {args.workflow}（ref={ref}，spreadsheet={args.spreadsheet}）")
         return 0
 
@@ -151,11 +168,12 @@ def main() -> int:
     inputs = {"dry_run": "true", "spreadsheet": str(args.spreadsheet).lower()}
     api("POST", f"/repos/{slug}/actions/workflows/{args.workflow}/dispatches", token, {"ref": ref, "inputs": inputs})
 
-    run = wait_for_run(slug, args.workflow, ref, token, since)
-    print(f"运行地址: {run['html_url']}")
     if args.no_watch:
-        print("已触发，未跟踪结果（去掉 --no-watch 可自动跟踪）")
+        print(f"已触发，未跟踪结果：https://github.com/{slug}/actions/workflows/{args.workflow}")
         return 0
+
+    run = wait_for_run(slug, args.workflow, ref, token, since, expected_sha=remote)
+    print(f"运行地址: {run['html_url']}")
 
     print("等待构建与安装验收结束…")
     while True:

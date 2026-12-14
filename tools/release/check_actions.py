@@ -37,7 +37,7 @@ from shared.config import ROOT_DIR  # noqa: E402
 WORKFLOW_DIR = ROOT_DIR / ".github" / "workflows"
 ACTION_DIR = ROOT_DIR / ".github" / "actions"
 
-USES_RE = re.compile(r"^\s*uses:\s*([^\s#]+)")
+USES_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)")
 REF_RE = re.compile(r"^(?P<owner>[^/]+)/(?P<repo>[^@]+)@(?P<ref>.+)$")
 SEMVER_RE = re.compile(r"^v?(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)")
 MAJOR_TAG_RE = re.compile(r"^v\d+$")
@@ -121,6 +121,8 @@ def classify(current: str, latest: str | None) -> tuple[str, str]:
         return "outdated", f"主版本落后：{current} → {latest}"
     current_v, latest_v = semver_tuple(current), semver_tuple(latest)
     if current_v is None or latest_v is None:
+        if current_v is None:
+            return "branch", f"分支跟踪：{current}（不参与 semver 比较）"
         return "unknown", "版本号格式无法解析"
     if latest_v > current_v:
         return "outdated", f"{current} → {latest}"
@@ -169,7 +171,7 @@ def main() -> None:
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
-        marks = {"up-to-date": "✓", "major-tag": "↺", "outdated": "✗", "unknown": "?"}
+        marks = {"up-to-date": "✓", "major-tag": "↺", "outdated": "✗", "branch": "↪", "unknown": "?"}
         for item in report:
             print(
                 f"{marks[item['status']]} {item['slug']}@{item['ref']}  最新: {item['latest'] or '?'}  ({item['note']})"

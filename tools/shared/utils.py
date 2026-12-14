@@ -95,6 +95,7 @@ def run_command(
         env = os.environ.copy()
         env.update(env_extra)
 
+    recent_lines: list[str] = []
     try:
         console.print(f"[dim]执行命令: {' '.join(command)}[/]")
         start_time = time.time()
@@ -127,7 +128,6 @@ def run_command(
         if timeout is not None:
             deadline = time.monotonic() + timeout
 
-        recent_lines: list[str] = []
         timed_out = False
         with console.status(f"[status]正在{process_name}..."):
             while True:
@@ -176,14 +176,10 @@ def run_command(
                 format_duration = f"{duration // 60:.0f}m {duration % 60:.1f}s"
             else:
                 format_duration = f"{duration:.2f}s"
-            console.print(
-                f"✓ {success_msg} [time](耗时: {format_duration})[/]", style="success"
-            )
+            console.print(f"✓ {success_msg} [time](耗时: {format_duration})[/]", style="success")
             return True
 
-        raise subprocess.CalledProcessError(
-            process.returncode, command, f"退出码: {process.returncode}"
-        )
+        raise subprocess.CalledProcessError(process.returncode, command, f"退出码: {process.returncode}")
 
     except subprocess.CalledProcessError as exc:
         detail = " | ".join(recent_lines[-8:])
@@ -197,6 +193,13 @@ def run_command(
                 f"::error::{error_msg}: exit={exc.returncode}; {detail or '<no output>'}",
                 markup=False,
             )
+        console.print(message, style="error", markup=False)
+        return False
+    except OSError as exc:
+        detail = " | ".join(recent_lines[-8:])
+        message = f"✗ {error_msg}: {exc}"
+        if detail:
+            message += f"\n最近输出: {detail}"
         console.print(message, style="error", markup=False)
         return False
 
