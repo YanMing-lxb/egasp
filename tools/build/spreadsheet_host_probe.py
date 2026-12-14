@@ -28,8 +28,10 @@ FORMULAS = (
     ('=EGASP("density","vf",0.5,298.15,"K")', EXPECTED_DENSITY),
     ('=EGASP("rho",F1,F2,F3)', EXPECTED_DENSITY),
     ('=EGASP("rho","vf",,25)', VALUE_ERROR),
-    ('=EGASP("rho","vf",0.5)', VALUE_ERROR),
-    ('=EGASP("rho","",0.5,25)', VALUE_ERROR),
+    ('=EGASP("rho","vf",0.5)', EXPECTED_DENSITY),
+    ('=EGASP("rho","",0.5,25)', EXPECTED_DENSITY),
+    ('=EGASP("rho","vf",0.5,"abc")', VALUE_ERROR),
+    ('=EGASP("rho","vf","abc",25)', VALUE_ERROR),
     ('=EGASP("rho","vf",0.5,25,"celsius")', VALUE_ERROR),
     ('=EGASP("unknown","vf",0.5,25)', VALUE_ERROR),
 )

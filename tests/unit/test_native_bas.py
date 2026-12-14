@@ -1,0 +1,49 @@
+"""约束 VBA 加载项源码的缺省规则、帮助回调与编码契约。"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+BAS = ROOT / "addin" / "EGASP_Native.bas"
+RIBBON = ROOT / "addin" / "customUI.xml"
+
+
+def _bas() -> str:
+    # 构建链按 ascii 读入模块，源码必须保持纯 ASCII。
+    return BAS.read_text(encoding="ascii")
+
+
+def test_bas_is_ascii_and_keeps_help_callback() -> None:
+    source = _bas()
+    ribbon = RIBBON.read_text(encoding="utf-8")
+    assert "EGASP_HelpRibbon" in source
+    assert 'onAction="EGASP_HelpRibbon"' in ribbon
+
+
+def test_temperature_default_applies_to_all_properties() -> None:
+    source = _bas()
+    # 不再按 prop < 6 拦截缺温度；所有物性缺省 25 °C / 298.15 K。
+    assert "prop < 6" not in source
+    assert "temperature = 25" in source
+    assert "temperature = 298.15" in source
+
+
+def test_empty_basis_falls_back_to_volume_fraction() -> None:
+    source = _bas()
+    assert "Len(Trim$(CStr(basis))) = 0" in source
+
+
+def test_numeric_and_finite_guards_present() -> None:
+    source = _bas()
+    assert "IsNumeric(conc)" in source
+    assert "IsNumeric(temp)" in source
+    assert "IsFiniteDouble" in source
+
+
+def test_help_path_resolution_with_fallback() -> None:
+    source = _bas()
+    assert "ResolveHelpPath" in source
+    assert "Dir(candidate)" in source
+    assert "LOCALAPPDATA" in source
+    assert "EGASP-Spreadsheet-Help.html" in source

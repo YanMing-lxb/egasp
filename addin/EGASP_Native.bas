@@ -9,6 +9,8 @@ Private Declare PtrSafe Function egasp_query Lib "egasp_bridge.dll" (ByVal prop 
 
 Private Const LOAD_FLAGS As Long = &H900
 Private Const BRIDGE_ABI As Long = 2
+Private Const HELP_FILE As String = "EGASP-Spreadsheet-Help.html"
+Private Const FALLBACK_HELP_DIR As String = "\Programs\EGASP\"
 Private mReady As Boolean
 
 Private Function ModuleMatches(ByVal handle As LongPtr, ByVal expected As String) As Boolean
@@ -57,13 +59,31 @@ Failed:
     EnsureBridge = False
 End Function
 
+Private Function IsFiniteDouble(ByVal value As Double) As Boolean
+    ' NaN fails value = value; +/-Inf is outside the finite Double range.
+    IsFiniteDouble = (value = value) And Abs(value) < 1E309
+End Function
+
+Private Function ResolveHelpPath() As String
+    Dim candidate As String
+    candidate = ThisWorkbook.Path & "\" & HELP_FILE
+    If Dir(candidate) <> "" Then
+        ResolveHelpPath = candidate
+        Exit Function
+    End If
+    candidate = Environ("LOCALAPPDATA") & FALLBACK_HELP_DIR & HELP_FILE
+    If Dir(candidate) <> "" Then ResolveHelpPath = candidate
+End Function
+
 Public Function EGASP(ByVal hOut As String, Optional ByVal basis As Variant, Optional ByVal conc As Variant, Optional ByVal temp As Variant, Optional ByVal unit As String = "C") As Variant
     On Error GoTo Failed
     Dim prop As Long
     Dim basisCode As Long
     Dim unitCode As Long
     Dim temperature As Double
+    Dim fraction As Double
     Dim value As Double
+
     Select Case LCase$(hOut)
         Case "rho", "density": prop = 1
         Case "cp", "specific_heat": prop = 2
@@ -76,7 +96,8 @@ Public Function EGASP(ByVal hOut As String, Optional ByVal basis As Variant, Opt
         Case "vf", "vol", "phi", "volume", "volume_fraction", "volume_concentration": prop = 9
         Case Else: GoTo Failed
     End Select
-    If IsMissing(basis) Or IsEmpty(basis) Then
+
+    If IsMissing(basis) Or IsEmpty(basis) Or Len(Trim$(CStr(basis))) = 0 Then
         basisCode = 1
     Else
         Select Case LCase$(CStr(basis))
@@ -85,21 +106,28 @@ Public Function EGASP(ByVal hOut As String, Optional ByVal basis As Variant, Opt
             Case Else: GoTo Failed
         End Select
     End If
+
     Select Case UCase$(unit)
         Case "C": unitCode = 1
         Case "K": unitCode = 2
         Case Else: GoTo Failed
     End Select
-    If IsMissing(conc) Or IsEmpty(conc) Then GoTo Failed
+
+    If IsMissing(conc) Or IsEmpty(conc) Or Not IsNumeric(conc) Then GoTo Failed
+    fraction = CDbl(conc)
+    If Not IsFiniteDouble(fraction) Then GoTo Failed
+
     If IsMissing(temp) Or IsEmpty(temp) Then
-        If prop < 6 Then GoTo Failed
         temperature = 25
         If unitCode = 2 Then temperature = 298.15
     Else
+        If Not IsNumeric(temp) Then GoTo Failed
         temperature = CDbl(temp)
+        If Not IsFiniteDouble(temperature) Then GoTo Failed
     End If
+
     If Not EnsureBridge() Then GoTo Failed
-    Select Case egasp_query(prop, basisCode, CDbl(conc), temperature, unitCode, value)
+    Select Case egasp_query(prop, basisCode, fraction, temperature, unitCode, value)
         Case 1: EGASP = value
         Case 3: EGASP = CVErr(xlErrNum)
         Case 4: EGASP = CVErr(xlErrNA)
@@ -112,7 +140,11 @@ End Function
 
 Public Sub EGASP_HelpRibbon(ByVal control As Object)
     Dim helpPath As String
-    helpPath = ThisWorkbook.Path & "\EGASP-Spreadsheet-Help.html"
+    helpPath = ResolveHelpPath()
+    If Len(helpPath) = 0 Then
+        MsgBox "EGASP help file is missing. Please rerun the installer to repair the EGASP add-in.", vbExclamation, "EGASP"
+        Exit Sub
+    End If
     If ShellExecuteW(0, StrPtr("open"), StrPtr(helpPath), 0, 0, 1) <= 32 Then
         MsgBox "Could not open the EGASP spreadsheet help:" & vbCrLf & helpPath, vbExclamation, "EGASP"
     End If
