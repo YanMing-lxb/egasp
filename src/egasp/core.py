@@ -86,7 +86,6 @@ class EGASP:
         clamp_or_raise(celsius, TEMP_MIN, TEMP_MAX, param="温度")
 
         mass, volume, freezing, boiling = self.fb_props(query_value, query_type=query_type)
-        validate_concentration(volume)
 
         cm = compile_mixture(volume * 100.0, self.dataset)
         values = dict(zip(cm.property_names, cm.evaluate(celsius), strict=False))
@@ -124,6 +123,9 @@ class EGASP:
             mass = validate_concentration(float(query))
             volume = runtime.volume_fraction(mass) / 100.0
 
+        # 换算结果必须有限；表外/除零得到 NaN/Inf 在此收口，避免流入吸附与编译。
+        check_finite(mass, param="质量浓度")
+        check_finite(volume, param="体积浓度")
         if volume < -FRACTION_EPS or volume > 1.0 + FRACTION_EPS:
             raise PropertyOutOfRangeError(volume, 0.0, 1.0, param="浓度 (volume)")
         volume = min(1.0, max(0.0, volume))

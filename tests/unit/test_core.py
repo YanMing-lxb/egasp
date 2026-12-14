@@ -4,8 +4,26 @@ from __future__ import annotations
 
 import pytest
 
+import egasp.core as core
 from egasp.core import EGASP
-from egasp.exceptions import PropertyOutOfRangeError
+from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
+
+
+class _StubRuntime:
+    """stub：体积/质量换算与相界均可注入受控返回值。"""
+
+    def __init__(self, volume: float, mass: float = 0.0) -> None:
+        self._volume = volume
+        self._mass = mass
+
+    def mass_fraction(self, vol_pct: float) -> float:
+        return self._mass
+
+    def volume_fraction(self, mass: float) -> float:
+        return self._volume
+
+    def phase_limits(self, vol_pct: float) -> tuple[float, float]:
+        return float("nan"), float("nan")
 
 
 def test_fb_props_volume_endpoints() -> None:
@@ -55,3 +73,20 @@ def test_props_baseline_25c_50vol() -> None:
     assert k == pytest.approx(0.3849307978678482)
     assert mu == pytest.approx(0.0034544592237238047)
     assert h == pytest.approx(82891.89194087601)
+
+
+def test_fb_props_mass_non_finite_volume_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """mass 分支换算出 NaN 体积分数时，应在吸附前收口为 InvalidInputError。"""
+    monkeypatch.setattr(core, "get_runtime", lambda dataset: _StubRuntime(float("nan")))
+    eg = EGASP()
+    with pytest.raises(InvalidInputError):
+        eg.fb_props(0.5, "mass")
+
+
+def test_fb_props_mass_out_of_range_volume_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """mass 分支换算出越界体积分数时，应抛 PropertyOutOfRangeError。"""
+    # volume_fraction 返回 0–100 vol%；150 折算为 1.5，超出 [0, 100]。
+    monkeypatch.setattr(core, "get_runtime", lambda dataset: _StubRuntime(150.0))
+    eg = EGASP()
+    with pytest.raises(PropertyOutOfRangeError):
+        eg.fb_props(0.5, "mass")
