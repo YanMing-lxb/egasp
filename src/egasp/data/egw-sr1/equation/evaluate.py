@@ -27,9 +27,11 @@ def load_model(path: str | Path | None = None) -> dict:
     return json.loads(Path(path or _MODEL).read_text(encoding="utf-8"))
 
 
-def _data() -> dict:
-    if "data" not in _CACHE:
-        with np.load(_RUNTIME) as d:
+def _data(path: str | Path | None = None) -> dict:
+    npz = Path(path or _RUNTIME).resolve()
+    key = str(npz)
+    if _CACHE.get("path") != key:
+        with np.load(npz) as d:
             _CACHE["data"] = {
                 "vol_pct": np.asarray(d["vol_pct"], dtype=float),
                 "T_C": np.asarray(d["T_C"], dtype=float),
@@ -37,6 +39,7 @@ def _data() -> dict:
                 "values": np.asarray(d["values"], dtype=float),
                 "phase_status": np.asarray(d["phase_status"]),
             }
+        _CACHE["path"] = key
     return _CACHE["data"]
 
 

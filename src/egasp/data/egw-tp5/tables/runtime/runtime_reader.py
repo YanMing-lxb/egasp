@@ -22,9 +22,9 @@ from pathlib import Path
 
 import numpy as np
 
+from egasp.data import _runtime_core as core
+
 QUALITY = {"supported": 0, "limited": 1, "extrapolated": 2, "no_data": 3, "not_applicable": 4}
-_VOL_SNAP = 1e-3
-_T_SNAP = 1e-12
 
 
 class RuntimeTable:
@@ -65,36 +65,16 @@ class RuntimeTable:
         value = float(vol_pct)
         if not np.isfinite(value) or value < float(self.vol_pct[0]) or value > float(self.vol_pct[-1]):
             raise ValueError(f"vol_pct {value} outside [{self.vol_pct[0]}, {self.vol_pct[-1]}]")
-        i1 = int(np.searchsorted(self.vol_pct, value, side="left"))
-        i1 = min(max(i1, 1), len(self.vol_pct) - 1)
-        i0 = i1 - 1
-        if abs(value - float(self.vol_pct[i0])) <= _VOL_SNAP:
-            return i0, i0, 0.0
-        if abs(value - float(self.vol_pct[i1])) <= _VOL_SNAP:
-            return i1, i1, 0.0
-        f = (value - float(self.vol_pct[i0])) / (float(self.vol_pct[i1]) - float(self.vol_pct[i0]))
-        return i0, i1, float(f)
+        return core.vol_bracket(self.vol_pct, value)
 
     def _t_bracket(self, t_c: float) -> tuple[int, int, float]:
         """返回相邻温度节点与权重；精确节点吸附，避免 0 * NaN。"""
-        pos = (float(t_c) - self._t0) / self._dt
-        j0 = int(np.floor(pos))
-        j0 = int(np.clip(j0, 0, len(self.T_C) - 2))
-        frac = float(pos - j0)
-        if abs(frac) <= _T_SNAP:
-            return j0, j0, 0.0
-        if abs(frac - 1.0) <= _T_SNAP:
-            return j0 + 1, j0 + 1, 0.0
-        return j0, j0 + 1, frac
+        return core.t_bracket(self._t0, self._dt, len(self.T_C), t_c)
 
     @staticmethod
     def _blend(y0: float, y1: float, frac: float) -> float:
         """零权重时直接返回端点值，避免 ``0 * NaN``。"""
-        if frac == 0.0:
-            return float(y0)
-        if frac == 1.0:
-            return float(y1)
-        return float(y0 + frac * (y1 - y0))
+        return core.blend(y0, y1, frac)
 
     def property(self, name: str) -> np.ndarray:
         """按名返回 (21, 176) 物性表；调用方不得再用 0..4 位置猜物性。"""
@@ -104,13 +84,13 @@ class RuntimeTable:
         """体积分数（0–100 vol%）→ 质量分数（0–1），用 metadata 端点密度。"""
         if self.rho_w20 > 0 and self.rho_eg20 > 0:
             phi = float(vol_pct) / 100.0
-            return float(phi * self.rho_eg20 / (phi * self.rho_eg20 + (1.0 - phi) * self.rho_w20))
+            return float(core.mass_fraction(phi, self.rho_w20, self.rho_eg20))
         return float(np.interp(vol_pct, self.vol_pct, self.mass_pct)) / 100.0
 
     def volume_fraction(self, mass: float) -> float:
         """质量分数（0–1）→ 体积分数（0–100 vol%），用 metadata 端点密度。"""
         if self.rho_w20 > 0 and self.rho_eg20 > 0:
-            return float(100.0 * mass * self.rho_w20 / (self.rho_eg20 * (1.0 - mass) + mass * self.rho_w20))
+            return float(core.volume_fraction(mass, self.rho_w20, self.rho_eg20))
         return float(np.interp(mass * 100.0, self.mass_pct, self.vol_pct))
 
     def at(self, vol_index: int, t_index: int) -> dict[str, float]:
@@ -131,9 +111,9 @@ class RuntimeTable:
             y0 = self.values[vol_index, k, j0]
             y1 = self.values[vol_index, k, j0 + 1]
             y = np.where(
-                frac <= _T_SNAP,
+                frac <= core.T_SNAP,
                 y0,
-                np.where(frac >= 1.0 - _T_SNAP, y1, y0 + frac * (y1 - y0)),
+                np.where(frac >= 1.0 - core.T_SNAP, y1, y0 + frac * (y1 - y0)),
             )
             out[name] = np.where(inside, y, np.nan)
         return out
@@ -172,13 +152,7 @@ class RuntimeTable:
             valid = self.thermo_valid[:, :, k]
         else:
             return np.full((len(self.vol_pct), 2), np.nan)
-        out = np.full((len(self.vol_pct), 2), np.nan)
-        for i in range(len(self.vol_pct)):
-            mask = valid[i] & (quality[i] <= max_class)
-            if mask.any():
-                out[i, 0] = self.T_C[mask].min()
-                out[i, 1] = self.T_C[mask].max()
-        return out
+        return core.quality_envelope(self.vol_pct, self.T_C, quality, valid, max_class)
 
     def h_from_cp(self, vol_pct: float, t_c: float) -> float:
         """先按浓度插值 cp，再从 0 °C 梯形积分到 t_c；非有限/越界返回 NaN。"""
@@ -195,14 +169,6 @@ class RuntimeTable:
         else:
             cp = cp_i + f_v * (cp_j - cp_i)
         target = float(t_c)
-        if target == 0.0:
-            return 0.0
         if not np.isfinite(target) or target > float(self.T_C[-1]) or target < float(self.T_C[0]):
             return float("nan")
-        if target > 0:
-            xs = np.concatenate(([0.0], self.T_C[(self.T_C > 0) & (self.T_C < target)], [target]))
-        else:
-            xs = np.concatenate(([target], self.T_C[(self.T_C > target) & (self.T_C < 0)], [0.0]))
-        ys = np.interp(xs, self.T_C, cp)
-        area = float(np.trapezoid(ys, xs))
-        return area if target > 0 else -area
+        return core.cp_integral(self.T_C, cp, target)

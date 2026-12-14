@@ -100,6 +100,14 @@ def test_sr1_compiled_endpoint_matches_adapter():
     assert values["rho"] == pytest.approx(rt.at(90.0, 25.0)["rho"])
 
 
+def test_sr1_compiled_outside_coverage_is_nan():
+    """编译表对覆盖外浓度节点同样按掩码返回 NaN。"""
+    cm = compile_sr1_mixture(0.0)
+    values = dict(zip(cm.property_names, cm.evaluate(25.0), strict=True))
+    assert not np.isfinite(values["rho"])
+    assert not np.isfinite(values["h"])
+
+
 def test_sr1_exact_nodes_never_return_nan_when_direct_row_is_valid():
     rt = SR1Runtime()
     wrong = 0
@@ -138,3 +146,22 @@ def test_compile_mixture_dataset_selection():
     assert compile_mixture(50.0, "sr1") is sr1
     with pytest.raises(ValueError):
         compile_mixture(50.0, "unknown")
+
+
+def test_sr1_evaluator_cache_keyed_by_npz_path(tmp_path):
+    """求值器缓存键必须纳入 npz 绝对路径，换副本路径时能正确刷新。"""
+    package = SR1Runtime().package
+    evaluator = _load_module("egw_sr1_evaluate_cache_test", package / "equation" / "evaluate.py")
+    src = package / "tables" / "runtime" / "egw_sr1_runtime.npz"
+
+    data1 = evaluator._data()
+    assert evaluator._CACHE["path"] == str(src.resolve())
+
+    copy = tmp_path / "copy.npz"
+    copy.write_bytes(src.read_bytes())
+    data2 = evaluator._data(copy)
+    assert evaluator._CACHE["path"] == str(copy.resolve())
+    assert data2["values"].shape == data1["values"].shape
+
+    evaluator._data()
+    assert evaluator._CACHE["path"] == str(src.resolve())
