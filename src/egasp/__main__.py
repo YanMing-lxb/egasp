@@ -23,7 +23,7 @@ from egasp.validate import (
     TEMP_MIN,
     normalize_query_type,
     normalize_temp_unit,
-    validate_fb_concentration,
+    validate_concentration,
     validate_temperature,
 )
 from egasp.version import __project_name__, __version__
@@ -85,7 +85,7 @@ def _conc_value(text: str) -> float:
     """解析浓度；TP5 浓度范围 0–1（小数分数）。"""
     try:
         value = float(text)
-        validate_fb_concentration(value)
+        validate_concentration(value)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"浓度必须是数字，得到 {text!r}") from exc
     except EGASPError as exc:
@@ -375,14 +375,14 @@ def cli_main(args: argparse.Namespace) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
 
-    console = Console(width=59)
-    console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
-    console.print("-----+--------------------------------------------+-----")
-    console.print(f"查询类型: {normalize_query_type(args.query_type)}")
-    console.print(f"数据源: {eg.dataset}")
-    console.print(f"查询浓度: {args.query_value}（小数分数）")
-    console.print(f"查询温度: {args.query_temp} {_TEMP_UNIT_SUFFIX[unit]}")
-    console.print("-----+--------------------------------------------+-----")
+    banner_console = Console(width=59)
+    banner_console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
+    banner_console.print("-----+--------------------------------------------+-----")
+    banner_console.print(f"查询类型: {normalize_query_type(args.query_type)}")
+    banner_console.print(f"数据源: {eg.dataset}")
+    banner_console.print(f"查询浓度: {args.query_value}（小数分数）")
+    banner_console.print(f"查询温度: {args.query_temp} {_TEMP_UNIT_SUFFIX[unit]}")
+    banner_console.print("-----+--------------------------------------------+-----")
 
     if len(results) > 1:
         print_multi_temp_table(results, args.query_type, unit)
@@ -410,7 +410,7 @@ def _ask_concentration() -> float:
     while True:
         raw = Prompt.ask("[bold]2. 输入浓度 [dim](小数分数，0.5 即 50%)[/]", default="0.5")
         try:
-            return validate_fb_concentration(float(raw))
+            return validate_concentration(float(raw))
         except ValueError:
             console.print("[red]浓度必须是数字，请重新输入[/red]")
         except InvalidInputError as exc:
@@ -436,36 +436,36 @@ def _ask_temperature(unit: str) -> float:
 
 
 def input_main() -> int:
-    console = Console(width=59)
-    console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
-    console.print("-----+--------------------------------------------+-----")
+    input_console = Console(width=59)
+    input_console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
+    input_console.print("-----+--------------------------------------------+-----")
 
     unit = "C"
     try:
         while True:
             query_type = _ask_query_type()
-            console.print(f"[green]✓ 已选择类型: {query_type}[/]")
+            input_console.print(f"[green]✓ 已选择类型: {query_type}[/]")
             query_value = _ask_concentration()
-            console.print(f"[green]✓ 浓度已确认: {query_value}[/]")
+            input_console.print(f"[green]✓ 浓度已确认: {query_value}[/]")
             query_temp = _ask_temperature(unit)
-            console.print(f"[green]✓ 温度已确认: {query_temp}{_TEMP_UNIT_SUFFIX[unit]}[/]\n")
+            input_console.print(f"[green]✓ 温度已确认: {query_temp}{_TEMP_UNIT_SUFFIX[unit]}[/]\n")
 
             result = _query_one(query_temp, query_type, query_value, unit)
-            console.print("-----+--------------------------------------------+-----\n")
+            input_console.print("-----+--------------------------------------------+-----\n")
             print_single_table(result, unit)
 
             again = Prompt.ask("[green]是否继续查询？[dim](y/N)[/]", default="n").strip().lower()
             if again not in ("y", "yes"):
                 break
-            console.print()
+            input_console.print()
 
         return 0
     except KeyboardInterrupt:
-        console.input("\n[yellow]已中断，按回车退出...[/]")
+        input_console.input("\n[yellow]已中断，按回车退出...[/]")
         return 130
     except Exception:
         logger.exception("程序发生异常:")
-        console.input("[red]程序运行出错，按回车退出...[/red]")
+        input_console.input("[red]程序运行出错，按回车退出...[/red]")
         return 2
 
 

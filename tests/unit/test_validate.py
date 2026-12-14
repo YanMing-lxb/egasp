@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from egasp.exceptions import InvalidInputError
-from egasp.validate import normalize_query_type, validate_prop_key
+from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
+from egasp.validate import (
+    normalize_query_type,
+    validate_concentration,
+    validate_prop_key,
+)
 
 
 @pytest.mark.parametrize("raw", ["volume", " V ", "Volume", "V"])
@@ -33,3 +37,21 @@ def test_invalid_keys_raise() -> None:
         normalize_query_type("concentration")
     with pytest.raises(InvalidInputError):
         validate_prop_key("density")
+
+
+def test_validate_concentration_accepts_bounds() -> None:
+    assert validate_concentration(0.0) == 0.0
+    assert validate_concentration(1.0) == 1.0
+    assert validate_concentration(0.5) == 0.5
+
+
+@pytest.mark.parametrize("value", [-0.01, 1.01])
+def test_validate_concentration_out_of_range(value: float) -> None:
+    with pytest.raises(PropertyOutOfRangeError):
+        validate_concentration(value)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_validate_concentration_non_finite(value: float) -> None:
+    with pytest.raises(InvalidInputError):
+        validate_concentration(value)

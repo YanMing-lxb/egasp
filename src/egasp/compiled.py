@@ -138,10 +138,12 @@ def compile_mixture(vol_pct: float, dataset: str = "tp5") -> CompiledMixture:
 
 
 def compile_tp5_mixture(vol_pct: float) -> CompiledMixture:
+    """TP5 数据源快捷入口；``vol_pct`` 为 0–100 体积百分数。"""
     return compile_mixture(vol_pct, "tp5")
 
 
 def compile_sr1_mixture(vol_pct: float) -> CompiledMixture:
+    """SR-1 数据源快捷入口；``vol_pct`` 为 0–100 体积百分数。"""
     return compile_mixture(vol_pct, "sr1")
 
 

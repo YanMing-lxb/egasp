@@ -14,9 +14,6 @@ from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 # TP5 物性表覆盖的浓度与温度范围
 CONC_MIN: Final[float] = 0.0
 CONC_MAX: Final[float] = 1.0
-# 相界锚点覆盖的浓度范围
-FB_CONC_MIN: Final[float] = 0.0
-FB_CONC_MAX: Final[float] = 1.0
 # 质量↔体积分数往返换算的浮点容差：端点附近 ulp 偏差在此范围内吸附回 [0,1]。
 FRACTION_EPS: Final[float] = 1e-12
 TEMP_MIN: Final[float] = -50.0
@@ -96,11 +93,6 @@ def clamp_or_raise(value: float, lo: float, hi: float, *, param: str = "value") 
 def validate_concentration(value: float) -> float:
     """校验体积浓度 ∈ [0, 1]（小数分数），超范围 raise PropertyOutOfRangeError。"""
     return clamp_or_raise(value, CONC_MIN, CONC_MAX, param="浓度")
-
-
-def validate_fb_concentration(value: float) -> float:
-    """校验浓度 ∈ [0, 1]（小数分数），超范围 raise PropertyOutOfRangeError。"""
-    return clamp_or_raise(value, FB_CONC_MIN, FB_CONC_MAX, param="浓度")
 
 
 def validate_temperature(value: float) -> float:
