@@ -1,0 +1,114 @@
+{
+  "version": "0.1.4",
+  "dataset": {
+    "id": "egw.sr1",
+    "short_name": "EGW-SR1"
+  },
+  "model_type": "tabulated",
+  "source": "Dow Chemical USA. 2001b. Engineering manual for DOWTHERM SR-1 and DOWTHERM 4000 inhibited ethylene glycol heat transfer fluids. Midland, MI.",
+  "validity": {
+    "domain": {
+      "mass_fraction": [
+        0.110265,
+        0.909407
+      ],
+      "temperature_c": [
+        -35.0,
+        125.0
+      ],
+      "phase": "single_phase_liquid_between_freezing_and_boiling",
+      "concentration_basis": "vol_pct at 20 C; mass fraction from endpoint densities",
+      "note": "10–90 vol% 表覆盖；逐浓度可用温度还受冰/沸点与表缺口限制，用 quality_envelope 查询"
+    },
+    "table_coverage": {
+      "vol_pct": [
+        10.0,
+        90.0
+      ],
+      "temperature_c": [
+        -35.0,
+        125.0
+      ],
+      "note": "未覆盖格为 NaN；不对外推"
+    }
+  },
+  "composition": {
+    "basis_c": 20.0,
+    "rho_w20_c": 998.4004207139702,
+    "rho_eg20_c": 1113.5904476903281,
+    "formula": "mass_fraction = phi*rho_eg/(phi*rho_eg+(1-phi)*rho_w); phi = volume_fraction"
+  },
+  "h_reference_c": 0.0,
+  "s_reference_c": 0.0,
+  "phase_surface": {
+    "vol_pct": [
+      0.0,
+      5.0,
+      10.0,
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0,
+      55.0,
+      60.0,
+      65.0,
+      70.0,
+      75.0,
+      80.0,
+      85.0,
+      90.0,
+      95.0,
+      100.0
+    ],
+    "freezing_c": [
+      0.0,
+      -1.6400000000000001,
+      -3.7148936170212767,
+      -6.1466666666666665,
+      -8.844444444444445,
+      -12.139999999999999,
+      -15.720000000000002,
+      -19.85,
+      -24.8,
+      -30.450000000000003,
+      -37.0,
+      -44.62,
+      -48.14360189573459,
+      -47.78815165876777,
+      -47.43270142180094,
+      -47.07725118483412,
+      -44.78333333333334,
+      -35.97962962962963,
+      -29.211320754716986,
+      -19.4,
+      null
+    ],
+    "boiling_c": [
+      100.0,
+      100.66666666666666,
+      101.2404255319149,
+      101.85555555555555,
+      102.2,
+      103.42,
+      104.4,
+      105.0,
+      105.85,
+      106.7,
+      107.44,
+      108.9,
+      111.232,
+      114.36,
+      117.75849056603774,
+      121.03018867924528,
+      125.93703703703703,
+      134.76851851851853,
+      141.6018867924528,
+      158.3,
+      null
+    ]
+  }
+}

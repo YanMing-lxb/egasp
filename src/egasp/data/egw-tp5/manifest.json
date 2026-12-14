@@ -1,0 +1,225 @@
+{
+  "schema": "property_dataset.manifest/3",
+  "dataset": {
+    "id": "egw.tp5",
+    "short_name": "EGW-TP5",
+    "title": "Ethylene Glycol–Water Five-Property Thermophysical Dataset",
+    "title_zh": "乙二醇–水五物性网格数据集",
+    "version": "0.1.15",
+    "grid": {
+      "concentration_nodes": 21,
+      "temperature_nodes": 176,
+      "temperature_c": [
+        -50.0,
+        125.0
+      ],
+      "temperature_step_c": 1.0
+    }
+  },
+  "version": "0.1.15",
+  "distribution": "private_use_only",
+  "domain": {
+    "mass_fraction": [
+      0.0,
+      1.0
+    ],
+    "temperature_c": [
+      -50.0,
+      125.0
+    ],
+    "phase": "single_phase_liquid_between_freezing_and_boiling",
+    "concentration_index": "vol_pct_at_20c",
+    "equation_input": "mass_fraction"
+  },
+  "entrypoints": {
+    "model": "equation/model.json",
+    "evaluator": "equation/evaluate.py",
+    "metrics": "equation/metrics.json",
+    "runtime_npz": "tables/runtime/egw_tp5_runtime.npz",
+    "metadata": "tables/runtime/egw_tp5_metadata.json",
+    "runtime_reader": "tables/runtime/runtime_reader.py"
+  },
+  "runtime_contract": {
+    "schema": "runtime_table/4",
+    "concentration_index": "vol_pct",
+    "equation_input": "mass_fraction",
+    "property_order": [
+      "rho",
+      "mu",
+      "cp",
+      "k",
+      "h"
+    ],
+    "arrays": {
+      "vol_pct": {
+        "shape": [
+          21
+        ],
+        "dtype": "float64",
+        "unit": "vol% at 20 C",
+        "nan": "none"
+      },
+      "mass_pct": {
+        "shape": [
+          21
+        ],
+        "dtype": "float64",
+        "unit": "mass%",
+        "nan": "none"
+      },
+      "T_C": {
+        "shape": [
+          176
+        ],
+        "dtype": "float64",
+        "unit": "degC",
+        "nan": "none"
+      },
+      "T_K": {
+        "shape": [
+          176
+        ],
+        "dtype": "float64",
+        "unit": "K",
+        "nan": "none"
+      },
+      "property_names": {
+        "shape": [
+          5
+        ],
+        "dtype": "U3",
+        "unit": "-",
+        "nan": "none"
+      },
+      "values": {
+        "shape": [
+          21,
+          5,
+          176
+        ],
+        "dtype": "float64",
+        "unit": "by property_names",
+        "nan": "phase_invalid"
+      },
+      "dh_dT": {
+        "shape": [
+          21,
+          175
+        ],
+        "dtype": "float64",
+        "unit": "J/(kg*K)",
+        "nan": "interval boundary or phase_invalid"
+      },
+      "ds_dT": {
+        "shape": [
+          21,
+          175
+        ],
+        "dtype": "float64",
+        "unit": "J/(kg*K^2)",
+        "nan": "interval boundary or phase_invalid"
+      },
+      "s": {
+        "shape": [
+          21,
+          176
+        ],
+        "dtype": "float64",
+        "unit": "J/(kg*K)",
+        "nan": "phase_invalid"
+      },
+      "phase_status": {
+        "shape": [
+          21,
+          176
+        ],
+        "dtype": "int8",
+        "unit": "-",
+        "nan": "none"
+      },
+      "property_valid": {
+        "shape": [
+          21,
+          176,
+          4
+        ],
+        "dtype": "bool",
+        "unit": "-",
+        "nan": "none"
+      },
+      "quality_class": {
+        "shape": [
+          21,
+          176,
+          4
+        ],
+        "dtype": "int8",
+        "unit": "-",
+        "nan": "none"
+      },
+      "thermo_valid": {
+        "shape": [
+          21,
+          176,
+          2
+        ],
+        "dtype": "bool",
+        "unit": "-",
+        "nan": "none"
+      },
+      "thermo_quality_class": {
+        "shape": [
+          21,
+          176,
+          2
+        ],
+        "dtype": "int8",
+        "unit": "-",
+        "nan": "none"
+      }
+    }
+  },
+  "aliases": {
+    "tables/runtime/liquid.npz": "tables/runtime/egw_tp5_runtime.npz",
+    "tables/runtime/metadata.json": "tables/runtime/egw_tp5_metadata.json"
+  },
+  "counts": {
+    "runtime_rows": 3696,
+    "runtime_single_phase_cells": 2876,
+    "runtime_phase_invalid_cells": 820
+  },
+  "files": {
+    "README.md": {
+      "sha256": "047576DF86466C861355571796010DA6DFF07251037588BCEF14F41C204F0573",
+      "bytes": 5197
+    },
+    "equation/evaluate.py": {
+      "sha256": "FD863C890952268C54443B676E64F1DAA6A2453764804E1DE95042C1B8E20D51",
+      "bytes": 10401
+    },
+    "equation/metrics.json": {
+      "sha256": "AC64048F88AF4D0BAAAD4A013953C10BC8516F4B4A5BFB68F6E3D2A89B04D325",
+      "bytes": 2438
+    },
+    "equation/model.json": {
+      "sha256": "63DC9F1FF606463CE20224BF4E26CD8CCA29313EEEDD5D39E808A5DF02D653A8",
+      "bytes": 11316
+    },
+    "schema.json": {
+      "sha256": "FD1028CF5E2A0BA1BB52C7C787DEFF02025E0717A0E6A75F49A2A407A4A029F3",
+      "bytes": 7167
+    },
+    "tables/runtime/egw_tp5_metadata.json": {
+      "sha256": "EBC15A41981EDE95A792CF85F7BD16CB693AA4F37DD0F5DE9E479C113ECA2F96",
+      "bytes": 5643
+    },
+    "tables/runtime/egw_tp5_runtime.npz": {
+      "sha256": "DE82C069DD2EB1F0FDCA2E7CF615354722BF1A80D909355DBDB30B3AB471F639",
+      "bytes": 290704
+    },
+    "tables/runtime/runtime_reader.py": {
+      "sha256": "18C19928D17A57A0DDEB72CAE004AD66A6273669592C53A411FB5585AF63D553",
+      "bytes": 9666
+    }
+  }
+}

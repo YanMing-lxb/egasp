@@ -1,0 +1,68 @@
+{
+  "dataset": "egw.sr1",
+  "version": "0.1.4",
+  "model_type": "tabulated",
+  "source": "Dow Chemical USA. 2001b. Engineering manual for DOWTHERM SR-1 and DOWTHERM 4000 inhibited ethylene glycol heat transfer fluids. Midland, MI.",
+  "grid": {
+    "vol_pct": 21,
+    "mass_pct": 21,
+    "T_C": 176,
+    "T_C_range": [
+      -50.0,
+      125.0
+    ],
+    "T_C_step": 1.0,
+    "rows": 3696
+  },
+  "quality_counts": {
+    "rho": {
+      "supported": 246,
+      "limited": 2016,
+      "extrapolated": 0,
+      "no_data": 1434,
+      "not_applicable": 0
+    },
+    "mu": {
+      "supported": 246,
+      "limited": 2016,
+      "extrapolated": 0,
+      "no_data": 1434,
+      "not_applicable": 0
+    },
+    "cp": {
+      "supported": 246,
+      "limited": 2016,
+      "extrapolated": 0,
+      "no_data": 1434,
+      "not_applicable": 0
+    },
+    "k": {
+      "supported": 245,
+      "limited": 2007,
+      "extrapolated": 0,
+      "no_data": 1444,
+      "not_applicable": 0
+    }
+  },
+  "thermo_quality_counts": {
+    "h": {
+      "supported": 246,
+      "limited": 2016,
+      "extrapolated": 0,
+      "no_data": 1434,
+      "not_applicable": 0
+    },
+    "s": {
+      "supported": 246,
+      "limited": 2016,
+      "extrapolated": 0,
+      "no_data": 1434,
+      "not_applicable": 0
+    }
+  },
+  "phase_counts": {
+    "phase_invalid": 956,
+    "single_phase": 2740
+  },
+  "note": "SR-1 table only; no fitted coefficients and no independent uncertainty model."
+}

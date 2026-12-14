@@ -1,0 +1,283 @@
+{
+  "schema": "runtime_table/4",
+  "version": "0.1.15",
+  "dataset": {
+    "id": "egw.tp5",
+    "short_name": "EGW-TP5",
+    "title": "Ethylene Glycol–Water Five-Property Thermophysical Dataset",
+    "title_zh": "乙二醇–水五物性网格数据集"
+  },
+  "grid": {
+    "vol_pct": 21,
+    "mass_pct": 21,
+    "T_C": 176,
+    "T_C_range": [
+      -50.0,
+      125.0
+    ],
+    "T_C_step": 1.0,
+    "rows": 3696
+  },
+  "property_order": [
+    "rho",
+    "mu",
+    "cp",
+    "k",
+    "h"
+  ],
+  "thermo_order": [
+    "h",
+    "s"
+  ],
+  "units": {
+    "rho": "kg/m3",
+    "mu": "Pa*s",
+    "cp": "J/(kg*K)",
+    "k": "W/(m*K)",
+    "h": "J/kg",
+    "s": "J/(kg*K)",
+    "ds_dT": "J/(kg*K^2)"
+  },
+  "concentration_basis": "vol_pct at 20 C; mass_pct = phi*rho_eg/(phi*rho_eg+(1-phi)*rho_w); equation input is mass fraction",
+  "composition": {
+    "basis_c": 20.0,
+    "rho_w20_c": 998.4004207139702,
+    "rho_eg20_c": 1113.5904476903281,
+    "formula": "mass_fraction = phi*rho_eg/(phi*rho_eg+(1-phi)*rho_w); phi = volume_fraction"
+  },
+  "distribution": "private_use_only",
+  "h_reference_c": 0.0,
+  "s_reference_c": 0.0,
+  "phase_policy": "phase_status uses physical freezing/boiling; data_lower/upper only cap quality; phase-invalid cells are NaN",
+  "data_coverage_basis": "mass-bin min/max of non-P3 core observations; NaN if bin empty; clamped to physical phase",
+  "phase_status_legend": {
+    "0": "single_phase",
+    "1": "phase_invalid"
+  },
+  "arrays": {
+    "vol_pct": {
+      "shape": [
+        21
+      ],
+      "dtype": "float64",
+      "unit": "vol% at 20 C",
+      "nan": "none"
+    },
+    "mass_pct": {
+      "shape": [
+        21
+      ],
+      "dtype": "float64",
+      "unit": "mass%",
+      "nan": "none"
+    },
+    "T_C": {
+      "shape": [
+        176
+      ],
+      "dtype": "float64",
+      "unit": "degC",
+      "nan": "none"
+    },
+    "T_K": {
+      "shape": [
+        176
+      ],
+      "dtype": "float64",
+      "unit": "K",
+      "nan": "none"
+    },
+    "property_names": {
+      "shape": [
+        5
+      ],
+      "dtype": "U3",
+      "unit": "-",
+      "nan": "none"
+    },
+    "values": {
+      "shape": [
+        21,
+        5,
+        176
+      ],
+      "dtype": "float64",
+      "unit": "by property_names",
+      "nan": "phase_invalid"
+    },
+    "dh_dT": {
+      "shape": [
+        21,
+        175
+      ],
+      "dtype": "float64",
+      "unit": "J/(kg*K)",
+      "nan": "interval boundary or phase_invalid"
+    },
+    "ds_dT": {
+      "shape": [
+        21,
+        175
+      ],
+      "dtype": "float64",
+      "unit": "J/(kg*K^2)",
+      "nan": "interval boundary or phase_invalid"
+    },
+    "s": {
+      "shape": [
+        21,
+        176
+      ],
+      "dtype": "float64",
+      "unit": "J/(kg*K)",
+      "nan": "phase_invalid"
+    },
+    "phase_status": {
+      "shape": [
+        21,
+        176
+      ],
+      "dtype": "int8",
+      "unit": "-",
+      "nan": "none"
+    },
+    "property_valid": {
+      "shape": [
+        21,
+        176,
+        4
+      ],
+      "dtype": "bool",
+      "unit": "-",
+      "nan": "none"
+    },
+    "quality_class": {
+      "shape": [
+        21,
+        176,
+        4
+      ],
+      "dtype": "int8",
+      "unit": "-",
+      "nan": "none"
+    },
+    "thermo_valid": {
+      "shape": [
+        21,
+        176,
+        2
+      ],
+      "dtype": "bool",
+      "unit": "-",
+      "nan": "none"
+    },
+    "thermo_quality_class": {
+      "shape": [
+        21,
+        176,
+        2
+      ],
+      "dtype": "int8",
+      "unit": "-",
+      "nan": "none"
+    }
+  },
+  "quality_class_legend": {
+    "supported": 0,
+    "limited": 1,
+    "extrapolated": 2,
+    "no_data": 3,
+    "not_applicable": 4
+  },
+  "quality_class_mapping": {
+    "certified": "supported",
+    "engineering": "limited",
+    "estimate": "extrapolated"
+  },
+  "quality_policy": {
+    "classes": {
+      "supported": 0,
+      "limited": 1,
+      "extrapolated": 2,
+      "no_data": 3,
+      "not_applicable": 4
+    },
+    "thresholds_pct": {
+      "rho": {
+        "supported": 2.0,
+        "limited": 4.0
+      },
+      "mu": {
+        "supported": 15.0,
+        "limited": 30.0
+      },
+      "cp": {
+        "supported": 5.0,
+        "limited": 10.0
+      },
+      "k": {
+        "supported": 5.0,
+        "limited": 10.0
+      }
+    },
+    "error_basis": "in-sample local-neighborhood max relative error vs training observations",
+    "coverage_rule": {
+      "interpolated": "no cap",
+      "one_sided": "limited",
+      "extrapolated": "extrapolated",
+      "none": "extrapolated",
+      "sparse_nearest_3": "limited"
+    },
+    "note": "not independent validation; mu max observed error 24.6%"
+  },
+  "quality_counts": {
+    "rho": {
+      "supported": 2313,
+      "limited": 115,
+      "extrapolated": 448,
+      "no_data": 0,
+      "not_applicable": 820
+    },
+    "mu": {
+      "supported": 818,
+      "limited": 1474,
+      "extrapolated": 584,
+      "no_data": 0,
+      "not_applicable": 820
+    },
+    "cp": {
+      "supported": 1205,
+      "limited": 1227,
+      "extrapolated": 444,
+      "no_data": 0,
+      "not_applicable": 820
+    },
+    "k": {
+      "supported": 1345,
+      "limited": 1036,
+      "extrapolated": 495,
+      "no_data": 0,
+      "not_applicable": 820
+    }
+  },
+  "thermo_quality_counts": {
+    "h": {
+      "supported": 1205,
+      "limited": 1227,
+      "extrapolated": 444,
+      "no_data": 0,
+      "not_applicable": 820
+    },
+    "s": {
+      "supported": 1205,
+      "limited": 1227,
+      "extrapolated": 444,
+      "no_data": 0,
+      "not_applicable": 820
+    }
+  },
+  "phase_counts": {
+    "phase_invalid": 820,
+    "single_phase": 2876
+  }
+}

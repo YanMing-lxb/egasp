@@ -1,0 +1,258 @@
+{
+  "schema": "runtime_table/4",
+  "version": "0.1.4",
+  "dataset": {
+    "id": "egw.sr1",
+    "short_name": "EGW-SR1",
+    "title": "Ethylene Glycol–Water SR-1 Five-Property Table",
+    "title_zh": "乙二醇–水 SR-1 五物性表"
+  },
+  "grid": {
+    "vol_pct": 21,
+    "mass_pct": 21,
+    "T_C": 176,
+    "T_C_range": [
+      -50.0,
+      125.0
+    ],
+    "T_C_step": 1.0,
+    "rows": 3696
+  },
+  "property_order": [
+    "rho",
+    "mu",
+    "cp",
+    "k",
+    "h"
+  ],
+  "thermo_order": [
+    "h",
+    "s"
+  ],
+  "units": {
+    "rho": "kg/m3",
+    "mu": "Pa*s",
+    "cp": "J/(kg*K)",
+    "k": "W/(m*K)",
+    "h": "J/kg",
+    "s": "J/(kg*K)",
+    "ds_dT": "J/(kg*K^2)"
+  },
+  "concentration_basis": "vol_pct at 20 C; mass_pct = phi*rho_eg/(phi*rho_eg+(1-phi)*rho_w)",
+  "composition": {
+    "basis_c": 20.0,
+    "rho_w20_c": 998.4004207139702,
+    "rho_eg20_c": 1113.5904476903281,
+    "formula": "mass_fraction = phi*rho_eg/(phi*rho_eg+(1-phi)*rho_w); phi = volume_fraction"
+  },
+  "distribution": "private_use_only",
+  "h_reference_c": 0.0,
+  "s_reference_c": 0.0,
+  "phase_policy": "phase_status uses Dowtherm SR-1 freezing/boiling; data outside table coverage stays NaN",
+  "data_coverage_basis": "Dowtherm SR-1 table 10–90 vol%, -35…125 C; linear resampling to the shared grid; no extrapolation",
+  "phase_status_legend": {
+    "0": "single_phase",
+    "1": "phase_invalid"
+  },
+  "arrays": {
+    "vol_pct": {
+      "shape": [
+        21
+      ],
+      "dtype": "float64",
+      "unit": "vol% at 20 C",
+      "nan": "none"
+    },
+    "mass_pct": {
+      "shape": [
+        21
+      ],
+      "dtype": "float64",
+      "unit": "mass%",
+      "nan": "none"
+    },
+    "T_C": {
+      "shape": [
+        176
+      ],
+      "dtype": "float64",
+      "unit": "degC",
+      "nan": "none"
+    },
+    "T_K": {
+      "shape": [
+        176
+      ],
+      "dtype": "float64",
+      "unit": "K",
+      "nan": "none"
+    },
+    "property_names": {
+      "shape": [
+        5
+      ],
+      "dtype": "U3",
+      "unit": "-",
+      "nan": "none"
+    },
+    "values": {
+      "shape": [
+        21,
+        5,
+        176
+      ],
+      "dtype": "float64",
+      "unit": "by property_names",
+      "nan": "phase_invalid or table gap"
+    },
+    "dh_dT": {
+      "shape": [
+        21,
+        175
+      ],
+      "dtype": "float64",
+      "unit": "J/(kg*K)",
+      "nan": "interval boundary or table gap"
+    },
+    "ds_dT": {
+      "shape": [
+        21,
+        175
+      ],
+      "dtype": "float64",
+      "unit": "J/(kg*K^2)",
+      "nan": "interval boundary or table gap"
+    },
+    "s": {
+      "shape": [
+        21,
+        176
+      ],
+      "dtype": "float64",
+      "unit": "J/(kg*K)",
+      "nan": "phase_invalid or table gap"
+    },
+    "phase_status": {
+      "shape": [
+        21,
+        176
+      ],
+      "dtype": "int8",
+      "unit": "-",
+      "nan": "none"
+    },
+    "property_valid": {
+      "shape": [
+        21,
+        176,
+        4
+      ],
+      "dtype": "bool",
+      "unit": "-",
+      "nan": "none"
+    },
+    "quality_class": {
+      "shape": [
+        21,
+        176,
+        4
+      ],
+      "dtype": "int8",
+      "unit": "-",
+      "nan": "none"
+    },
+    "thermo_valid": {
+      "shape": [
+        21,
+        176,
+        2
+      ],
+      "dtype": "bool",
+      "unit": "-",
+      "nan": "none"
+    },
+    "thermo_quality_class": {
+      "shape": [
+        21,
+        176,
+        2
+      ],
+      "dtype": "int8",
+      "unit": "-",
+      "nan": "none"
+    }
+  },
+  "quality_class_legend": {
+    "supported": 0,
+    "limited": 1,
+    "extrapolated": 2,
+    "no_data": 3,
+    "not_applicable": 4
+  },
+  "quality_class_mapping": {
+    "certified": "supported",
+    "engineering": "limited",
+    "estimate": "extrapolated"
+  },
+  "quality_policy": {
+    "classes": {
+      "supported": 0,
+      "limited": 1,
+      "extrapolated": 2,
+      "no_data": 3,
+      "not_applicable": 4
+    },
+    "error_basis": "not applicable: SR-1 is a frozen tabulated source, no fitted error model",
+    "rule": "exact 5 C / 10 vol% source node -> supported; interpolated finite cell -> limited; outside table or phase-invalid -> no_data"
+  },
+  "quality_counts": {
+    "rho": {
+      "supported": 246,
+      "limited": 2016,
+      "extrapolated": 0,
+      "no_data": 1434,
+      "not_applicable": 0
+    },
+    "mu": {
+      "supported": 246,
+      "limited": 2016,
+      "extrapolated": 0,
+      "no_data": 1434,
+      "not_applicable": 0
+    },
+    "cp": {
+      "supported": 246,
+      "limited": 2016,
+      "extrapolated": 0,
+      "no_data": 1434,
+      "not_applicable": 0
+    },
+    "k": {
+      "supported": 245,
+      "limited": 2007,
+      "extrapolated": 0,
+      "no_data": 1444,
+      "not_applicable": 0
+    }
+  },
+  "thermo_quality_counts": {
+    "h": {
+      "supported": 246,
+      "limited": 2016,
+      "extrapolated": 0,
+      "no_data": 1434,
+      "not_applicable": 0
+    },
+    "s": {
+      "supported": 246,
+      "limited": 2016,
+      "extrapolated": 0,
+      "no_data": 1434,
+      "not_applicable": 0
+    }
+  },
+  "phase_counts": {
+    "phase_invalid": 956,
+    "single_phase": 2740
+  }
+}

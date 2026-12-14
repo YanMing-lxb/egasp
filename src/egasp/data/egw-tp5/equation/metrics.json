@@ -1,0 +1,122 @@
+{
+  "rho": {
+    "basis": "frozen coefficients; in-sample train metrics for EGW-TP5 0.1.15; independent validation separate",
+    "train": {
+      "n": 700,
+      "mape": 0.21,
+      "max": 1.172,
+      "p95": null,
+      "bias": null
+    },
+    "holdout": {
+      "n": 0,
+      "mape": null,
+      "max": null,
+      "p95": null,
+      "bias": null
+    },
+    "validation": {
+      "n": 162,
+      "labs": 5,
+      "status": "passed"
+    },
+    "n_fit": 700,
+    "n_holdout": 0,
+    "n_total": 700
+  },
+  "mu": {
+    "basis": "frozen coefficients; in-sample train metrics for EGW-TP5 0.1.15; independent validation separate",
+    "train": {
+      "n": 979,
+      "mape": 4.169,
+      "max": 24.63,
+      "p95": null,
+      "bias": null
+    },
+    "holdout": {
+      "n": 0,
+      "mape": null,
+      "max": null,
+      "p95": null,
+      "bias": null
+    },
+    "validation": {
+      "n": 35,
+      "labs": 2,
+      "mape": 4.06,
+      "max": 9.4,
+      "status": "not_passed_labs_lt_3"
+    },
+    "n_fit": 979,
+    "n_holdout": 0,
+    "n_total": 979
+  },
+  "cp": {
+    "basis": "in-sample train metrics; holdout from named sources; not independent validation",
+    "config": {
+      "dw": 5,
+      "dt": 4,
+      "lam": 0.001,
+      "anchor_penalty": 10.0
+    },
+    "n_coef": 30,
+    "train": {
+      "n": 573,
+      "mape": 1.6664,
+      "p95": 5.309,
+      "max": 8.1016,
+      "bias": 0.3073
+    },
+    "holdout": {
+      "n": 37,
+      "mape": 3.5327,
+      "p95": 7.0601,
+      "max": 8.0324,
+      "bias": 3.4698
+    },
+    "physical": {
+      "finite": true,
+      "positive": true,
+      "min": 2274.2802104444045,
+      "max": 4309.604980594067
+    },
+    "anchors": 12,
+    "n_fit": 573,
+    "n_holdout": 37,
+    "n_total": 610
+  },
+  "k": {
+    "basis": "in-sample train metrics; holdout from named sources; not independent validation",
+    "config": {
+      "dw": 2,
+      "dt": 2,
+      "lam": 0.01,
+      "anchor_penalty": 100.0
+    },
+    "n_coef": 9,
+    "train": {
+      "n": 486,
+      "mape": 2.3468,
+      "p95": 6.2777,
+      "max": 16.4153,
+      "bias": 1.3006
+    },
+    "holdout": {
+      "n": 27,
+      "mape": 2.4172,
+      "p95": 5.4299,
+      "max": 7.1653,
+      "bias": -0.1052
+    },
+    "physical": {
+      "finite": true,
+      "positive": true,
+      "min": 0.24272516846032685,
+      "max": 0.6523799999320392
+    },
+    "anchors": 0,
+    "n_fit": 486,
+    "n_holdout": 27,
+    "n_total": 513
+  }
+}

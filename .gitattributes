@@ -1,0 +1,26 @@
+# 源文件统一 LF，避免 Windows core.autocrlf 改变 Git 检出字节。
+* text=auto
+
+*.py text eol=lf
+*.pyi text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.lock text eol=lf
+*.csv text eol=lf
+*.txt text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.ini text eol=lf
+*.cfg text eol=lf
+*.cff text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.iss text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+
+# 数据包按发布字节保存：禁止 Git 换行转换，保证 manifest/SHA256SUMS 可复现。
+src/egasp/data/egw-tp5/** -text
+src/egasp/data/egw-sr1/** -text

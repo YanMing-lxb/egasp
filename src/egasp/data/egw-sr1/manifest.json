@@ -1,0 +1,222 @@
+{
+  "schema": "property_dataset.manifest/3",
+  "dataset": {
+    "id": "egw.sr1",
+    "short_name": "EGW-SR1",
+    "title": "Ethylene Glycol–Water SR-1 Five-Property Table",
+    "title_zh": "乙二醇–水 SR-1 五物性表",
+    "version": "0.1.4",
+    "grid": {
+      "concentration_nodes": 21,
+      "temperature_nodes": 176,
+      "temperature_c": [
+        -50.0,
+        125.0
+      ],
+      "temperature_step_c": 1.0
+    }
+  },
+  "version": "0.1.4",
+  "distribution": "private_use_only",
+  "domain": {
+    "mass_fraction": [
+      0.110265,
+      0.909407
+    ],
+    "temperature_c": [
+      -35.0,
+      125.0
+    ],
+    "phase": "single_phase_liquid_between_freezing_and_boiling",
+    "concentration_index": "vol_pct_at_20c",
+    "equation_input": "mass_fraction"
+  },
+  "entrypoints": {
+    "model": "equation/model.json",
+    "evaluator": "equation/evaluate.py",
+    "metrics": "equation/metrics.json",
+    "runtime_npz": "tables/runtime/egw_sr1_runtime.npz",
+    "metadata": "tables/runtime/egw_sr1_metadata.json",
+    "runtime_reader": "tables/runtime/runtime_reader.py"
+  },
+  "runtime_contract": {
+    "schema": "runtime_table/4",
+    "concentration_index": "vol_pct",
+    "equation_input": "mass_fraction",
+    "property_order": [
+      "rho",
+      "mu",
+      "cp",
+      "k",
+      "h"
+    ],
+    "arrays": {
+      "vol_pct": {
+        "shape": [
+          21
+        ],
+        "dtype": "float64",
+        "unit": "vol% at 20 C",
+        "nan": "none"
+      },
+      "mass_pct": {
+        "shape": [
+          21
+        ],
+        "dtype": "float64",
+        "unit": "mass%",
+        "nan": "none"
+      },
+      "T_C": {
+        "shape": [
+          176
+        ],
+        "dtype": "float64",
+        "unit": "degC",
+        "nan": "none"
+      },
+      "T_K": {
+        "shape": [
+          176
+        ],
+        "dtype": "float64",
+        "unit": "K",
+        "nan": "none"
+      },
+      "property_names": {
+        "shape": [
+          5
+        ],
+        "dtype": "U3",
+        "unit": "-",
+        "nan": "none"
+      },
+      "values": {
+        "shape": [
+          21,
+          5,
+          176
+        ],
+        "dtype": "float64",
+        "unit": "by property_names",
+        "nan": "phase_invalid or table gap"
+      },
+      "dh_dT": {
+        "shape": [
+          21,
+          175
+        ],
+        "dtype": "float64",
+        "unit": "J/(kg*K)",
+        "nan": "interval boundary or table gap"
+      },
+      "ds_dT": {
+        "shape": [
+          21,
+          175
+        ],
+        "dtype": "float64",
+        "unit": "J/(kg*K^2)",
+        "nan": "interval boundary or table gap"
+      },
+      "s": {
+        "shape": [
+          21,
+          176
+        ],
+        "dtype": "float64",
+        "unit": "J/(kg*K)",
+        "nan": "phase_invalid or table gap"
+      },
+      "phase_status": {
+        "shape": [
+          21,
+          176
+        ],
+        "dtype": "int8",
+        "unit": "-",
+        "nan": "none"
+      },
+      "property_valid": {
+        "shape": [
+          21,
+          176,
+          4
+        ],
+        "dtype": "bool",
+        "unit": "-",
+        "nan": "none"
+      },
+      "quality_class": {
+        "shape": [
+          21,
+          176,
+          4
+        ],
+        "dtype": "int8",
+        "unit": "-",
+        "nan": "none"
+      },
+      "thermo_valid": {
+        "shape": [
+          21,
+          176,
+          2
+        ],
+        "dtype": "bool",
+        "unit": "-",
+        "nan": "none"
+      },
+      "thermo_quality_class": {
+        "shape": [
+          21,
+          176,
+          2
+        ],
+        "dtype": "int8",
+        "unit": "-",
+        "nan": "none"
+      }
+    }
+  },
+  "aliases": {},
+  "counts": {
+    "runtime_rows": 3696,
+    "runtime_single_phase_cells": 2740,
+    "runtime_phase_invalid_cells": 956
+  },
+  "files": {
+    "README.md": {
+      "sha256": "42DF15B90CBB157387069732A29474BCD90ABC3319D2F51C7AF33275576DC0EB",
+      "bytes": 4797
+    },
+    "equation/evaluate.py": {
+      "sha256": "4F37C437B7732221960402C81AAF2EFDBAF1757A011B404E8AA809C3E4EA2D63",
+      "bytes": 5307
+    },
+    "equation/metrics.json": {
+      "sha256": "A29297990AE244934D42007990ADF17D358C1DA997C5E6EA8823A0027E77C9F7",
+      "bytes": 1459
+    },
+    "equation/model.json": {
+      "sha256": "5123498C720F41C9D50FD478F1566E64F68B695F06A66FD62E2E4BD7A2DD2AF9",
+      "bytes": 2387
+    },
+    "schema.json": {
+      "sha256": "D21543CAF16AE90046CB089F32D86A25CEE75716FB208A52FF0E83038DB156A1",
+      "bytes": 7078
+    },
+    "tables/runtime/egw_sr1_metadata.json": {
+      "sha256": "07AC66293C5D3DC3816879A07F5BC1E24D27C914C311799BC6DED6AE7EB518CB",
+      "bytes": 5142
+    },
+    "tables/runtime/egw_sr1_runtime.npz": {
+      "sha256": "8C2F32E870DD45E0216EA2E2BA68BAD88F3C10DF8DDBD2A54DE22547DDEE4270",
+      "bytes": 290704
+    },
+    "tables/runtime/runtime_reader.py": {
+      "sha256": "0D92217C4C18F84D8A24807E284075E3C6C0418FC948B7D5C884F6EC3B150E56",
+      "bytes": 9739
+    }
+  }
+}
