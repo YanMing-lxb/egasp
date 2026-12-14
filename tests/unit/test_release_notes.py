@@ -1,0 +1,30 @@
+"""发布说明必须从 CHANGELOG 的对应版本章节提取。"""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location("changelog_notes", ROOT / "tools" / "release" / "changelog_notes.py")
+_module = importlib.util.module_from_spec(_spec)
+assert _spec.loader is not None
+_spec.loader.exec_module(_module)
+extract = _module.extract
+CHANGELOG = ROOT / "CHANGELOG.md"
+
+
+def test_extracts_current_version_section() -> None:
+    body = extract("v0.4.3", CHANGELOG)
+    assert body.startswith("## v0.4.3")
+    assert "derived" in body
+    assert "TP5 0.1.15" in body
+    assert "SR-1 0.1.4" in body
+    assert "## v0.4.2" not in body
+
+
+def test_missing_version_fails() -> None:
+    with pytest.raises(ValueError):
+        extract("v9.9.9", CHANGELOG)

@@ -51,14 +51,26 @@ def test_release_accepts_complete_candidate(staged):
 def test_release_rejects_wrong_tag(staged, monkeypatch, capsys):
     directory, records, _, _ = staged
     monkeypatch.setattr(manifest, "identity", lambda: IDENTITY)
-    monkeypatch.setattr(manifest.sys, "argv", [
-        "manifest.py", "verify", str(directory), "--records", str(records), "--tag", "v0.3.5",
-    ])
+    monkeypatch.setattr(
+        manifest.sys,
+        "argv",
+        [
+            "manifest.py",
+            "verify",
+            str(directory),
+            "--records",
+            str(records),
+            "--tag",
+            "v0.3.5",
+        ],
+    )
     assert manifest.main() == 1
     assert "Git tag 与源码版本不一致" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("mutation", ["missing", "tampered", "unverified", "commit", "installer-hash", "old-7z", "portable-zip"])
+@pytest.mark.parametrize(
+    "mutation", ["missing", "tampered", "unverified", "commit", "installer-hash", "old-7z", "portable-zip"]
+)
 def test_release_rejects_incomplete_or_mismatched_candidate(staged, mutation):
     directory, records, installer, report = staged
     if mutation == "missing":

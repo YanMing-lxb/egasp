@@ -25,6 +25,7 @@ def test_parse_defaults() -> None:
     assert args.query_value == 0.5
     assert args.unit == "C"
     assert args.format == "table"
+    assert args.dataset == "tp5"
 
 
 def test_parse_aliases_and_kelvin() -> None:
@@ -64,6 +65,10 @@ def test_cli_multi_temp() -> None:
     assert rc == 0
 
 
+def test_cli_sr1_dataset() -> None:
+    assert main(["-d", "sr1", "25"]) == 0
+
+
 def test_cli_out_of_range_temp() -> None:
     rc = main(["200"])
     assert rc == 1
@@ -96,7 +101,7 @@ def test_props_out_of_range_raises() -> None:
     with pytest.raises(PropertyOutOfRangeError):
         eg.props(200.0, "volume", 0.5)
     with pytest.raises(PropertyOutOfRangeError):
-        eg.props(25.0, "volume", 0.02)
+        eg.props(25.0, "volume", 1.02)
 
 
 def test_props_invalid_type_raises() -> None:
@@ -117,11 +122,49 @@ def test_cli_json_concentration_unit_fraction(capsys: pytest.CaptureFixture[str]
     assert payload["units"]["volume"] == "fraction"
 
 
+def test_cli_json_nan_is_null(capsys: pytest.CaptureFixture[str]) -> None:
+    # 纯水 101 °C 是相态无效格：JSON 必须输出 null，而不是让 NaN 崩掉编码器。
+    rc = main(["-qv", "0", "--format", "json", "101"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["results"][0]["rho"] is None
+
+
+def test_cli_table_nan_is_na(capsys: pytest.CaptureFixture[str]) -> None:
+    # 相态无效格在表格中不能显示 nan；与 JSON 的 null 语义一致。
+    assert main(["-qv", "0", "101"]) == 0
+    out = capsys.readouterr().out.lower()
+    assert "nan" not in out
+    assert "n/a" in out
+
+    assert main(["-d", "sr1", "-qv", "0", "25"]) == 0
+    out = capsys.readouterr().out.lower()
+    assert "nan" not in out
+    assert "n/a" in out
+
+
+def test_cli_interactive_nonfinite_reprompts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from egasp.__main__ import _ask_concentration, _ask_temperature
+
+    answers = iter(["nan", "0.5"])
+    monkeypatch.setattr("egasp.__main__.Prompt.ask", lambda *args, **kwargs: next(answers))
+    assert _ask_concentration() == 0.5
+
+    answers = iter(["nan", "25"])
+    monkeypatch.setattr("egasp.__main__.Prompt.ask", lambda *args, **kwargs: next(answers))
+    assert _ask_temperature("C") == 25.0
+    assert "程序运行出错" not in capsys.readouterr().out
+
+
 def test_cli_mass_in_domain() -> None:
-    # 质量 0.902 → 体积 0.89912，在五物性体积域内
+    # 质量 0.902 → 体积约 0.892，落在 0–1
     assert main(["-qt", "m", "-qv", "0.902", "25"]) == 0
 
 
 def test_cli_mass_out_of_domain() -> None:
-    # 质量 0.10 → 体积 0.089，超出体积域下界，非交互退出码 1
-    assert main(["-qt", "m", "-qv", "0.10", "25"]) == 1
+    # 质量分数必须落在 0–1；越界由参数解析直接拒绝（exit 2）
+    with pytest.raises(SystemExit) as exc:
+        main(["-qt", "m", "-qv", "1.01", "25"])
+    assert exc.value.code == 2

@@ -25,19 +25,17 @@ def test_subprocess_json_query(run_cli, tmp_path, temperatures) -> None:
     assert result.returncode == 0, result.stderr
     assert "DEBUG" not in result.stderr
     payload = json.loads(result.stdout)
-    if len(temperatures) == 1:
-        assert payload["results"]["rho"] == 1071.11
-    else:
-        assert len(payload["results"]) == 2
-        assert payload["results"][0]["rho"] == 1071.11
-        assert payload["results"][1]["rho"] < 1071.11
+    assert len(payload["results"]) == len(temperatures)
+    assert payload["results"][0]["rho"] == 1064.733396
+    if len(temperatures) > 1:
+        assert payload["results"][1]["rho"] < 1064.733396
 
 
 @pytest.mark.parametrize("option", ["--verbose", "-vb"])
 def test_subprocess_verbose_json_query(run_cli, tmp_path, option) -> None:
     result = run_cli(tmp_path, option, "--format", "json", "25")
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["results"]["rho"] == 1071.11
+    assert json.loads(result.stdout)["results"][0]["rho"] == 1064.733396
     assert "DEBUG" in result.stderr
     assert "物性查询" in result.stderr
 
