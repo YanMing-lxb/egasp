@@ -18,8 +18,10 @@ from egasp.validate import check_finite
 
 _EXPECTED_PROPERTIES = ("rho", "mu", "cp", "k", "h")
 
-# 焓参考基准校验容差：参考温度点偏离 0 °C、0 °C 焓残留的判定阈值（J/kg）。
-_H_REFERENCE_TOL = 1e-9
+# 环境基准参考温度（与 metadata/model 的 h_reference_c / s_reference_c 对齐）。
+_T0_C = 25.0
+# T0 节点 h/s 与离线绝对基准 h0/s0 的残差判定阈值（J/kg, J/(kg·K)）。
+_REF_TOL = 1.0
 
 
 def _fraction_array(value: float | np.ndarray, *, name: str, upper: float) -> np.ndarray:
@@ -81,6 +83,8 @@ class RuntimeAdapter:
             self._quality = np.array(data["quality_class"], dtype=np.int8)
             self._thermo_valid = np.array(data["thermo_valid"], dtype=bool)
             self._thermo_quality = np.array(data["thermo_quality_class"], dtype=np.int8)
+            self._baseline_h0 = np.array(data["baseline_h0"], dtype=np.float64)
+            self._baseline_s0 = np.array(data["baseline_s0"], dtype=np.float64)
         surface = model.get("phase_surface", {})
         try:
             self.freezing_c = np.asarray(surface["freezing_c"], dtype=np.float64)
@@ -124,11 +128,18 @@ class RuntimeAdapter:
         if not np.isfinite(self.rho_w20) or not np.isfinite(self.rho_eg20) or min(self.rho_w20, self.rho_eg20) <= 0:
             raise ValueError("metadata.composition densities must be finite and positive")
         reference_c = self.metadata.get("h_reference_c")
-        if reference_c is None or not np.isfinite(reference_c) or abs(float(reference_c)) > _H_REFERENCE_TOL:
-            raise ValueError(f"{self._LABEL} requires h_reference_c = 0")
-        j0 = int(np.argmin(np.abs(self.T_C - 0.0)))
-        if np.nanmax(np.abs(self._values[:, self._index["h"], j0])) > _H_REFERENCE_TOL:
-            raise ValueError(f"{self._LABEL} h(0 C) is not zero")
+        reference_s = self.metadata.get("s_reference_c")
+        if reference_c is None or not np.isfinite(reference_c) or abs(float(reference_c) - _T0_C) > _REF_TOL:
+            raise ValueError(f"{self._LABEL} requires h_reference_c = {_T0_C}")
+        if reference_s is None or not np.isfinite(reference_s) or abs(float(reference_s) - _T0_C) > _REF_TOL:
+            raise ValueError(f"{self._LABEL} requires s_reference_c = {_T0_C}")
+        j0 = int(np.argmin(np.abs(self.T_C - _T0_C)))
+        h_ref_dev = float(np.nanmax(np.abs(self._values[:, self._index["h"], j0] - self._baseline_h0)))
+        s_ref_dev = float(np.nanmax(np.abs(self._s[:, j0] - self._baseline_s0)))
+        if h_ref_dev > _REF_TOL:
+            raise ValueError(f"{self._LABEL} h(T0) does not match offline baseline h0 (dev={h_ref_dev:.3e})")
+        if s_ref_dev > _REF_TOL:
+            raise ValueError(f"{self._LABEL} s(T0) does not match offline baseline s0 (dev={s_ref_dev:.3e})")
 
     # -- 浓度换算 ---------------------------------------------------------
     def mass_fraction(self, vol_pct: float | np.ndarray) -> float | np.ndarray:
@@ -233,11 +244,15 @@ class RuntimeAdapter:
         return out
 
     def h_interp(self, vol_pct: float, T: float) -> float:
-        """直接插值运行时 h；严格能量平衡请用 h_from_cp。"""
+        """直接插值运行时总表 h（含 T0 基准 h0 + 显热 + 离线校正）。"""
         return self.at(vol_pct, T)["h"]
 
     def h_from_cp(self, vol_pct: float, T: float) -> float:
-        """按体积分数插值 cp，再从 0 °C 积分到 T，避免直接插值 h 的能量漂移。"""
+        """旧口径显热增量：按体积分数插值 cp，再从 0 °C 梯形积分到 T。
+
+        注意：这是相对 0 °C 的显热增量，**不是**总表 H（总表含 T0=25 °C 基准
+        h0 + 显热 + 离线校正）。仅保留作历史回退对照，新流程直接取表 `h`。
+        """
         i0, i1, f = self._vol_bracket(vol_pct)
         temp = float(check_finite(T, param="温度"))
         if temp == 0.0:
