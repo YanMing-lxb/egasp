@@ -57,7 +57,7 @@ rho_arr = tp5.rho(temps)  # 一维数组
 | `mu` | 动力黏度 | Pa·s |
 | `cp` | 比热容 | J/(kg·K) |
 | `k` | 导热系数 | W/(m·K) |
-| `h` | 相对焓，0 °C 为零点 | J/kg |
+| `h` | 总表焓，以环境基准 T0=25 °C 的离线绝对基准 h0 为起点（叠显热积分与离线校正） | J/kg |
 
 ## 全量查询
 
@@ -81,7 +81,7 @@ from egasp.data.egw_sr1 import SR1Runtime
 
 rt = TP5Runtime()
 rt.at(50.0, 25.0)  # 五物性 dict；浓度可为 0–100 任意值
-rt.h_from_cp(50.0, 25.0)  # 从 0 °C 积分 cp，严格能量平衡用此路径
+rt.h_from_cp(50.0, 25.0)  # 旧口径：从 0 °C 梯形积分 cp 的显热增量回退对照，不是总表 H
 rt.quality(0.0, 1.0, "rho")
 rt.phase_limits(65.0)  # (freezing_c, boiling_c)
 
