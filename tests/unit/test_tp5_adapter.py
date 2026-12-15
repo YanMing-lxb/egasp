@@ -13,7 +13,7 @@ def test_metadata_and_names():
     rt = TP5Runtime()
     assert rt.metadata["schema"] == "runtime_table/4"
     assert rt.metadata["version"] == "0.1.15"
-    assert rt.metadata["h_reference_c"] == 0.0
+    assert rt.metadata["h_reference_c"] == 25.0
     assert rt.property_names == ("rho", "mu", "cp", "k", "h")
     assert rt.property("mu").shape == (21, 176)
 

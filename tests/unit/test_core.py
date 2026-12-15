@@ -72,7 +72,8 @@ def test_props_baseline_25c_50vol() -> None:
     assert cp == pytest.approx(3368.830673953867)
     assert k == pytest.approx(0.3849307978678482)
     assert mu == pytest.approx(0.0034544592237238047)
-    assert h == pytest.approx(82891.89194087601)
+    # 总表 h 为 T0=25 °C 离线绝对基准 h0 + 显热 + 离线校正；回归锁定值（非独立物理验证）。
+    assert h == pytest.approx(-187512.959)
 
 
 def test_fb_props_mass_non_finite_volume_raises(monkeypatch: pytest.MonkeyPatch) -> None:

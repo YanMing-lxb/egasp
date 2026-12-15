@@ -55,7 +55,9 @@ def test_evaluate_shapes(cm50: CompiledMixture) -> None:
     assert values["rho"] == pytest.approx(1064.7333959645464)
     assert values["mu"] == pytest.approx(0.0034544592237238047)
     assert values["cp"] > 3000
-    assert values["h"] > 80000
+    # 总表 h 为 T0=25 °C 离线绝对基准 h0（非 0 °C 显热增量）。
+    assert np.isfinite(values["h"])
+    assert values["h"] == pytest.approx(-187512.959)
 
 
 @pytest.mark.parametrize("prop", ["rho", "mu", "cp", "k", "h"])
@@ -124,7 +126,7 @@ def test_egasp_props_tuple(eg: EGASP) -> None:
     assert freezing == pytest.approx(-37.491)
     assert boiling == pytest.approx(107.636)
     assert (rho, cp, k, mu, h) == pytest.approx(
-        (1064.7333959645464, 3368.830673953867, 0.3849307978678482, 0.0034544592237238047, 82891.89194087601)
+        (1064.7333959645464, 3368.830673953867, 0.3849307978678482, 0.0034544592237238047, -187512.959)
     )
 
 

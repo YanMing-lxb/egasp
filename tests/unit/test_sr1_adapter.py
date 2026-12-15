@@ -33,7 +33,7 @@ def test_sr1_metadata_and_contract():
     assert rt.metadata["schema"] == "runtime_table/4"
     assert rt.metadata["version"] == "0.1.4"
     assert rt.metadata["dataset"]["id"] == "egw.sr1"
-    assert rt.metadata["h_reference_c"] == 0.0
+    assert rt.metadata["h_reference_c"] == 25.0
     assert rt.property_names == ("rho", "mu", "cp", "k", "h")
     assert rt.property("rho").shape == (21, 176)
     assert rt.metadata["arrays"]["values"]["shape"] == [21, 5, 176]
@@ -46,9 +46,10 @@ def test_sr1_50_vol_values_and_h_zero():
     assert at["mu"] == pytest.approx(0.00339)
     assert at["cp"] == pytest.approx(3300.0)
     assert at["k"] == pytest.approx(0.37)
-    assert at["h"] == pytest.approx(81292.5)
+    # 总表 h 为 T0=25 °C 离线绝对基准 h0；h_from_cp 仅为 0 °C 显热增量回退对照，
+    # 两者口径不同，不再要求相等。
+    assert at["h"] == pytest.approx(-187512.959)
     assert rt.h_from_cp(50.0, 0.0) == pytest.approx(0.0)
-    assert rt.h_from_cp(50.0, 25.0) == pytest.approx(at["h"], rel=0.01)
 
 
 def test_sr1_90_vol_endpoint_and_temperature_bounds():
