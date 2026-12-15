@@ -9,7 +9,7 @@ Dow Chemical USA. 2001b. *Engineering manual for DOWTHERM SR-1 and DOWTHERM 4000
 
 原始表：温度 -35…125 °C（5 °C 步长），体积分数 10–90%（10% 步长）。未覆盖的浓度/温度格为 NaN，不做外推；`0/5/95/100 vol%` 的物性行没有数据，但 0 vol% 的冰/沸点锚点来自 SR-1 表。
 
-原始表的 `h` 列不采用：该列参考温度不统一（-35 °C 行 50–80 vol% 全为 0，-5 °C 行 20 vol% 为 0 而 30 vol% 为 17835 J/kg），存在明显转录错误。本包 `h` 一律由 `cp` 从 0 °C 梯形积分，`s` 由 `cp/T_K` 从 0 °C 积分。
+原始表的 `h` 列不采用：该列参考温度不统一（-35 °C 行 50–80 vol% 全为 0，-5 °C 行 20 vol% 为 0 而 30 vol% 为 17835 J/kg），存在明显转录错误。本包 `h/s` 以环境基准 T0=25 °C 的离线 REFPROP 绝对基准 h0/s0 为起点，叠加 cp 梯形显热积分与离线逐点校正量；理想混合熵已含在 s0 内。
 
 ## 网格与索引
 
@@ -29,7 +29,7 @@ names = [str(x) for x in data["property_names"]]
 i = int(np.argmin(np.abs(data["vol_pct"] - 50.0)))
 j = int(np.argmin(np.abs(data["T_C"] - 25.0)))
 rho = data["values"][i, names.index("rho"), j]
-h = data["values"][i, names.index("h"), j]  # h(0 °C) = 0
+h = data["values"][i, names.index("h"), j]  # 总焓，含 T0 基准 + 显热 + 离线校正
 ```
 
 也可用随包的 `runtime_reader.RuntimeTable` 按名取数。
@@ -52,10 +52,22 @@ h = data["values"][i, names.index("h"), j]  # h(0 °C) = 0
 | `quality_class` | (21, 176, 4) | int8 | - | none |
 | `thermo_valid` | (21, 176, 2) | bool | - | none |
 | `thermo_quality_class` | (21, 176, 2) | int8 | - | none |
+| `baseline_h0` | (21) | float64 | J/kg (REFPROP 绝对焓基准, T0) | none |
+| `baseline_s0` | (21) | float64 | J/(kg*K) (REFPROP 绝对熵基准, T0) | none |
+| `excess_hE` | (21, 176) | float64 | J/kg (参考超额焓, 不并入总表) | phase_invalid or unavailable |
+| `excess_sE` | (21, 176) | float64 | J/(kg*K) (参考超额熵, 不并入总表) | phase_invalid or unavailable |
+| `excess_valid` | (21, 176) | bool | - | none |
 
-`property_names` = `['rho', 'mu', 'cp', 'k', 'h']`；按名取，禁止位置猜测。
+`property_names` = `['rho', 'mu', 'cp', 'k', 'h']`；按名取，禁止位置猜测。`s` 存为独立数组，经 `evaluate('s', ...)` 暴露，与 h 同一套相态/NaN 规则。
 `property_valid` / `quality_class` 的最后一维只覆盖 `rho/mu/cp/k` 四个物性；`h/s` 的掩码在 `thermo_valid` / `thermo_quality_class`（最后一维 0=`h`、1=`s`）。
-`h_reference_c` = 0.0 °C，`s_reference_c` = 0.0 °C；h 由 cp 从 0 °C 积分，s 由 cp/T_K 从 0 °C 积分。
+`h_reference_c` = `s_reference_c` = 25.0 °C（环境基准 T0）；总表 `H = h0 + 显热焓积分(cp 梯形, 参考 T0) + h_bias`，`S = s0 + 显热熵积分(cp/T_K 梯形, 参考 T0) + s_bias`。h0/s0 为离线 REFPROP 混合物在 T0 的绝对基准，混合熵已含在 s0；h_bias/s_bias 为离线全网格 5 vol%×1 °C 逐点加性校正（不做箱均值平滑）。
+
+- 压力口径：常压 101.3 kPa；高温近沸腾段不含压力对 cp/h/s 的修正。
+- 熵口径：以 T0=25 °C 单相液态 REFPROP 绝对熵为基准，已含理想混合熵；不含超额熵分项叠加、相变潜热与压力修正。超额焓/熵仅作离线分解参考项留存（`excess_hE/excess_sE`，不并入总表 H/S）；㶲平衡用 `ex = (h-h0) - T0*(s-s0)`，熵平衡用表内绝对熵差。
+- 差分格式：`dh_dT[j] = mean(cp[j], cp[j+1])`；`ds_dT[j] = mean(cp[j]/T_K[j], cp[j+1]/T_K[j+1])`，相邻 1 °C 节点均值区间差分，相态无效/缺口区间为 NaN。
+- 依赖关系：h/s 仅由 cp 沿温度路径积分得到，不确定度继承重采样 cp 表，与 mu 精度无关。
+- 重采样：rho/mu/cp/k 由 5 °C / 10 vol% 源表线性重采样到共享 1 °C / 5 vol% 网格；线性插值可能平滑拐点附近的 cp 峰形，未单独附重采样不确定度模型；覆盖缺口保持 NaN，不外推。
+- 网格缺口：共享网格跨度 -50…125 °C，-35 °C 以下格全部为 NaN（源表下限 -35 °C）。
 
 ## 相态与质量
 
@@ -65,7 +77,7 @@ h = data["values"][i, names.index("h"), j]  # h(0 °C) = 0
 
 ## 接口边界
 
-- `equation/evaluate.py`：`evaluate(prop, w, T_C)` 以质量分数 `w` 为入口，体积分数由端点密度换算。温度或浓度超出表覆盖返回 NaN，不钳制、不外推。
+- `equation/evaluate.py`：`evaluate(prop, w, T_C)` 以质量分数 `w` 为入口，体积分数由端点密度换算；`prop` 可取 `rho/mu/cp/k/h/s`。温度或浓度超出表覆盖返回 NaN，不钳制、不外推。
 - 体积分数落在 1 °C / 5 vol% 节点 `1e-3 vol%` 以内时吸附到节点，避免 10/90 vol% 端点因质量↔体积浮点往返（1 ulp 或 6 位小数舍入）落入相邻空列。
 - `runtime_reader.RuntimeTable.sample()` / `h_from_cp()` 使用同一 `1e-3 vol%` 节点吸附；超出温度或浓度范围返回 NaN，不钳制。
 - 精确节点之间若一端相态无效，插值结果保守返回 NaN，不做单边重归一化；需要端点的有效值时请直接查询该节点。

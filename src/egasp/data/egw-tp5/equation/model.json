@@ -211,6 +211,8 @@
     "data_basis": "mass-bin min/max of non-P3 core observations; NaN if bin empty; clamped to physical phase",
     "composition_basis": "vol_pct at 20 C; mass_pct = phi*rho_eg/(phi*rho_eg+(1-phi)*rho_w); rho_w20=998.400421 kg/m3, rho_eg20=1113.590448 kg/m3"
   },
+  "h_reference_c": 25.0,
+  "s_reference_c": 25.0,
   "properties": {
     "rho": {
       "property": "rho",

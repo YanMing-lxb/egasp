@@ -26,7 +26,7 @@ i = int(np.argmin(np.abs(data["vol_pct"] - 50.0)))
 j = int(np.argmin(np.abs(data["T_C"] - 25.0)))
 rho = data["values"][i, names.index("rho"), j]
 mu = data["values"][i, names.index("mu"), j]
-h = data["values"][i, names.index("h"), j]  # h(0 °C) = 0
+h = data["values"][i, names.index("h"), j]  # 总焓：T0 基准 + 显热 + 离线校正
 ```
 
 或使用随包的按名读取器：
@@ -70,10 +70,21 @@ print(ev.evaluate_checked("mu", w, 25.0, model))
 | `quality_class` | (21, 176, 4) | int8 | - | none |
 | `thermo_valid` | (21, 176, 2) | bool | - | none |
 | `thermo_quality_class` | (21, 176, 2) | int8 | - | none |
+| `baseline_h0` | (21) | float64 | J/kg (REFPROP mixture absolute enthalpy at T0) | none |
+| `baseline_s0` | (21) | float64 | J/(kg*K) (REFPROP mixture absolute entropy at T0) | none |
+| `excess_hE` | (21, 176) | float64 | J/kg (reference excess enthalpy, NOT added to total table) | phase_invalid or excess decomposition unavailable |
+| `excess_sE` | (21, 176) | float64 | J/(kg*K) (reference excess entropy, NOT added to total table) | phase_invalid or excess decomposition unavailable |
+| `excess_valid` | (21, 176) | bool | - | none |
 
 `property_names` = `['rho', 'mu', 'cp', 'k', 'h']`；按名取，禁止位置猜测。
-`h_reference_c` = 0.0 °C，`s_reference_c` = 0.0 °C；h/s 在 0 °C 为 0。
+`h_reference_c` = 25.0 °C，`s_reference_c` = 25.0 °C；环境基准 T0，总表含离线 REFPROP 绝对基准 h0/s0 + 显热 + 校正。
 h/s 的掩码在 `thermo_valid`，不在 `property_valid`（后者只覆盖 rho/mu/cp/k）。
+- 压力口径：常压 101.325 kPa；高温近沸腾段不含压力对 cp/h/s 的修正。
+- 焓/熵构造：H = h0 + sensible enthalpy integral (cp trapezoid, reference T0) + h_bias; S = s0 + sensible entropy integral (cp/T_K trapezoid, reference T0) + s_bias. h0/s0 are offline REFPROP mixture absolute baseline at T0; mixing entropy is already contained in s0. h_bias/s_bias are offline pointwise 5 vol% x 1 C additive corrections against REFPROP increments (no bin averaging).
+- 超额项：excess_hE/excess_sE are offline REFPROP decomposition reference terms only; they are NOT added to the total H/S table. Valid cells are flagged in excess_valid.
+- 适用边界：Single-phase liquid at atmospheric pressure only. Excludes latent heat and pressure correction. Two-phase, high-pressure, composition change and out-of-domain cases must fall back to REFPROP or recalibration; the proxy table must not be extrapolated outside the calibrated domain.
+- 差分格式：dh_dT[j] = mean(cp[j], cp[j+1]); ds_dT[j] = mean(cp[j]/T_K[j], cp[j+1]/T_K[j+1]); interval finite-difference over adjacent 1 C nodes; NaN on phase-invalid or table-gap intervals.
+- 依赖关系：h/s are derived solely from cp along the temperature path; their uncertainty inherits the cp model and is independent of mu accuracy.
 
 ## 相态与质量
 

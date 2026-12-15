@@ -118,5 +118,50 @@
     "n_fit": 486,
     "n_holdout": 27,
     "n_total": 513
+  },
+  "thermo_endpoint_anchors": {
+    "reference": {
+      "water": "IAPWS-IF97 region 1 cp, pure numpy (if97_water.py)",
+      "eg": "literature cp series from fit_observations.csv (w=1.0), linear interpolation",
+      "pressure_kpa": 101.325
+    },
+    "water_0volpct": {
+      "cp": {
+        "n": 101,
+        "mape": 0.3485,
+        "max_ape": 2.0212
+      },
+      "thermo": {
+        "h": {
+          "max_abs": 519.1233,
+          "max_rel_pct": 1.9104,
+          "unit": "J/kg"
+        },
+        "s": {
+          "max_abs": 1.8698,
+          "max_rel_pct": 1.9107,
+          "unit": "J/(kg*K)"
+        }
+      }
+    },
+    "eg_100volpct": {
+      "cp": {
+        "n": 101,
+        "mape": 0.6887,
+        "max_ape": 2.541
+      },
+      "thermo": {
+        "h": {
+          "max_abs": 686.0805,
+          "max_rel_pct": 1.9247,
+          "unit": "J/kg"
+        },
+        "s": {
+          "max_abs": 1.9185,
+          "max_rel_pct": 1.9249,
+          "unit": "J/(kg*K)"
+        }
+      }
+    }
   }
 }

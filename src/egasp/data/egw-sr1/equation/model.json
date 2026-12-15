@@ -38,8 +38,8 @@
     "rho_eg20_c": 1113.5904476903281,
     "formula": "mass_fraction = phi*rho_eg/(phi*rho_eg+(1-phi)*rho_w); phi = volume_fraction"
   },
-  "h_reference_c": 0.0,
-  "s_reference_c": 0.0,
+  "h_reference_c": 25.0,
+  "s_reference_c": 25.0,
   "phase_surface": {
     "vol_pct": [
       0.0,

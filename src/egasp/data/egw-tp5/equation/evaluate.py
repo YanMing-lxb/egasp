@@ -13,7 +13,10 @@ nu / alpha / pr / dh / ds。默认只接受单相液态域内的输入：
     python evaluate.py --allow-extrapolation k 0.00 120
 
 参数顺序：物性、乙二醇质量分数 w（0–1）、摄氏温度 T。
-`dh` 是相对 0 °C 的比焓差，单位 J/kg；`ds` 单位 J/(kg·K)。
+`dh`/`ds` 是相对环境基准 T0=25 °C 的显热增量，单位 J/kg、J/(kg·K)；
+不含离线基准 h0/s0 与校正 bias，总表 H/S 见运行时表。
+h/s 增量由 cp 在 1 °C 网格上梯形积分得到（dh = ∫ cp dT，ds = ∫ cp/T_K dT），
+与运行时表同离散口径；低于 T0 段取负面积。
 """
 
 from __future__ import annotations
@@ -28,6 +31,8 @@ MODEL = Path(__file__).with_name("model.json")
 CORE = ("rho", "mu", "cp", "k")
 DERIVED = ("nu", "alpha", "pr", "dh", "ds")
 PROPERTIES = CORE + DERIVED
+# 环境基准参考温度（与 runtime metadata thermo_basis.reference 对齐）。
+T0_C = 25.0
 UNITS = {
     "rho": "kg/m3",
     "mu": "Pa*s",
@@ -36,8 +41,8 @@ UNITS = {
     "nu": "m2/s",
     "alpha": "m2/s",
     "pr": "-",
-    "dh": "J/kg (relative to 0 C)",
-    "ds": "J/(kg*K) (relative to 0 C)",
+    "dh": "J/kg (sensible enthalpy increment relative to T0=25 C)",
+    "ds": "J/(kg*K) (sensible entropy increment relative to T0=25 C)",
 }
 
 
@@ -189,22 +194,35 @@ def _check_domain(prop: str, w: float, t_c: float, model: dict, allow_extrapolat
     return status
 
 
-def _simpson_cp(model: dict, w: float, t_c: float, n: int = 32) -> tuple[float, float]:
-    """从 0 °C 到 t_c 积分 cp；返回 (dh J/kg, ds J/(kg*K))。"""
-    if t_c == 0.0:
+def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
+    """从 T0=25 °C 到 t_c 在 1 °C 网格上梯形积分 cp；返回 (dh J/kg, ds J/(kg*K))。
+
+    与运行时表显热积分同参考点：dh = ∫ cp dT，ds = ∫ cp/T_K dT；
+    低于 T0 段取负面积。末端非整数温度按部分区间梯形，cp 由模型在该点直接求值。
+    注意：方程层只返回显热增量，不含离线基准 h0/s0 与校正 bias；总表 H/S 见运行时表。
+    """
+    if t_c == T0_C:
         return 0.0, 0.0
-    start = 273.15
-    end = t_c + 273.15
-    h = (end - start) / n
-    total_h = 0.0
-    total_s = 0.0
-    for i in range(n + 1):
-        t_k = start + i * h
-        weight = 1.0 if i in (0, n) else (4.0 if i % 2 else 2.0)
-        cp = evaluate(model["properties"]["cp"], w, t_k - 273.15)
-        total_h += weight * cp
-        total_s += weight * cp / t_k
-    return total_h * h / 3.0, total_s * h / 3.0
+    sign = 1.0 if t_c > T0_C else -1.0
+    lo = T0_C if t_c > T0_C else t_c
+    hi = t_c if t_c > T0_C else T0_C
+    last_int = math.floor(hi)
+    nodes = list(range(int(lo), last_int + 1))
+    cp_nodes = [evaluate(model["properties"]["cp"], w, float(t)) for t in nodes]
+    dh = 0.0
+    ds = 0.0
+    for i in range(1, len(nodes)):
+        t_prev, t_cur = nodes[i - 1], nodes[i]
+        dt = abs(t_cur - t_prev)
+        dh += 0.5 * (cp_nodes[i - 1] + cp_nodes[i]) * dt
+        ds += 0.5 * (cp_nodes[i - 1] / (t_prev + 273.15) + cp_nodes[i] / (t_cur + 273.15)) * dt
+    if hi > last_int:
+        t_end = hi
+        cp_end = evaluate(model["properties"]["cp"], w, t_end)
+        dt = hi - last_int
+        dh += 0.5 * (cp_nodes[-1] + cp_end) * dt
+        ds += 0.5 * (cp_nodes[-1] / (nodes[-1] + 273.15) + cp_end / (t_end + 273.15)) * dt
+    return sign * dh, sign * ds
 
 
 def evaluate_checked(
@@ -227,7 +245,7 @@ def evaluate_checked(
     if prop == "pr":
         return core["cp"] * core["mu"] / core["k"]
     if prop in {"dh", "ds"}:
-        dh, ds = _simpson_cp(model, w, t_c)
+        dh, ds = _trapezoid_cp(model, w, t_c)
         return dh if prop == "dh" else ds
     raise DomainError(f"物性 {prop} 未实现")
 
@@ -247,7 +265,7 @@ def evaluate_all(
     values["nu"] = values["mu"] / values["rho"]  # type: ignore[operator]
     values["alpha"] = values["k"] / (values["rho"] * values["cp"])  # type: ignore[operator]
     values["pr"] = values["cp"] * values["mu"] / values["k"]  # type: ignore[operator]
-    dh, ds = _simpson_cp(model, w, t_c)
+    dh, ds = _trapezoid_cp(model, w, t_c)
     values["dh"] = dh
     values["ds"] = ds
     return values

@@ -4,6 +4,9 @@
 SR-1 没有拟合方程，只有冻结的 Dowtherm SR-1 表。本求值器读取同包的
 ``tables/runtime/egw_sr1_runtime.npz``，按质量分数入口做双线性查表，
 不返回表外或相态无效的值。
+
+``values`` 数组契约为 ``rho/mu/cp/k/h``；``s`` 存为独立数组，经
+``evaluate("s", ...)`` 与 h 同一套相态/NaN 路径暴露。
 """
 
 from __future__ import annotations
@@ -13,7 +16,9 @@ from pathlib import Path
 
 import numpy as np
 
-PROPERTY_NAMES = ("rho", "mu", "cp", "k", "h")
+VALUES_NAMES = ("rho", "mu", "cp", "k", "h")
+# 对外可按名求值的物性：values 五物性 + 独立数组 s。
+PROPERTY_NAMES = ("rho", "mu", "cp", "k", "h", "s")
 DERIVED_NAMES = ("nu", "alpha", "pr")
 _VOL_EPS = 1e-9
 _VOL_SNAP = 1e-3
@@ -37,6 +42,7 @@ def _data(path: str | Path | None = None) -> dict:
                 "T_C": np.asarray(d["T_C"], dtype=float),
                 "property_names": [str(x) for x in d["property_names"]],
                 "values": np.asarray(d["values"], dtype=float),
+                "s": np.asarray(d["s"], dtype=float),
                 "phase_status": np.asarray(d["phase_status"]),
             }
         _CACHE["path"] = key
@@ -58,13 +64,9 @@ def _phase_limits(vol: float, model: dict | None = None) -> tuple[float, float]:
     return float(np.interp(vol, v, f)), float(np.interp(vol, v, b))
 
 
-def _interp_at_vol(vol: float, name: str) -> np.ndarray:
-    data = _data()
-    names = data["property_names"]
-    if name not in names:
-        raise KeyError(f"unknown property {name!r}; expected {names}")
-    values = data["values"]
-    v = data["vol_pct"]
+def _interp_array_at_vol(vol: float, arr: np.ndarray) -> np.ndarray:
+    """按体积分数对 (21, 176) 数组做节点吸附/线性插值；返回 176 点温度序列。"""
+    v = _data()["vol_pct"]
     if vol < v[0] - _VOL_EPS or vol > v[-1] + _VOL_EPS:
         raise ValueError(f"volume fraction {vol} outside [{v[0]}, {v[-1]}]")
     vol = float(np.clip(vol, v[0], v[-1]))
@@ -75,11 +77,21 @@ def _interp_at_vol(vol: float, name: str) -> np.ndarray:
     # 落在节点 1e-3 vol% 内直接吸附，否则 10/90 vol% 端点会跨进相邻空列
     # （5 或 95 vol% 全 NaN），整行被 NaN 污染。
     if abs(vol - v[i0]) <= _VOL_SNAP:
-        return values[i0, names.index(name), :].copy()
+        return arr[i0].copy()
     if abs(vol - v[i1]) <= _VOL_SNAP:
-        return values[i1, names.index(name), :].copy()
+        return arr[i1].copy()
     f = (vol - v[i0]) / (v[i1] - v[i0])
-    return (1.0 - f) * values[i0, names.index(name), :] + f * values[i1, names.index(name), :]
+    return (1.0 - f) * arr[i0] + f * arr[i1]
+
+
+def _column(prop: str) -> np.ndarray:
+    data = _data()
+    if prop == "s":
+        return data["s"]
+    names = data["property_names"]
+    if prop not in names:
+        raise KeyError(f"unknown property {prop!r}; expected {list(PROPERTY_NAMES)}")
+    return data["values"][:, names.index(prop), :]
 
 
 def evaluate(prop: str, w: float, T_C: float, model: dict | None = None) -> float:
@@ -92,12 +104,12 @@ def evaluate(prop: str, w: float, T_C: float, model: dict | None = None) -> floa
     t_grid = _data()["T_C"]
     if not np.isfinite(t) or t < float(t_grid[0]) or t > float(t_grid[-1]):
         return float("nan")
-    y = _interp_at_vol(vol, prop)
+    y = _interp_array_at_vol(vol, _column(prop))
     return float(np.interp(t, t_grid, y))
 
 
 def evaluate_all(w: float, T_C: float, model: dict | None = None) -> dict[str, float]:
-    """返回五物性；派生量按同一表计算。"""
+    """返回五物性 + s；派生量按同一表计算。"""
     values = {name: evaluate(name, w, T_C, model) for name in PROPERTY_NAMES}
     rho, mu, cp, k = values["rho"], values["mu"], values["cp"], values["k"]
     if min(rho, cp, k) > 0 and np.isfinite(mu):
