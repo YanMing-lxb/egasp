@@ -57,6 +57,22 @@ _SINGLE_ROWS: list[tuple[str, str]] = [
     ("h", ""),
 ]
 
+# 单温度表按物性选择展示精度，避免 k、质量/体积分数被统一 .2f 截断
+_SINGLE_FORMATS: dict[str, str] = {
+    "mass": ".4f",
+    "volume": ".4f",
+    "freezing": ".2f",
+    "boiling": ".2f",
+    "rho": ".2f",
+    "cp": ".2f",
+    "k": ".4f",
+    "mu": ".4e",
+    "h": ".2f",
+}
+
+# 保留足够小数位以消除浮点尾差，同时维持黏度等小量级字段的有效数字
+_JSON_DECIMALS = 12
+
 # 多温度表展示的属性与数值格式
 _MULTI_COLS: list[tuple[str, str]] = [
     ("rho", ".2f"),
@@ -140,10 +156,10 @@ def print_single_table(result: dict[str, Any], unit: str) -> None:
     units = _result_units(unit)
     for left, right in _SINGLE_ROWS:
         left_label, left_unit = _DISPLAY[left]
-        left_value = _fmt(result[left], ".4e" if left == "mu" else ".2f")
+        left_value = _fmt(result[left], _SINGLE_FORMATS[left])
         if right:
             right_label, right_unit = _DISPLAY[right]
-            right_value = _fmt(result[right], ".4e" if right == "mu" else ".2f")
+            right_value = _fmt(result[right], _SINGLE_FORMATS[right])
             table.add_row(
                 left_label,
                 units[left] if left in ("freezing", "boiling") else left_unit,
@@ -204,11 +220,11 @@ def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit:
 
 
 def _clean(value: float | None) -> float | None:
-    """消除浮点尾差；None 与 NaN/Inf 统一转为 JSON 的 null。"""
+    """消除浮点尾差；保留 12 位小数以兼顾小量级物性精度，非有限值转为 null。"""
     if value is None:
         return None
     number = float(value)
-    return round(number, 6) if math.isfinite(number) else None
+    return round(number, _JSON_DECIMALS) if math.isfinite(number) else None
 
 
 def _build_payload(

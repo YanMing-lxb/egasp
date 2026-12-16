@@ -60,6 +60,13 @@ def test_cli_json_output() -> None:
     assert rc == 0
 
 
+def test_cli_single_table_keeps_property_precision(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["25"]) == 0
+    out = capsys.readouterr().out
+    assert "0.3849" in out
+    assert "0.5273" in out
+
+
 def test_cli_multi_temp() -> None:
     rc = main(["10", "20", "30"])
     assert rc == 0
@@ -144,6 +151,16 @@ def test_cli_json_nan_is_null(capsys: pytest.CaptureFixture[str]) -> None:
     assert payload["results"][0]["rho"] is None
 
 
+def test_cli_json_preserves_small_magnitude_precision(capsys: pytest.CaptureFixture[str]) -> None:
+    # 纯水 95 °C 的动力黏度约为 3.3644e-4 Pa·s，不能因固定 6 位小数截断为 0.000336。
+    rc = main(["-qv", "0", "--format", "json", "95"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    mu = payload["results"][0]["mu"]
+    assert mu == pytest.approx(0.0003364399577345409, rel=1e-9)
+    assert mu != 0.000336
+
+
 def test_cli_table_nan_is_na(capsys: pytest.CaptureFixture[str]) -> None:
     # 相态无效格在表格中不能显示 nan；与 JSON 的 null 语义一致。
     assert main(["-qv", "0", "101"]) == 0
@@ -191,7 +208,7 @@ def test_cli_json_volume_to_mass_conversion_consistent(capsys: pytest.CaptureFix
     assert payload["query"]["concentration_type"] == "volume"
     rec = payload["results"][0]
     assert rec["volume"] == pytest.approx(0.5)
-    assert rec["mass"] == pytest.approx(0.5272704841435676, abs=1e-6)
+    assert rec["mass"] == pytest.approx(0.5272704841435676, abs=1e-9)
 
 
 def test_cli_json_mass_to_volume_conversion_consistent(capsys: pytest.CaptureFixture[str]) -> None:
@@ -200,5 +217,5 @@ def test_cli_json_mass_to_volume_conversion_consistent(capsys: pytest.CaptureFix
     payload = json.loads(capsys.readouterr().out)
     assert payload["query"]["concentration_type"] == "mass"
     rec = payload["results"][0]
-    assert rec["mass"] == pytest.approx(0.5272704841435676, abs=1e-6)
-    assert rec["volume"] == pytest.approx(0.5, abs=1e-6)
+    assert rec["mass"] == pytest.approx(0.5272704841435676, abs=1e-9)
+    assert rec["volume"] == pytest.approx(0.5, abs=1e-9)
