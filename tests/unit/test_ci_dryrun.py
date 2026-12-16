@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -45,3 +46,33 @@ def test_check_only_gets_workflow(monkeypatch, capsys) -> None:
     assert _MODULE.main() == 0
     assert calls == [("GET", "/repos/owner/repo/actions/workflows/Release.yml")]
     assert "前置检查通过" in capsys.readouterr().out
+
+
+def test_wait_for_run_ignores_same_second_or_wrong_sha(monkeypatch) -> None:
+    runs = [
+        {"id": 1, "created_at": "2026-01-01T12:00:00Z", "head_sha": "sha"},
+        {"id": 2, "created_at": "2026-01-01T12:00:01Z", "head_sha": "other"},
+        {"id": 3, "created_at": "2026-01-01T12:00:02Z", "head_sha": "sha"},
+    ]
+    monkeypatch.setattr(_MODULE, "api", lambda *args, **kwargs: {"workflow_runs": runs})
+    monkeypatch.setattr(_MODULE.time, "sleep", lambda _seconds: None)
+    since = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+    run = _MODULE.wait_for_run(
+        "owner/repo", "Release.yml", "main", "token", since, interval=0, attempts=1, expected_sha="sha"
+    )
+    assert run["id"] == 3
+
+
+def test_wait_for_run_requires_expected_sha(monkeypatch) -> None:
+    monkeypatch.setattr(_MODULE, "api", lambda *args, **kwargs: pytest.fail("缺少 expected_sha 不应发起请求"))
+    with pytest.raises(ValueError):
+        _MODULE.wait_for_run(
+            "owner/repo",
+            "Release.yml",
+            "main",
+            "token",
+            datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
+            interval=0,
+            attempts=1,
+            expected_sha="",
+        )

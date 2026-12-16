@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 GITHUB_API = "https://api.github.com"
 FALLBACK_SLUG = "YanMing-lxb/egasp"
@@ -106,13 +106,15 @@ def wait_for_run(
     expected_sha: str = "",
 ) -> dict:
     """等刚触发的那次 workflow_dispatch 出现在 runs 列表里。"""
+    if not expected_sha:
+        raise ValueError("wait_for_run 需要非空的 expected_sha，避免命中历史运行")
     encoded_ref = urllib.parse.quote(ref, safe="")
     path = f"/repos/{slug}/actions/workflows/{workflow}/runs?event=workflow_dispatch&branch={encoded_ref}&per_page=10"
     for _ in range(attempts):
         for run in api("GET", path, token).get("workflow_runs", []):
-            if parse_ts(run["created_at"]) < since:
+            if parse_ts(run["created_at"]) <= since:
                 continue
-            if expected_sha and run.get("head_sha") != expected_sha:
+            if run.get("head_sha") != expected_sha:
                 continue
             return run
         time.sleep(interval)
@@ -162,8 +164,11 @@ def main() -> int:
         print(f"[!] 没有 origin/{ref}：请确认分支已推送到远端")
     elif local and local != remote:
         print(f"[!] 本地 {ref} 与 origin/{ref} 不一致：CI 跑的是远端代码，请先 push")
+    expected_sha = remote or local
+    if not expected_sha:
+        raise SystemExit("无法确定目标提交 SHA，已取消跟踪")
 
-    since = datetime.now(UTC).replace(microsecond=0)
+    since = datetime.now(UTC).replace(microsecond=0) - timedelta(seconds=1)
     print(f"[>] 触发 {slug} 的 {args.workflow}（ref={ref}，dry_run=true，只构建不发布）")
     inputs = {"dry_run": "true", "spreadsheet": str(args.spreadsheet).lower()}
     api("POST", f"/repos/{slug}/actions/workflows/{args.workflow}/dispatches", token, {"ref": ref, "inputs": inputs})
@@ -172,7 +177,7 @@ def main() -> int:
         print(f"已触发，未跟踪结果：https://github.com/{slug}/actions/workflows/{args.workflow}")
         return 0
 
-    run = wait_for_run(slug, args.workflow, ref, token, since, interval=args.interval, expected_sha=remote)
+    run = wait_for_run(slug, args.workflow, ref, token, since, interval=args.interval, expected_sha=expected_sha)
     print(f"运行地址: {run['html_url']}")
 
     print("等待构建与安装验收结束…")
