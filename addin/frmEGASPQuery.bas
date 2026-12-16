@@ -43,8 +43,8 @@ Private mResizing As Boolean
 Private mRestoreWidth As Single
 Private mRestoreHeight As Single
 
-Private Const MIN_FORM_WIDTH As Single = 740
-Private Const MIN_FORM_HEIGHT As Single = 500
+Private Const MIN_FORM_WIDTH As Single = 540
+Private Const MIN_FORM_HEIGHT As Single = 375
 Private Const UI_SECTION As String = "QueryUI"
 
 Private Const GWL_STYLE As Long = -16
@@ -280,7 +280,7 @@ Private Function En(ByVal key As String) As String
         Case "batch_adjust_hint": En = "Select 2 or more to adjust"
         Case "basis_vf": En = "vf " & W(&H00B7) & " Volume fraction"
         Case "basis_mf": En = "mf " & W(&H00B7) & " Mass fraction"
-        Case "dimensionless": En = "dimensionless"
+        Case "dimensionless": En = "unitless"
         Case "selected_items": En = "%1 selected"
         Case "group": En = "Group"
         Case "save_group": En = "Save"
@@ -315,8 +315,8 @@ Private Function En(ByVal key As String) As String
         Case "single_hint": En = "Single-property mode: formula and result update live."
         Case "basis": En = "Basis"
         Case "cellref": En = "Cell ref"
-        Case "conc": En = "Concentration"
-        Case "temp": En = "Temperature"
+        Case "conc": En = "Conc."
+        Case "temp": En = "Temp."
         Case "unit": En = "Unit"
         Case "absolute": En = "Absolute $A$1"
         Case "target": En = "Target"
@@ -340,7 +340,7 @@ Private Function En(ByVal key As String) As String
         Case "rho": En = "Density"
         Case "cp": En = "Specific heat"
         Case "h": En = "Enthalpy"
-        Case "k": En = "Thermal conductivity"
+        Case "k": En = "Thermal cond."
         Case "mu": En = "Viscosity"
         Case "tf": En = "Freezing point"
         Case "tb": En = "Boiling point"
@@ -848,7 +848,7 @@ Private Sub StyleLabel(ByVal ctrl As Object, ByVal fontName As String, ByVal siz
     ctrl.ForeColor = color
     ctrl.Font.Name = fontName
     ctrl.Font.Size = size
-    ctrl.Font.Bold = bold
+    ctrl.Font.Weight = IIf(bold, 700, 400)
     On Error GoTo 0
 End Sub
 
@@ -858,7 +858,7 @@ Private Sub StyleButton(ByVal ctrl As Object, ByVal fontName As String, ByVal si
     ctrl.ForeColor = foreColor
     ctrl.Font.Name = fontName
     ctrl.Font.Size = size
-    ctrl.Font.Bold = bold
+    ctrl.Font.Weight = IIf(bold, 700, 400)
     If borderColor >= 0 Then
         ctrl.BorderStyle = 1
         ctrl.BorderColor = borderColor
@@ -871,9 +871,10 @@ End Sub
 Private Sub StyleCheck(ByVal ctrl As Object, ByVal fontName As String, ByVal size As Single)
     On Error Resume Next
     ctrl.BackStyle = 0
-    ctrl.ForeColor = RGB(32, 38, 46)
+    ctrl.ForeColor = RGB(17, 24, 31)
     ctrl.Font.Name = fontName
     ctrl.Font.Size = size
+    ctrl.Font.Weight = 400
     On Error GoTo 0
 End Sub
 
@@ -881,11 +882,12 @@ Private Sub StyleInput(ByVal ctrl As Object, ByVal fontName As String, ByVal siz
     On Error Resume Next
     ctrl.SpecialEffect = 0
     ctrl.BorderStyle = 1
-    ctrl.BorderColor = RGB(220, 226, 232)
+    ctrl.BorderColor = RGB(200, 209, 218)
     ctrl.BackColor = vbWhite
-    ctrl.ForeColor = RGB(32, 38, 46)
+    ctrl.ForeColor = RGB(17, 24, 31)
     ctrl.Font.Name = fontName
     ctrl.Font.Size = size
+    ctrl.Font.Weight = 400
     On Error GoTo 0
 End Sub
 
@@ -905,10 +907,10 @@ Private Sub UpdatePropertyCards()
         selected = IsSelected(index)
         On Error Resume Next
         PropCard(index).BackColor = IIf(selected, RGB(232, 243, 241), vbWhite)
-        PropCard(index).BorderColor = IIf(selected, RGB(122, 181, 173), RGB(220, 226, 232))
-        PropNameLabel(index).ForeColor = RGB(32, 38, 46)
-        PropCodeLabelControl(index).ForeColor = RGB(83, 94, 107)
-        PropCheckBox(index).ForeColor = RGB(32, 38, 46)
+        PropCard(index).BorderColor = IIf(selected, RGB(122, 181, 173), RGB(200, 209, 218))
+        PropNameLabel(index).ForeColor = RGB(17, 24, 31)
+        PropCodeLabelControl(index).ForeColor = RGB(52, 61, 71)
+        PropCheckBox(index).ForeColor = RGB(17, 24, 31)
         On Error GoTo 0
     Next index
 End Sub
@@ -928,101 +930,101 @@ Private Sub ApplyTheme()
     fraBanner.SpecialEffect = 0
     lblHeaderLine.Caption = ""
     lblHeaderLine.BackStyle = 1
-    lblHeaderLine.BackColor = RGB(220, 226, 232)
+    lblHeaderLine.BackColor = RGB(200, 209, 218)
     imgLogo.BackColor = vbWhite
     imgLogo.BorderStyle = 0
     imgLogo.SpecialEffect = 0
     imgLogo.PictureSizeMode = 3
-    StyleLabel lblBrand, bodyFont, 12, True, RGB(32, 38, 46)
+    StyleLabel lblBrand, bodyFont, 10.5, True, RGB(17, 24, 31)
     lblBrand.TextAlign = 1
-    StyleLabel lblUnitSys, bodyFont, 10.5, False, RGB(83, 94, 107)
-    StyleInput cboUnitSys, bodyFont, 10.5
-    StyleButton btnLang, bodyFont, 10.5, False, vbWhite, RGB(83, 94, 107), RGB(220, 226, 232)
+    StyleLabel lblUnitSys, bodyFont, 9, False, RGB(52, 61, 71)
+    StyleInput cboUnitSys, bodyFont, 9
+    StyleButton btnLang, bodyFont, 9, False, vbWhite, RGB(52, 61, 71), RGB(200, 209, 218)
     ThemeCheck "header"
 
     mThemeStage = "cards"
-    StyleCard fraGroup, vbWhite, RGB(220, 226, 232)
-    StyleCard fraInput, vbWhite, RGB(220, 226, 232)
-    StyleCard fraPreview, vbWhite, RGB(220, 226, 232)
-    StyleCard fraFooter, vbWhite, RGB(220, 226, 232)
+    StyleCard fraGroup, vbWhite, RGB(200, 209, 218)
+    StyleCard fraInput, vbWhite, RGB(200, 209, 218)
+    StyleCard fraPreview, vbWhite, RGB(200, 209, 218)
+    StyleCard fraFooter, vbWhite, RGB(200, 209, 218)
     ThemeCheck "cards"
 
     mThemeStage = "titles"
-    StyleLabel lblGroupTitle, bodyFont, 12, True, RGB(32, 38, 46)
-    StyleLabel lblInputTitle, bodyFont, 12, True, RGB(32, 38, 46)
-    StyleLabel lblPreviewTitle, bodyFont, 12, True, RGB(32, 38, 46)
-    StyleLabel lblGroupHint, bodyFont, 9.5, False, RGB(83, 94, 107)
+    StyleLabel lblGroupTitle, bodyFont, 9.5, True, RGB(17, 24, 31)
+    StyleLabel lblInputTitle, bodyFont, 9.5, True, RGB(17, 24, 31)
+    StyleLabel lblPreviewTitle, bodyFont, 9.5, True, RGB(17, 24, 31)
+    StyleLabel lblGroupHint, bodyFont, 8.5, False, RGB(52, 61, 71)
     lblGroupHint.TextAlign = 3
     ThemeCheck "titles"
 
     mThemeStage = "labels"
-    StyleLabel lblGroup, bodyFont, 10.5, False, RGB(32, 38, 46)
-    StyleLabel lblBasis, bodyFont, 10.5, False, RGB(32, 38, 46)
-    StyleLabel lblConc, bodyFont, 10.5, False, RGB(32, 38, 46)
-    StyleLabel lblTemp, bodyFont, 10.5, False, RGB(32, 38, 46)
-    StyleLabel lblTarget, bodyFont, 10.5, False, RGB(32, 38, 46)
-    StyleLabel lblLayout, bodyFont, 9.5, False, RGB(83, 94, 107)
+    StyleLabel lblGroup, bodyFont, 9, False, RGB(17, 24, 31)
+    StyleLabel lblBasis, bodyFont, 9, False, RGB(17, 24, 31)
+    StyleLabel lblConc, bodyFont, 9, False, RGB(17, 24, 31)
+    StyleLabel lblTemp, bodyFont, 9, False, RGB(17, 24, 31)
+    StyleLabel lblTarget, bodyFont, 9, False, RGB(17, 24, 31)
+    StyleLabel lblLayout, bodyFont, 8.5, False, RGB(52, 61, 71)
     ThemeCheck "labels"
 
     mThemeStage = "result"
-    StyleLabel lblPreviewName, bodyFont, 9.5, False, RGB(83, 94, 107)
-    StyleLabel lblFormulaTitle, bodyFont, 9.5, False, RGB(83, 94, 107)
-    StyleLabel lblBatchHint, bodyFont, 9.5, False, RGB(83, 94, 107)
-    StyleLabel lblResultValue, bodyFont, 24, True, RGB(18, 69, 77)
+    StyleLabel lblPreviewName, bodyFont, 8.5, False, RGB(52, 61, 71)
+    StyleLabel lblFormulaTitle, bodyFont, 8.5, False, RGB(52, 61, 71)
+    StyleLabel lblBatchHint, bodyFont, 8.5, False, RGB(52, 61, 71)
+    StyleLabel lblResultValue, bodyFont, 20, True, RGB(11, 59, 66)
     lblResultValue.TextAlign = 1
-    StyleLabel lblResultUnit, bodyFont, 11, False, RGB(83, 94, 107)
+    StyleLabel lblResultUnit, bodyFont, 9.5, False, RGB(52, 61, 71)
     lblResultUnit.TextAlign = 1
     lblDivider.Caption = ""
     lblDivider.BackStyle = 1
-    lblDivider.BackColor = RGB(220, 226, 232)
+    lblDivider.BackColor = RGB(200, 209, 218)
     lblBatchSep.Caption = ""
     lblBatchSep.BackStyle = 1
-    lblBatchSep.BackColor = RGB(220, 226, 232)
+    lblBatchSep.BackColor = RGB(200, 209, 218)
     ThemeCheck "result"
 
     mThemeStage = "property-cards"
     For index = 0 To PROP_COUNT - 1
-        StyleCard PropCard(index), vbWhite, RGB(220, 226, 232)
-        StyleCheck PropCheckBox(index), bodyFont, 10.5
-        StyleLabel PropNameLabel(index), bodyFont, 10.5, False, RGB(32, 38, 46)
-        StyleLabel PropCodeLabelControl(index), bodyFont, 9.5, False, RGB(83, 94, 107)
+        StyleCard PropCard(index), vbWhite, RGB(200, 209, 218)
+        StyleCheck PropCheckBox(index), bodyFont, 9
+        StyleLabel PropNameLabel(index), bodyFont, 9, False, RGB(17, 24, 31)
+        StyleLabel PropCodeLabelControl(index), bodyFont, 8.5, False, RGB(52, 61, 71)
     Next index
     UpdatePropertyCards
     ThemeCheck "property-cards"
 
     mThemeStage = "checks"
-    StyleCheck chkCellBasis, bodyFont, 10.5
+    StyleCheck chkCellBasis, bodyFont, 9
     chkCellBasis.WordWrap = False
-    StyleCheck chkAbsolute, bodyFont, 10.5
-    StyleCheck chkIncludeHeader, bodyFont, 10.5
-    StyleCheck chkKeepOpen, bodyFont, 10.5
+    StyleCheck chkAbsolute, bodyFont, 9
+    StyleCheck chkIncludeHeader, bodyFont, 9
+    StyleCheck chkKeepOpen, bodyFont, 9
     ThemeCheck "checks"
 
     mThemeStage = "inputs"
-    StyleInput cboGroup, bodyFont, 10.5
-    StyleInput cboBasis, bodyFont, 10.5
-    StyleInput cboUnit, bodyFont, 10.5
-    StyleInput cboLayout, bodyFont, 10.5
-    StyleInput txtBasis, bodyFont, 10.5
-    StyleInput txtConc, bodyFont, 10.5
-    StyleInput txtTemp, bodyFont, 10.5
-    StyleInput txtTarget, bodyFont, 10.5
-    StyleInput txtPreview, "Consolas", 10
+    StyleInput cboGroup, bodyFont, 9
+    StyleInput cboBasis, bodyFont, 9
+    StyleInput cboUnit, bodyFont, 9
+    StyleInput cboLayout, bodyFont, 9
+    StyleInput txtBasis, bodyFont, 9
+    StyleInput txtConc, bodyFont, 9
+    StyleInput txtTemp, bodyFont, 9
+    StyleInput txtTarget, bodyFont, 9
+    StyleInput txtPreview, "Consolas", 9
     txtPreview.BackColor = vbWhite
     ThemeCheck "inputs"
 
     mThemeStage = "buttons"
-    StyleButton btnSaveGroup, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnDeleteGroup, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnSelectAll, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnReset, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnPickBasis, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnPickConc, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnPickTemp, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnPickTarget, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnInsert, bodyFont, 10.5, True, RGB(23, 107, 102), vbWhite, RGB(23, 107, 102)
-    StyleButton btnInsertValue, bodyFont, 10.5, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnClose, bodyFont, 10.5, False, vbWhite, RGB(83, 94, 107), -1
+    StyleButton btnSaveGroup, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnDeleteGroup, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnSelectAll, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnReset, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnPickBasis, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnPickConc, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnPickTemp, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnPickTarget, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnInsert, bodyFont, 9, True, RGB(23, 107, 102), vbWhite, RGB(23, 107, 102)
+    StyleButton btnInsertValue, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnClose, bodyFont, 9, False, vbWhite, RGB(52, 61, 71), -1
     ThemeCheck "buttons"
     On Error GoTo 0
 End Sub
@@ -1067,24 +1069,51 @@ Private Sub LayoutInputRows()
     expanded = (chkCellBasis.Value = True)
     txtBasis.Visible = expanded
     btnPickBasis.Visible = expanded
-    txtBasis.Top = 62
-    btnPickBasis.Top = 61
+    lblBasis.Left = 6
+    lblBasis.Width = 48
+    lblBasis.Top = 23
+    lblBasis.Height = 16
+    cboBasis.Top = 20
+    cboBasis.Height = 20
+    chkCellBasis.Top = 20
+    chkCellBasis.Height = 20
+    txtBasis.Top = 44
+    txtBasis.Height = 20
+    btnPickBasis.Top = 44
+    btnPickBasis.Height = 20
     If expanded Then
-        rowTop = 90
+        rowTop = 66
     Else
-        rowTop = 64
+        rowTop = 44
     End If
-    lblConc.Top = rowTop + 4
+    lblConc.Left = 6
+    lblConc.Width = 48
+    lblConc.Top = rowTop + 3
+    lblConc.Height = 16
     txtConc.Top = rowTop
-    btnPickConc.Top = rowTop - 1
-    lblTemp.Top = rowTop + 34
-    txtTemp.Top = rowTop + 30
-    cboUnit.Top = rowTop + 30
-    btnPickTemp.Top = rowTop + 29
-    lblTarget.Top = rowTop + 64
-    txtTarget.Top = rowTop + 60
-    btnPickTarget.Top = rowTop + 59
-    chkAbsolute.Top = rowTop + 90
+    txtConc.Height = 20
+    btnPickConc.Top = rowTop
+    btnPickConc.Height = 20
+    lblTemp.Left = 6
+    lblTemp.Width = 48
+    lblTemp.Top = rowTop + 25
+    lblTemp.Height = 16
+    txtTemp.Top = rowTop + 22
+    txtTemp.Height = 20
+    cboUnit.Top = rowTop + 22
+    cboUnit.Height = 20
+    btnPickTemp.Top = rowTop + 22
+    btnPickTemp.Height = 20
+    lblTarget.Left = 6
+    lblTarget.Width = 48
+    lblTarget.Top = rowTop + 47
+    lblTarget.Height = 16
+    txtTarget.Top = rowTop + 44
+    txtTarget.Height = 20
+    btnPickTarget.Top = rowTop + 44
+    btnPickTarget.Height = 20
+    chkAbsolute.Top = rowTop + 66
+    chkAbsolute.Height = 18
 End Sub
 
 Private Sub UpdateBatchHintText()
@@ -1093,7 +1122,7 @@ Private Sub UpdateBatchHintText()
     Else
         lblBatchHint.Caption = L("batch_adjust_hint")
     End If
-    lblBatchHint.ForeColor = RGB(77, 102, 106)
+    lblBatchHint.ForeColor = RGB(52, 61, 71)
 End Sub
 
 Private Sub Hint(ByVal message As String, ByVal isError As Boolean)
@@ -1101,7 +1130,7 @@ Private Sub Hint(ByVal message As String, ByVal isError As Boolean)
     If isError Then
         lblBatchHint.ForeColor = RGB(192, 0, 0)
     Else
-        lblBatchHint.ForeColor = RGB(77, 102, 106)
+        lblBatchHint.ForeColor = RGB(52, 61, 71)
     End If
 End Sub
 
@@ -1243,7 +1272,7 @@ Private Sub RefreshPreview()
         txtPreview.Text = L("group_none")
         lblPreviewName.Caption = ""
         lblFormulaTitle.Caption = L("formula_title")
-        lblResultValue.Font.Size = 10.5
+        lblResultValue.Font.Size = 9
         lblResultValue.Caption = "-"
         lblResultUnit.Caption = ""
         UpdateGroupHint
@@ -1274,25 +1303,25 @@ Private Sub RefreshSinglePreview()
     End If
     lblFormulaTitle.Caption = L("formula_title")
     result = ComputePreview(state)
-    lblResultValue.Font.Size = 24
+    lblResultValue.Font.Size = 20
     lblResultUnit.Caption = ""
     Select Case state
         Case "basis"
-            lblResultValue.Font.Size = 10.5
+            lblResultValue.Font.Size = 9
             lblResultValue.Caption = L("basis_invalid")
         Case "temp"
-            lblResultValue.Font.Size = 10.5
+            lblResultValue.Font.Size = 9
             lblResultValue.Caption = L("temp_missing")
         Case "ok"
             If IsError(result) Then
-                lblResultValue.Font.Size = 10.5
+                lblResultValue.Font.Size = 9
                 lblResultValue.Caption = ErrorText(result)
             Else
                 lblResultValue.Caption = FormatNumberOnly(CDbl(result), CurrentCode())
                 lblResultUnit.Caption = ResultUnit(CurrentCode())
             End If
         Case Else
-            lblResultValue.Font.Size = 10.5
+            lblResultValue.Font.Size = 9
             lblResultValue.Caption = L("incomplete")
     End Select
 End Sub
@@ -1338,7 +1367,7 @@ Private Sub RefreshBatchPreview()
     txtPreview.Text = Join(lines, vbCrLf)
     lblPreviewName.Caption = Replace(L("selected_items"), "%1", CStr(itemCount))
     lblFormulaTitle.Caption = L("formula_title_batch")
-    lblResultValue.Font.Size = 24
+    lblResultValue.Font.Size = 20
     lblResultValue.Caption = CStr(itemCount)
     lblResultUnit.Caption = L("items")
 End Sub
@@ -1694,7 +1723,7 @@ Private Function ApplyLogo(ByVal path As String) As String
         mLogoErrorNumber = 0
         mLogoErrorDescription = ""
         imgLogo.Visible = True
-        lblBrand.Left = 68
+        lblBrand.Left = 50
         ApplyLogo = mLogoState
         Exit Function
     End If
@@ -1718,14 +1747,14 @@ Private Function ApplyLogo(ByVal path As String) As String
     If mLogoErrorNumber = 0 Then
         mLogoState = "loaded"
         imgLogo.Visible = True
-        lblBrand.Left = 68
+        lblBrand.Left = 50
     Else
         mLogoState = "fallback"
         On Error Resume Next
         Set imgLogo.Picture = Nothing
         On Error GoTo 0
         imgLogo.Visible = False
-        lblBrand.Left = 14
+        lblBrand.Left = 10
     End If
     ApplyLogo = mLogoState
 End Function
@@ -1823,8 +1852,8 @@ End Function
 
 Private Sub ReadWindowSize()
     On Error Resume Next
-    mRestoreWidth = Val(GetSetting("EGASP", UI_SECTION, "width", "0"))
-    mRestoreHeight = Val(GetSetting("EGASP", UI_SECTION, "height", "0"))
+    mRestoreWidth = Val(GetSetting("EGASP", UI_SECTION, "width_v3", "0"))
+    mRestoreHeight = Val(GetSetting("EGASP", UI_SECTION, "height_v3", "0"))
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -1849,8 +1878,8 @@ End Sub
 
 Private Sub SaveWindowSize()
     On Error Resume Next
-    SaveSetting "EGASP", UI_SECTION, "width", CStr(CLng(Me.Width))
-    SaveSetting "EGASP", UI_SECTION, "height", CStr(CLng(Me.Height))
+    SaveSetting "EGASP", UI_SECTION, "width_v3", CStr(CLng(Me.Width))
+    SaveSetting "EGASP", UI_SECTION, "height_v3", CStr(CLng(Me.Height))
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -1882,145 +1911,242 @@ Private Sub ApplyLayout()
     Dim heightValue As Single
     Dim contentWidth As Single
     Dim gap As Single
+    Dim margin As Single
     Dim groupWidth As Single
     Dim inputWidth As Single
     Dim cardWidth As Single
     Dim cardGap As Single
     Dim column As Long
+    Dim row As Long
     Dim previewTop As Single
     Dim footerTop As Single
+    Dim footerHeight As Single
     Dim previewHeight As Single
     Dim previewWidth As Single
     Dim dividerLeft As Single
     Dim batchTop As Single
     Dim brandLeft As Single
+    Dim controlLeft As Single
     widthValue = Me.InsideWidth
     heightValue = Me.InsideHeight
     If widthValue < 100 Or heightValue < 100 Then Exit Sub
-    gap = 8
-    contentWidth = widthValue - 24
+    margin = 4
+    gap = 4
+    contentWidth = widthValue - margin * 2
     groupWidth = Int((contentWidth - gap) * 0.55)
     inputWidth = contentWidth - gap - groupWidth
-    previewTop = 290
-    footerTop = heightValue - 62
+    previewTop = 214
+    footerHeight = 44
+    footerTop = heightValue - footerHeight
     previewHeight = footerTop - previewTop - 4
-    If previewHeight < 110 Then previewHeight = 110
-    previewWidth = widthValue - 24
+    If previewHeight < 78 Then previewHeight = 78
+    previewWidth = contentWidth
+    controlLeft = 56
 
     fraBanner.Left = 0
     fraBanner.Top = 0
     fraBanner.Width = widthValue
-    fraBanner.Height = 62
+    fraBanner.Height = 44
     lblHeaderLine.Left = 0
-    lblHeaderLine.Top = 61
+    lblHeaderLine.Top = 43
     lblHeaderLine.Width = widthValue
     lblHeaderLine.Height = 1
 
-    btnLang.Left = widthValue - 14 - btnLang.Width
-    cboUnitSys.Left = btnLang.Left - 10 - cboUnitSys.Width
+    imgLogo.Left = 10
+    imgLogo.Top = 3
+    imgLogo.Width = 32
+    imgLogo.Height = 32
+    btnLang.Width = 42
+    btnLang.Height = 20
+    btnLang.Top = 9
+    btnLang.Left = widthValue - 8 - btnLang.Width
+    cboUnitSys.Width = 114
+    cboUnitSys.Height = 20
+    cboUnitSys.Top = 9
+    cboUnitSys.Left = btnLang.Left - 8 - cboUnitSys.Width
+    lblUnitSys.Width = 48
+    lblUnitSys.Height = 16
+    lblUnitSys.Top = 11
     lblUnitSys.Left = cboUnitSys.Left - 6 - lblUnitSys.Width
-    brandLeft = 68
-    If mLogoState = "fallback" Then brandLeft = 14
+    brandLeft = 50
+    If mLogoState = "fallback" Then brandLeft = 10
     lblBrand.Left = brandLeft
-    lblBrand.Top = 14
-    lblBrand.Width = lblUnitSys.Left - brandLeft - 10
-    lblBrand.Height = 30
+    lblBrand.Top = 10
+    lblBrand.Width = lblUnitSys.Left - brandLeft - 8
+    lblBrand.Height = 18
 
-    fraGroup.Left = 12
-    fraGroup.Top = 72
+    fraGroup.Left = margin
+    fraGroup.Top = 50
     fraGroup.Width = groupWidth
-    fraGroup.Height = 212
-    fraInput.Left = 12 + groupWidth + gap
-    fraInput.Top = 72
+    fraGroup.Height = 160
+    fraInput.Left = margin + groupWidth + gap
+    fraInput.Top = 50
     fraInput.Width = inputWidth
-    fraInput.Height = 212
+    fraInput.Height = 160
 
-    lblGroupHint.Left = groupWidth - 10 - lblGroupHint.Width
-    btnReset.Left = groupWidth - 10 - btnReset.Width
-    btnSelectAll.Left = btnReset.Left - 4 - btnSelectAll.Width
-    btnDeleteGroup.Left = btnSelectAll.Left - 4 - btnDeleteGroup.Width
-    btnSaveGroup.Left = btnDeleteGroup.Left - 4 - btnSaveGroup.Width
-    cboGroup.Width = btnSaveGroup.Left - 8 - cboGroup.Left
-    cardGap = 6
-    cardWidth = Int((groupWidth - 20 - cardGap * 2) / 3)
+    lblGroupTitle.Left = 6
+    lblGroupTitle.Top = 4
+    lblGroupTitle.Width = 100
+    lblGroupTitle.Height = 14
+    lblGroupHint.Width = 112
+    lblGroupHint.Left = groupWidth - 8 - lblGroupHint.Width
+    lblGroupHint.Top = 5
+    lblGroupHint.Height = 14
+    lblGroup.Left = 6
+    lblGroup.Width = 28
+    lblGroup.Top = 23
+    lblGroup.Height = 16
+    cboGroup.Left = 36
+    cboGroup.Top = 20
+    cboGroup.Height = 20
+    btnSaveGroup.Width = 52
+    btnDeleteGroup.Width = 40
+    btnSelectAll.Width = 30
+    btnReset.Width = 32
+    btnReset.Left = groupWidth - 7 - btnReset.Width
+    btnSelectAll.Left = btnReset.Left - 2 - btnSelectAll.Width
+    btnDeleteGroup.Left = btnSelectAll.Left - 2 - btnDeleteGroup.Width
+    btnSaveGroup.Left = btnDeleteGroup.Left - 2 - btnSaveGroup.Width
+    cboGroup.Width = btnSaveGroup.Left - 3 - cboGroup.Left
+    btnSaveGroup.Top = 20
+    btnDeleteGroup.Top = 20
+    btnSelectAll.Top = 20
+    btnReset.Top = 20
+    btnSaveGroup.Height = 20
+    btnDeleteGroup.Height = 20
+    btnSelectAll.Height = 20
+    btnReset.Height = 20
+
+    cardGap = 3
+    cardWidth = Int((groupWidth - 20) / 3)
     For column = 0 To 2
-        fraGroup.Controls("fraProp" & CStr(column)).Left = 10 + column * (cardWidth + cardGap)
-        fraGroup.Controls("fraProp" & CStr(column)).Width = cardWidth
-        fraGroup.Controls("fraProp" & CStr(column + 3)).Left = 10 + column * (cardWidth + cardGap)
-        fraGroup.Controls("fraProp" & CStr(column + 3)).Width = cardWidth
-        fraGroup.Controls("fraProp" & CStr(column + 6)).Left = 10 + column * (cardWidth + cardGap)
-        fraGroup.Controls("fraProp" & CStr(column + 6)).Width = cardWidth
+        For row = 0 To 2
+            fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Left = 4 + column * (cardWidth + cardGap)
+            fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Top = 42 + row * 38
+            fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Width = cardWidth
+            fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Height = 34
+        Next row
     Next column
     For column = 0 To PROP_COUNT - 1
-        PropNameLabel(column).Width = cardWidth - 32
-        PropCodeLabelControl(column).Width = cardWidth - 32
+        fraGroup.Controls("chkProp" & CStr(column)).Left = 1
+        fraGroup.Controls("chkProp" & CStr(column)).Top = 9
+        fraGroup.Controls("chkProp" & CStr(column)).Width = 14
+        fraGroup.Controls("chkProp" & CStr(column)).Height = 14
+        PropNameLabel(column).Left = 15
+        PropNameLabel(column).Top = 1
+        PropNameLabel(column).Width = cardWidth - 21
+        PropNameLabel(column).Height = 14
+        PropCodeLabelControl(column).Left = 15
+        PropCodeLabelControl(column).Top = 15
+        PropCodeLabelControl(column).Width = cardWidth - 21
+        PropCodeLabelControl(column).Height = 13
     Next column
 
-    chkCellBasis.Left = inputWidth - 10 - chkCellBasis.Width
-    cboBasis.Width = chkCellBasis.Left - 6 - cboBasis.Left
-    btnPickBasis.Left = inputWidth - 10 - btnPickBasis.Width
-    txtBasis.Width = btnPickBasis.Left - 6 - txtBasis.Left
-    btnPickConc.Left = inputWidth - 10 - btnPickConc.Width
-    txtConc.Width = btnPickConc.Left - 6 - txtConc.Left
-    btnPickTemp.Left = inputWidth - 10 - btnPickTemp.Width
-    cboUnit.Left = btnPickTemp.Left - 6 - cboUnit.Width
-    txtTemp.Width = cboUnit.Left - 6 - txtTemp.Left
-    btnPickTarget.Left = inputWidth - 10 - btnPickTarget.Width
-    txtTarget.Width = btnPickTarget.Left - 6 - txtTarget.Left
-    chkAbsolute.Width = inputWidth - chkAbsolute.Left - 10
+    lblInputTitle.Left = 6
+    lblInputTitle.Top = 4
+    lblInputTitle.Width = 200
+    lblInputTitle.Height = 14
 
-    fraPreview.Left = 12
+    btnPickBasis.Width = 38
+    btnPickConc.Width = 38
+    btnPickTemp.Width = 38
+    btnPickTarget.Width = 38
+    chkCellBasis.Width = 68
+    chkCellBasis.Left = inputWidth - 8 - chkCellBasis.Width
+    cboBasis.Left = controlLeft
+    cboBasis.Width = chkCellBasis.Left - 6 - cboBasis.Left
+    txtBasis.Left = controlLeft
+    btnPickBasis.Left = inputWidth - 8 - btnPickBasis.Width
+    txtBasis.Width = btnPickBasis.Left - 4 - txtBasis.Left
+    txtConc.Left = controlLeft
+    btnPickConc.Left = inputWidth - 8 - btnPickConc.Width
+    txtConc.Width = btnPickConc.Left - 4 - txtConc.Left
+    txtTemp.Left = controlLeft
+    btnPickTemp.Left = inputWidth - 8 - btnPickTemp.Width
+    cboUnit.Left = btnPickTemp.Left - 4 - cboUnit.Width
+    txtTemp.Width = cboUnit.Left - 4 - txtTemp.Left
+    txtTarget.Left = controlLeft
+    btnPickTarget.Left = inputWidth - 8 - btnPickTarget.Width
+    txtTarget.Width = btnPickTarget.Left - 4 - txtTarget.Left
+    chkAbsolute.Left = controlLeft
+    chkAbsolute.Width = inputWidth - controlLeft - 8
+
+    fraPreview.Left = margin
     fraPreview.Top = previewTop
     fraPreview.Width = previewWidth
     fraPreview.Height = previewHeight
-    dividerLeft = Int(previewWidth * 0.42)
-    If dividerLeft < 294 Then dividerLeft = 294
-    lblPreviewName.Height = 16
-    lblPreviewName.Width = dividerLeft - 20
-    lblResultValue.Left = 12
-    lblResultValue.Top = 44
-    lblResultValue.Width = 160
-    lblResultValue.Height = 36
-    lblResultUnit.Left = 176
-    lblResultUnit.Top = 54
-    lblResultUnit.Width = dividerLeft - 176 - 8
-    lblResultUnit.Height = 24
+    dividerLeft = Int(previewWidth * 0.37)
+    If dividerLeft < 190 Then dividerLeft = 190
+    lblPreviewTitle.Left = 8
+    lblPreviewTitle.Top = 3
+    lblPreviewTitle.Width = 70
+    lblPreviewTitle.Height = 14
+    lblPreviewName.Left = 80
+    lblPreviewName.Top = 3
+    lblPreviewName.Width = dividerLeft - 86
+    lblPreviewName.Height = 14
+    lblResultValue.Left = 8
+    lblResultValue.Top = 19
+    lblResultValue.Width = 110
+    lblResultValue.Height = 28
+    lblResultUnit.Left = 122
+    lblResultUnit.Top = 27
+    lblResultUnit.Width = dividerLeft - 128
+    lblResultUnit.Height = 16
     lblDivider.Left = dividerLeft
-    lblDivider.Top = 28
+    lblDivider.Top = 18
     lblDivider.Width = 1
-    lblBatchSep.Top = previewHeight - 36
-    lblDivider.Height = lblBatchSep.Top - 8 - lblDivider.Top
-    lblFormulaTitle.Left = dividerLeft + 12
-    lblFormulaTitle.Top = 28
-    lblFormulaTitle.Width = previewWidth - lblFormulaTitle.Left - 10
-    lblFormulaTitle.Height = 18
-    txtPreview.Left = dividerLeft + 12
-    txtPreview.Top = 46
-    txtPreview.Width = previewWidth - txtPreview.Left - 10
-    txtPreview.Height = lblBatchSep.Top - 6 - txtPreview.Top
-    batchTop = previewHeight - 30
-    lblBatchSep.Left = 12
-    lblBatchSep.Width = previewWidth - 24
+    lblBatchSep.Top = previewHeight - 32
+    lblDivider.Height = lblBatchSep.Top - 4 - lblDivider.Top
+    lblFormulaTitle.Left = dividerLeft + 8
+    lblFormulaTitle.Top = 3
+    lblFormulaTitle.Width = previewWidth - lblFormulaTitle.Left - 8
+    lblFormulaTitle.Height = 14
+    txtPreview.Left = dividerLeft + 8
+    txtPreview.Top = 18
+    txtPreview.Width = previewWidth - txtPreview.Left - 8
+    txtPreview.Height = lblBatchSep.Top - 4 - txtPreview.Top
+    batchTop = previewHeight - 28
+    lblBatchSep.Left = 8
+    lblBatchSep.Width = previewWidth - 16
     lblBatchSep.Height = 1
-    lblLayout.Left = 12
-    lblLayout.Top = batchTop + 4
-    cboLayout.Left = 80
+    lblLayout.Left = 8
+    lblLayout.Top = batchTop + 3
+    lblLayout.Width = 50
+    lblLayout.Height = 14
+    cboLayout.Left = 62
     cboLayout.Top = batchTop
+    cboLayout.Width = 110
+    cboLayout.Height = 20
     chkIncludeHeader.Left = cboLayout.Left + cboLayout.Width + 6
     chkIncludeHeader.Top = batchTop
+    chkIncludeHeader.Width = 88
+    chkIncludeHeader.Height = 20
     lblBatchHint.Left = chkIncludeHeader.Left + chkIncludeHeader.Width + 8
-    lblBatchHint.Top = batchTop + 4
-    lblBatchHint.Width = previewWidth - lblBatchHint.Left - 10
-    lblBatchHint.Height = 20
+    lblBatchHint.Top = batchTop + 3
+    lblBatchHint.Width = previewWidth - lblBatchHint.Left - 8
+    lblBatchHint.Height = 14
 
     fraFooter.Left = 0
     fraFooter.Top = footerTop
     fraFooter.Width = widthValue
-    fraFooter.Height = 62
-    btnInsert.Left = widthValue - 14 - btnInsert.Width
-    btnInsertValue.Left = btnInsert.Left - 6 - btnInsertValue.Width
-    btnClose.Left = btnInsertValue.Left - 6 - btnClose.Width
-    chkKeepOpen.Width = btnClose.Left - 14 - 10
+    fraFooter.Height = footerHeight
+    btnClose.Width = 58
+    btnInsertValue.Width = 86
+    btnInsert.Width = 88
+    btnClose.Height = 24
+    btnInsertValue.Height = 24
+    btnInsert.Height = 24
+    btnClose.Top = 10
+    btnInsertValue.Top = 10
+    btnInsert.Top = 10
+    btnInsert.Left = widthValue - 8 - btnInsert.Width
+    btnInsertValue.Left = btnInsert.Left - 5 - btnInsertValue.Width
+    btnClose.Left = btnInsertValue.Left - 5 - btnClose.Width
+    chkKeepOpen.Left = 8
+    chkKeepOpen.Top = 13
+    chkKeepOpen.Height = 18
+    chkKeepOpen.Width = btnClose.Left - 8 - 8
     LayoutInputRows
 End Sub
 
@@ -2095,9 +2221,9 @@ Public Function LayoutAuditForTest() As String
     issues = AuditContainer(Me, "", checkedCount)
     If checkedCount < 40 Then issues = issues & "|audit:empty"
     If lblBrand.Width < 120 Then issues = issues & "|lblBrand:width"
-    If chkCellBasis.Width < 100 Then issues = issues & "|chkCellBasis:width"
-    If lblResultUnit.Width < 100 Then issues = issues & "|lblResultUnit:width"
-    If PropCodeLabelControl(0).Width < 78 Then issues = issues & "|lblPropCode0:width"
+    If chkCellBasis.Width < 68 Then issues = issues & "|chkCellBasis:width"
+    If lblResultUnit.Width < 60 Then issues = issues & "|lblResultUnit:width"
+    If PropCodeLabelControl(0).Width < 64 Then issues = issues & "|lblPropCode0:width"
     If issues = "" Then
         LayoutAuditForTest = "OK|" & CStr(checkedCount)
     Else
@@ -3002,8 +3128,267 @@ Public Function SingleSelectForTest(ByVal index As Long) As String
     SingleSelectForTest = SelectedCodesForTest() & "|" & BasisToken(cboBasis.Value)
 End Function
 
+Private Function MeasureLabelWidth(ByVal ctrl As Object) As Single
+    Dim originalWidth As Single
+    Dim originalHeight As Single
+    Dim originalAutoSize As Boolean
+    Dim originalWordWrap As Boolean
+    originalWidth = ctrl.Width
+    originalHeight = ctrl.Height
+    originalAutoSize = ctrl.AutoSize
+    originalWordWrap = ctrl.WordWrap
+    ctrl.WordWrap = False
+    ctrl.AutoSize = True
+    MeasureLabelWidth = ctrl.Width
+    ctrl.AutoSize = originalAutoSize
+    ctrl.WordWrap = originalWordWrap
+    ctrl.Width = originalWidth
+    ctrl.Height = originalHeight
+End Function
+
+Private Function MeasureButtonWidth(ByVal ctrl As Object) As Single
+    Dim originalWidth As Single
+    Dim originalHeight As Single
+    Dim originalAutoSize As Boolean
+    Dim originalWordWrap As Boolean
+    Dim hasWordWrap As Boolean
+    originalWidth = ctrl.Width
+    originalHeight = ctrl.Height
+    originalAutoSize = ctrl.AutoSize
+    On Error Resume Next
+    originalWordWrap = ctrl.WordWrap
+    hasWordWrap = (Err.Number = 0)
+    Err.Clear
+    If hasWordWrap Then ctrl.WordWrap = False
+    On Error GoTo 0
+    ctrl.AutoSize = True
+    MeasureButtonWidth = ctrl.Width
+    ctrl.AutoSize = originalAutoSize
+    If hasWordWrap Then ctrl.WordWrap = originalWordWrap
+    ctrl.Width = originalWidth
+    ctrl.Height = originalHeight
+End Function
+
+Private Sub AuditTextFit(ByVal parent As Object, ByRef issues As String, ByRef checkedCount As Long)
+    Dim index As Long
+    Dim ctrl As Object
+    Dim name As String
+    Dim kind As String
+    Dim originalWidth As Single
+    Dim measured As Single
+    For index = 0 To parent.Controls.Count - 1
+        Set ctrl = parent.Controls(index)
+        If InContainer(ctrl, parent) Then
+            kind = TypeName(ctrl)
+            name = CStr(ctrl.Name)
+            If kind = "Frame" Then
+                AuditTextFit ctrl, issues, checkedCount
+            ElseIf kind = "Label" Then
+                If name <> "lblHeaderLine" And name <> "lblDivider" And name <> "lblBatchSep" And Len(CStr(ctrl.Caption)) > 0 Then
+                    checkedCount = checkedCount + 1
+                    originalWidth = ctrl.Width
+                    measured = MeasureLabelWidth(ctrl)
+                    If measured > originalWidth + 0.5 Then
+                        issues = issues & "|" & name & ":fit=" & CStr(CLng(measured * 10) / 10) & ">" & CStr(CLng(originalWidth * 10) / 10)
+                    End If
+                End If
+            ElseIf kind = "CommandButton" Then
+                checkedCount = checkedCount + 1
+                originalWidth = ctrl.Width
+                measured = MeasureButtonWidth(ctrl)
+                If measured > originalWidth + 0.5 Then
+                    issues = issues & "|" & name & ":fit=" & CStr(CLng(measured * 10) / 10) & ">" & CStr(CLng(originalWidth * 10) / 10)
+                End If
+            End If
+        End If
+    Next index
+End Sub
+
+Public Function TextFitForTest() As String
+    Dim issues As String
+    Dim checkedCount As Long
+    ApplyLayout
+    AuditTextFit Me, issues, checkedCount
+    If checkedCount < 20 Then issues = issues & "|textfit:empty"
+    If issues = "" Then
+        TextFitForTest = "ALL_FIT|" & CStr(checkedCount)
+    Else
+        TextFitForTest = "FAIL" & issues
+    End If
+End Function
+
+Public Function ColorDetailForTest() As String
+    Dim output As String
+    output = "lblBrand=" & CStr(lblBrand.ForeColor)
+    output = output & "|lblGroupTitle=" & CStr(lblGroupTitle.ForeColor)
+    output = output & "|lblUnitSys=" & CStr(lblUnitSys.ForeColor)
+    output = output & "|lblGroupHint=" & CStr(lblGroupHint.ForeColor)
+    output = output & "|lblGroup=" & CStr(lblGroup.ForeColor)
+    output = output & "|lblLayout=" & CStr(lblLayout.ForeColor)
+    output = output & "|lblResultValue=" & CStr(lblResultValue.ForeColor)
+    output = output & "|lblResultUnit=" & CStr(lblResultUnit.ForeColor)
+    output = output & "|lblPreviewName=" & CStr(lblPreviewName.ForeColor)
+    output = output & "|lblFormulaTitle=" & CStr(lblFormulaTitle.ForeColor)
+    output = output & "|lblPropName0=" & CStr(PropNameLabel(0).ForeColor)
+    output = output & "|lblPropCode0=" & CStr(PropCodeLabelControl(0).ForeColor)
+    output = output & "|lblBatchHint=" & CStr(lblBatchHint.ForeColor)
+    output = output & "|txtConc=" & CStr(txtConc.ForeColor)
+    output = output & "|cboBasis=" & CStr(cboBasis.ForeColor)
+    output = output & "|chkProp0=" & CStr(PropCheckBox(0).ForeColor)
+    output = output & "|btnSaveGroup=" & CStr(btnSaveGroup.ForeColor)
+    output = output & "|btnLang=" & CStr(btnLang.ForeColor)
+    output = output & "|btnClose=" & CStr(btnClose.ForeColor)
+    output = output & "|btnInsert=" & CStr(btnInsert.ForeColor)
+    output = output & "|fraGroupBorder=" & CStr(fraGroup.BorderColor)
+    output = output & "|fraInputBorder=" & CStr(fraInput.BorderColor)
+    output = output & "|fraPreviewBorder=" & CStr(fraPreview.BorderColor)
+    output = output & "|propCardBorder=" & CStr(PropCard(1).BorderColor)
+    output = output & "|selectedCardBorder=" & CStr(PropCard(0).BorderColor)
+    output = output & "|txtConcBorder=" & CStr(txtConc.BorderColor)
+    output = output & "|lblHeaderLineBack=" & CStr(lblHeaderLine.BackColor)
+    output = output & "|lblDividerBack=" & CStr(lblDivider.BackColor)
+    output = output & "|lblBatchSepBack=" & CStr(lblBatchSep.BackColor)
+    ColorDetailForTest = output
+End Function
+
 Public Function ThemeForTest() As String
-    ThemeForTest = CStr(Me.BackColor) & "|" & CStr(fraBanner.BackColor) & "|" & CStr(fraGroup.BackColor) & "|" & CStr(fraPreview.BackColor) & "|" & CStr(btnInsert.BackColor) & "|" & CStr(btnInsertValue.BackColor) & "|" & txtPreview.Font.Name & "|" & lblGroupTitle.Font.Name & "|" & PropCheckBox(0).Font.Name & "|" & CStr(imgLogo.BackColor) & "|" & CStr(imgLogo.Visible) & "|" & CStr(lblResultValue.Font.Size) & "|" & CStr(lblResultUnit.Font.Size) & "|" & CStr(txtPreview.Font.Size) & "|" & CStr(lblGroupTitle.Font.Size) & "|" & CStr(PropNameLabel(0).Font.Size) & "|" & CStr(PropCodeLabelControl(0).Font.Size) & "|" & CStr(lblResultValue.Font.Bold)
+    ThemeForTest = CStr(Me.BackColor) & "|" & CStr(fraBanner.BackColor) & "|" & CStr(fraGroup.BackColor) & "|" & CStr(fraPreview.BackColor) & "|" & CStr(btnInsert.BackColor) & "|" & CStr(btnInsertValue.BackColor) & "|" & txtPreview.Font.Name & "|" & lblGroupTitle.Font.Name & "|" & PropCheckBox(0).Font.Name & "|" & CStr(imgLogo.BackColor) & "|" & CStr(imgLogo.Visible) & "|" & CStr(lblResultValue.Font.Size) & "|" & CStr(lblResultUnit.Font.Size) & "|" & CStr(txtPreview.Font.Size) & "|" & CStr(lblGroupTitle.Font.Size) & "|" & CStr(PropNameLabel(0).Font.Size) & "|" & CStr(PropCodeLabelControl(0).Font.Size) & "|" & CStr(lblResultValue.Font.Weight)
+End Function
+
+Private Function Geo(ByVal ctrl As Object) As String
+    Geo = CStr(CLng(ctrl.Left)) & "," & CStr(CLng(ctrl.Top)) & "," & CStr(CLng(ctrl.Width)) & "," & CStr(CLng(ctrl.Height))
+End Function
+
+Public Function GeometryForTest() As String
+    Dim output As String
+    output = "imgLogo=" & Geo(imgLogo)
+    output = output & "|lblBrand=" & Geo(lblBrand)
+    output = output & "|lblUnitSys=" & Geo(lblUnitSys)
+    output = output & "|cboUnitSys=" & Geo(cboUnitSys)
+    output = output & "|btnLang=" & Geo(btnLang)
+    output = output & "|fraBanner=" & Geo(fraBanner)
+    output = output & "|lblHeaderLine=" & Geo(lblHeaderLine)
+    output = output & "|fraGroup=" & Geo(fraGroup)
+    output = output & "|fraInput=" & Geo(fraInput)
+    output = output & "|lblGroupTitle=" & Geo(lblGroupTitle)
+    output = output & "|lblGroupHint=" & Geo(lblGroupHint)
+    output = output & "|lblGroup=" & Geo(lblGroup)
+    output = output & "|cboGroup=" & Geo(cboGroup)
+    output = output & "|btnSaveGroup=" & Geo(btnSaveGroup)
+    output = output & "|btnDeleteGroup=" & Geo(btnDeleteGroup)
+    output = output & "|btnSelectAll=" & Geo(btnSelectAll)
+    output = output & "|btnReset=" & Geo(btnReset)
+    output = output & "|lblInputTitle=" & Geo(lblInputTitle)
+    output = output & "|lblBasis=" & Geo(lblBasis)
+    output = output & "|cboBasis=" & Geo(cboBasis)
+    output = output & "|chkCellBasis=" & Geo(chkCellBasis)
+    output = output & "|txtBasis=" & Geo(txtBasis)
+    output = output & "|btnPickBasis=" & Geo(btnPickBasis)
+    output = output & "|lblConc=" & Geo(lblConc)
+    output = output & "|txtConc=" & Geo(txtConc)
+    output = output & "|btnPickConc=" & Geo(btnPickConc)
+    output = output & "|lblTemp=" & Geo(lblTemp)
+    output = output & "|txtTemp=" & Geo(txtTemp)
+    output = output & "|cboUnit=" & Geo(cboUnit)
+    output = output & "|btnPickTemp=" & Geo(btnPickTemp)
+    output = output & "|lblTarget=" & Geo(lblTarget)
+    output = output & "|txtTarget=" & Geo(txtTarget)
+    output = output & "|btnPickTarget=" & Geo(btnPickTarget)
+    output = output & "|chkAbsolute=" & Geo(chkAbsolute)
+    output = output & "|fraPreview=" & Geo(fraPreview)
+    output = output & "|lblPreviewTitle=" & Geo(lblPreviewTitle)
+    output = output & "|lblPreviewName=" & Geo(lblPreviewName)
+    output = output & "|lblResultValue=" & Geo(lblResultValue)
+    output = output & "|lblResultUnit=" & Geo(lblResultUnit)
+    output = output & "|lblDivider=" & Geo(lblDivider)
+    output = output & "|lblFormulaTitle=" & Geo(lblFormulaTitle)
+    output = output & "|txtPreview=" & Geo(txtPreview)
+    output = output & "|lblBatchSep=" & Geo(lblBatchSep)
+    output = output & "|lblLayout=" & Geo(lblLayout)
+    output = output & "|cboLayout=" & Geo(cboLayout)
+    output = output & "|chkIncludeHeader=" & Geo(chkIncludeHeader)
+    output = output & "|lblBatchHint=" & Geo(lblBatchHint)
+    output = output & "|fraFooter=" & Geo(fraFooter)
+    output = output & "|chkKeepOpen=" & Geo(chkKeepOpen)
+    output = output & "|btnClose=" & Geo(btnClose)
+    output = output & "|btnInsertValue=" & Geo(btnInsertValue)
+    output = output & "|btnInsert=" & Geo(btnInsert)
+    output = output & "|fraProp0=" & Geo(PropCard(0))
+    output = output & "|lblPropName0=" & Geo(PropNameLabel(0))
+    output = output & "|lblPropCode0=" & Geo(PropCodeLabelControl(0))
+    output = output & "|chkProp0=" & Geo(PropCheckBox(0))
+    GeometryForTest = output
+End Function
+
+Private Sub AuditFonts(ByVal parent As Object, ByRef issues As String, ByRef checkedCount As Long)
+    Dim index As Long
+    Dim ctrl As Object
+    Dim name As String
+    Dim expected As Long
+    For index = 0 To parent.Controls.Count - 1
+        Set ctrl = parent.Controls(index)
+        If InContainer(ctrl, parent) Then
+            checkedCount = checkedCount + 1
+            name = CStr(ctrl.Name)
+            If TypeName(ctrl) = "Frame" Then
+                AuditFonts ctrl, issues, checkedCount
+            ElseIf TypeName(ctrl) = "Label" Or TypeName(ctrl) = "TextBox" Or TypeName(ctrl) = "ComboBox" _
+                Or TypeName(ctrl) = "CheckBox" Or TypeName(ctrl) = "CommandButton" Then
+                If name <> "lblHeaderLine" And name <> "lblDivider" And name <> "lblBatchSep" Then
+                    expected = 400
+                    If name = "lblBrand" Or name = "lblGroupTitle" Or name = "lblInputTitle" _
+                        Or name = "lblPreviewTitle" Or name = "lblResultValue" Or name = "btnInsert" Then
+                        expected = 700
+                    End If
+                    On Error Resume Next
+                    If ctrl.Font.Weight <> expected Then issues = issues & "|" & name & ":weight=" & CStr(ctrl.Font.Weight)
+                    If Err.Number <> 0 Then issues = issues & "|" & name & ":font"
+                    Err.Clear
+                    On Error GoTo 0
+                End If
+            End If
+        End If
+    Next index
+End Sub
+
+Public Function StyleAuditForTest() As String
+    Dim issues As String
+    Dim checkedCount As Long
+    AuditFonts Me, issues, checkedCount
+    If checkedCount < 40 Then issues = issues & "|style:empty"
+    If issues = "" Then
+        StyleAuditForTest = "OK|" & CStr(checkedCount)
+    Else
+        StyleAuditForTest = "FAIL" & issues
+    End If
+End Function
+
+Private Function FontInfo(ByVal ctrl As Object) As String
+    FontInfo = CStr(ctrl.Font.Size) & "/" & CStr(ctrl.Font.Weight) & "/" & ctrl.Font.Name
+End Function
+
+Public Function StyleDetailForTest() As String
+    Dim output As String
+    output = "lblBrand=" & FontInfo(lblBrand)
+    output = output & "|lblGroupTitle=" & FontInfo(lblGroupTitle)
+    output = output & "|lblInputTitle=" & FontInfo(lblInputTitle)
+    output = output & "|lblPreviewTitle=" & FontInfo(lblPreviewTitle)
+    output = output & "|lblFormulaTitle=" & FontInfo(lblFormulaTitle)
+    output = output & "|lblGroup=" & FontInfo(lblGroup)
+    output = output & "|lblResultValue=" & FontInfo(lblResultValue)
+    output = output & "|lblResultUnit=" & FontInfo(lblResultUnit)
+    output = output & "|lblPropName0=" & FontInfo(PropNameLabel(0))
+    output = output & "|lblPropCode0=" & FontInfo(PropCodeLabelControl(0))
+    output = output & "|lblBatchHint=" & FontInfo(lblBatchHint)
+    output = output & "|txtPreview=" & FontInfo(txtPreview)
+    output = output & "|txtConc=" & FontInfo(txtConc)
+    output = output & "|cboBasis=" & FontInfo(cboBasis)
+    output = output & "|chkProp0=" & FontInfo(PropCheckBox(0))
+    output = output & "|chkKeepOpen=" & FontInfo(chkKeepOpen)
+    output = output & "|btnClose=" & FontInfo(btnClose)
+    output = output & "|btnInsert=" & FontInfo(btnInsert)
+    output = output & "|btnLang=" & FontInfo(btnLang)
+    StyleDetailForTest = output
 End Function
 
 Public Function ThemeErrorForTest() As String

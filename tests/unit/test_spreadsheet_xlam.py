@@ -164,6 +164,11 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
             "EGASP_SaveWindowSizeForTest",
             "EGASP_WindowSizeForTest",
             "EGASP_ResetWindowSizeForTest",
+            "EGASP_StyleAuditForTest",
+            "EGASP_StyleDetailForTest",
+            "EGASP_GeometryForTest",
+            "EGASP_TextFitForTest",
+            "EGASP_ColorDetailForTest",
         ):
             assert symbol in helpers
         code = workbook.get_module("frmEGASPQuery")
@@ -196,6 +201,13 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
             "LayoutAuditForTest",
             "WindowSizeForTest",
             "SetWindowSizeForTest",
+            "StyleAuditForTest",
+            "StyleDetailForTest",
+            "GeometryForTest",
+            "AuditFonts",
+            "TextFitForTest",
+            "AuditTextFit",
+            "ColorDetailForTest",
             "chkProp0",
             "imgLogo",
             "lblUnitSys",
@@ -208,12 +220,22 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert all(ord(character) < 128 for character in code)
         # Every card row shares the computed column lefts, and the layout audit
         # filters by the MSForms Parent reference instead of the VB6 Container.
-        assert 'fraGroup.Controls("fraProp" & CStr(column + 3)).Left' in code
-        assert 'fraGroup.Controls("fraProp" & CStr(column + 6)).Left' in code
+        assert 'fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Left = 4 + column * (cardWidth + cardGap)' in code
+        assert 'fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Top = 42 + row * 38' in code
         assert "ctrl.Parent Is parent" in code
+        # Font weight is written explicitly: MSForms keeps Weight 700 when
+        # Font.Bold is cleared through automation.
+        assert "ctrl.Font.Weight = IIf(bold, 700, 400)" in code
+        assert "ctrl.Font.Weight = 400" in code
+        assert "Font.Bold" not in code
+        assert '"width_v3"' in code and '"height_v3"' in code
+        assert "RGB(17, 24, 31)" in code and "RGB(52, 61, 71)" in code
+        assert "RGB(11, 59, 66)" in code and "RGB(200, 209, 218)" in code
+        assert "RGB(32, 38, 46)" not in code and "RGB(83, 94, 107)" not in code
+        assert "RGB(18, 69, 77)" not in code and "RGB(220, 226, 232)" not in code
 
-        assert xlam.FORM_WIDTH == 720
-        assert xlam.FORM_HEIGHT == 480
+        assert xlam.FORM_WIDTH == 540
+        assert xlam.FORM_HEIGHT == 375
         # The logo is embedded in the .xlam; no external BMP is shipped beside it.
         assert not (tmp_path / "egasp-logo.bmp").exists()
         data = (ADDIN / "egasp-logo.bmp").read_bytes()
@@ -277,17 +299,17 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         # enough room for its Chinese and English captions.
         rows = {row[1]: row for row in xlam.FORM_CONTROLS}
         basis, cell = rows["cboBasis"], rows["chkCellBasis"]
-        assert basis[3:7] == (78, 34, 112, 24)
-        assert cell[3:7] == (196, 34, 100, 24)
+        assert basis[3:7] == (56, 20, 95, 20)
+        assert cell[3:7] == (157, 20, 68, 20)
         assert cell[3] - (basis[3] + basis[5]) == 6
 
         def himetric(points):
             return round(points * 2540 / 72)
 
-        assert form.control("cboBasis").get("Size").width == himetric(112)
-        assert form.control("cboBasis").get("Size").height == himetric(24)
-        assert form.control("chkCellBasis").get("Size").width == himetric(100)
-        assert form.control("chkCellBasis").get("Size").height == himetric(24)
+        assert form.control("cboBasis").get("Size").width == himetric(95)
+        assert form.control("cboBasis").get("Size").height == himetric(20)
+        assert form.control("chkCellBasis").get("Size").width == himetric(68)
+        assert form.control("chkCellBasis").get("Size").height == himetric(20)
 
         # The designer must not persist any visible caption: every string is
         # applied once by UserForm_Initialize, so no stale "EGASP" flashes.
