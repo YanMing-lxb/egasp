@@ -24,16 +24,6 @@ def test_mass_volume_roundtrip():
     assert abs(rt.volume_fraction(rt.mass_fraction(50.0)) - 50.0) < 1e-9
 
 
-def test_h_zero_and_cp_integral():
-    rt = TP5Runtime()
-    assert abs(rt.h_from_cp(50.0, 0.0)) < 1e-12
-    assert 80_000 < rt.h_from_cp(50.0, 25.0) < 90_000
-    # 负温焓值为负；以下数值为现表回归锁定基准（非独立物理验证）。
-    assert rt.h_from_cp(50.0, -20.0) == pytest.approx(-63562.24048986785, rel=1e-6)
-    assert rt.h_from_cp(50.0, -10.0) == pytest.approx(-32158.966076148612, rel=1e-6)
-    assert rt.h_from_cp(50.0, -20.0) < 0
-
-
 def test_pure_water_window():
     rt = TP5Runtime()
     at1 = rt.at(0.0, 1.0)
@@ -110,8 +100,6 @@ def test_temperature_bounds_raise():
         rt.at(50.0, 130.0)
     with pytest.raises(ValueError):
         rt.at_many(50.0, np.array([25.0, 130.0]))
-    with pytest.raises(ValueError):
-        rt.h_from_cp(50.0, 130.0)
 
 
 def test_at_many_masks_phase_invalid_nodes():
@@ -121,10 +109,3 @@ def test_at_many_masks_phase_invalid_nodes():
     assert np.isfinite(values["rho"][0])
     assert np.isnan(values["rho"][1])
     assert np.isnan(values["h"][1])
-
-
-def test_h_from_cp_invalid_interval_is_nan():
-    """积分区间跨相态无效格时返回 NaN，不给出部分积分焓值。"""
-    rt = TP5Runtime()
-    assert np.isnan(rt.h_from_cp(0.0, 101.0))
-    assert np.isfinite(rt.h_from_cp(0.0, 25.0))

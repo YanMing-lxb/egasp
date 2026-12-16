@@ -1,8 +1,6 @@
-"""运行时表共享纯函数内核。
+"""运行时表共享纯函数内核（供 RuntimeAdapter 使用）。
 
-``RuntimeAdapter`` 与两份数据包内的 ``runtime_reader.py`` 共用同一套
-节点吸附、双线性混合、质量↔体积换算、质量包络与焓积分逻辑。本模块只放
-无状态纯函数：越界 / 非有限输入的异常或 NaN 约定由各调用方自行决定，
+只放无状态纯函数：越界 / 非有限输入的异常或 NaN 约定由调用方决定，
 不在此处抛出库级异常。
 """
 
@@ -12,9 +10,8 @@ from typing import Final
 
 import numpy as np
 
-# 浓度节点吸附容差（vol%）与温度节点吸附容差（°C）。
+# 浓度节点吸附容差（vol%）。
 VOL_SNAP: Final = 1e-3
-T_SNAP: Final = 1e-12
 
 
 def vol_bracket(grid: np.ndarray, value: float, snap: float = VOL_SNAP) -> tuple[int, int, float]:
@@ -31,30 +28,6 @@ def vol_bracket(grid: np.ndarray, value: float, snap: float = VOL_SNAP) -> tuple
         return i1, i1, 0.0
     frac = (value - float(grid[i0])) / (float(grid[i1]) - float(grid[i0]))
     return i0, i1, float(frac)
-
-
-def t_bracket(t0: float, dt: float, count: int, value: float, snap: float = T_SNAP) -> tuple[int, int, float]:
-    """返回相邻温度节点 ``(j0, j1, frac)``；命中节点时权重为 0。
-
-    调用方须先完成有限性与范围校验；本函数不判断越界。
-    """
-    pos = (float(value) - t0) / dt
-    j0 = int(np.clip(int(np.floor(pos)), 0, count - 2))
-    frac = float(pos - j0)
-    if abs(frac) <= snap:
-        return j0, j0, 0.0
-    if abs(frac - 1.0) <= snap:
-        return j0 + 1, j0 + 1, 0.0
-    return j0, j0 + 1, frac
-
-
-def blend(y0: float, y1: float, frac: float) -> float:
-    """零权重时直接返回端点值，避免 ``0 * NaN`` 污染结果。"""
-    if frac == 0.0:
-        return float(y0)
-    if frac == 1.0:
-        return float(y1)
-    return float(y0 + frac * (y1 - y0))
 
 
 def mass_fraction(phi: float, rho_w: float, rho_eg: float) -> float:
@@ -84,22 +57,3 @@ def quality_envelope(
         if mask.any():
             out[i] = [float(t_grid[mask].min()), float(t_grid[mask].max())]
     return out
-
-
-def cp_integral(t_grid: np.ndarray, cp: np.ndarray, target: float) -> float:
-    """按 cp 行从 0 °C 梯形积分到 ``target`` °C。
-
-    目标 0 °C 返回 0；积分区间含无效格（NaN/Inf）时返回 NaN，不给出部分
-    积分焓值。负温段积分结果取负号。调用方须先完成温度范围校验。
-    """
-    if target == 0.0:
-        return 0.0
-    if target > 0:
-        xs = np.concatenate(([0.0], t_grid[(t_grid > 0) & (t_grid < target)], [target]))
-    else:
-        xs = np.concatenate(([target], t_grid[(t_grid > target) & (t_grid < 0)], [0.0]))
-    ys = np.interp(xs, t_grid, cp)
-    if not np.all(np.isfinite(ys)):
-        return float("nan")
-    area = float(np.trapezoid(ys, xs))
-    return area if target > 0 else -area

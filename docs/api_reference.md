@@ -24,7 +24,7 @@
 
 ## 固定浓度求值
 
-`compile_mixture(vol_pct, dataset="tp5")` 接受 0–100 的体积百分数，返回 `CompiledMixture`；如果手里是 0–1 小数分数，用 `compile_mixture_fraction(fraction, dataset)`，避免把 0.5 当成 0.5 vol%。相同 `(dataset, vol_pct)` 命中 LRU 缓存；节点之间沿浓度方向线性插值。
+`compile_mixture(vol_pct, dataset="tp5")` 接受 0–100 的体积百分数，返回 `CompiledMixture`；0–1 小数分数传入前需自行乘以 100，避免把 0.5 当成 0.5 vol%。相同 `(dataset, vol_pct)` 命中 LRU 缓存；节点之间沿浓度方向线性插值。
 
 ```python
 import numpy as np
@@ -81,7 +81,6 @@ from egasp.data.egw_sr1 import SR1Runtime
 
 rt = TP5Runtime()
 rt.at(50.0, 25.0)  # 五物性 dict；浓度可为 0–100 任意值
-rt.h_from_cp(50.0, 25.0)  # 旧口径：从 0 °C 梯形积分 cp 的显热增量回退对照，不是总表 H
 rt.quality(0.0, 1.0, "rho")
 rt.phase_limits(65.0)  # (freezing_c, boiling_c)
 
@@ -91,6 +90,6 @@ sr1.at(50.0, 25.0)  # SR-1 同样按名返回；表外为 NaN
 
 `TP5Runtime` / `SR1Runtime` 不再提供 `derived()` 方法；数据包也不带 `..._derived.npz` sidecar。需要 `nu/alpha/Pr` 时用 `rho/mu/cp/k` 按定义现算，不进入主适配层契约。
 
-SR-1 的 10/90 vol% 端点会在节点 `1e-3 vol%` 内吸附到单行，避免质量↔体积往返误差落到空列；节点之间若一端相态无效，插值结果保守返回 NaN，不做单边重归一化。包内 `runtime_reader.RuntimeTable.sample()` / `h_from_cp()` 使用相同的吸附规则。
+SR-1 的 10/90 vol% 端点会在节点 `1e-3 vol%` 内吸附到单行，避免质量↔体积往返误差落到空列；节点之间若一端相态无效，插值结果保守返回 NaN，不做单边重归一化。
 
 异常：`InvalidInputError`（NaN/Inf、非法枚举）、`PropertyOutOfRangeError`（浓度或温度越界）。`RuntimeAdapter.mass_fraction()` / `volume_fraction()` 对 NaN/Inf 抛 `InvalidInputError`，超出 0–100 vol% 或 0–1 质量分数抛 `ValueError`。

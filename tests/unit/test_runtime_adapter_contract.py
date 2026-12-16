@@ -31,6 +31,18 @@ def test_at_many_rejects_nonfinite_temperature(runtime_cls) -> None:
 
 
 @pytest.mark.parametrize("runtime_cls", RUNTIMES)
+def test_at_many_accepts_scalar_and_empty(runtime_cls) -> None:
+    rt = runtime_cls()
+    scalar = rt.at_many(50.0, 25.0)
+    assert scalar["rho"].shape == (1,)
+    assert scalar["rho"][0] == rt.at(50.0, 25.0)["rho"]
+    empty = rt.at_many(50.0, np.array([]))
+    assert empty["rho"].shape == (0,)
+    with pytest.raises(InvalidInputError):
+        rt.at_many(50.0, np.zeros((2, 2)))
+
+
+@pytest.mark.parametrize("runtime_cls", RUNTIMES)
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
 def test_quality_and_phase_reject_nonfinite_temperature(runtime_cls, bad) -> None:
     rt = runtime_cls()
@@ -49,22 +61,10 @@ def test_phase_limits_rejects_nonfinite_concentration(runtime_cls, bad) -> None:
 
 
 @pytest.mark.parametrize("runtime_cls", RUNTIMES)
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
-def test_h_paths_reject_nonfinite_temperature(runtime_cls, bad) -> None:
-    rt = runtime_cls()
-    with pytest.raises(InvalidInputError):
-        rt.h_interp(50.0, bad)
-    with pytest.raises(InvalidInputError):
-        rt.h_from_cp(50.0, bad)
-
-
-@pytest.mark.parametrize("runtime_cls", RUNTIMES)
 def test_finite_out_of_range_still_value_error(runtime_cls) -> None:
     rt = runtime_cls()
     with pytest.raises(ValueError):
         rt.at(50.0, 130.0)
-    with pytest.raises(ValueError):
-        rt.h_from_cp(50.0, 130.0)
 
 
 @pytest.mark.parametrize("runtime_cls", RUNTIMES)

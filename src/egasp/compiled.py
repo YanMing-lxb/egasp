@@ -149,16 +149,6 @@ def compile_sr1_mixture(vol_pct: float) -> CompiledMixture:
     return compile_mixture(vol_pct, "sr1")
 
 
-def compile_mixture_fraction(fraction: float, dataset: str = "tp5") -> CompiledMixture:
-    """按 0–1 小数体积分数构造切片，作为旧版 50 vol% 语义的迁移入口。"""
-    value = float(fraction)
-    if not np.isfinite(value):
-        raise InvalidInputError(f"体积分数必须是有限数值，得到 {fraction!r}")
-    if value < 0.0 or value > 1.0:
-        raise PropertyOutOfRangeError(value, 0.0, 1.0, param="体积分数")
-    return compile_mixture(value * 100.0, dataset)
-
-
 @lru_cache(maxsize=128)
 def _compile_cached(dataset: str, vol_pct: float) -> CompiledMixture:
     runtime = get_runtime(dataset)
@@ -171,18 +161,14 @@ def _compile_cached(dataset: str, vol_pct: float) -> CompiledMixture:
     quality_rows = []
     valid_rows = []
     for name in names:
-        if name in ("rho", "mu", "cp", "k"):
+        if name == "h":
+            # h 走 thermo 第 0 列。
+            quality_rows.append(np.maximum(runtime._thermo_quality[i0, :, 0], runtime._thermo_quality[i1, :, 0]))  # noqa: SLF001
+            valid_rows.append(runtime._thermo_valid[i0, :, 0] & runtime._thermo_valid[i1, :, 0])  # noqa: SLF001
+        else:
             k = runtime._index[name]  # noqa: SLF001
             quality_rows.append(np.maximum(runtime._quality[i0, :, k], runtime._quality[i1, :, k]))  # noqa: SLF001
             valid_rows.append(runtime._valid[i0, :, k] & runtime._valid[i1, :, k])  # noqa: SLF001
-        # h 走 thermo 第 0 列；第 1 列对应预留的熵 s，当前 property_names 不导出 s。
-        elif name in ("h", "s"):
-            k = 0 if name == "h" else 1
-            quality_rows.append(np.maximum(runtime._thermo_quality[i0, :, k], runtime._thermo_quality[i1, :, k]))  # noqa: SLF001
-            valid_rows.append(runtime._thermo_valid[i0, :, k] & runtime._thermo_valid[i1, :, k])  # noqa: SLF001
-        else:
-            quality_rows.append(np.full(len(runtime.T_C), 4, dtype=np.int8))
-            valid_rows.append(np.zeros(len(runtime.T_C), dtype=bool))
     quality = np.stack(quality_rows, axis=0)
     valid = np.stack(valid_rows, axis=0)
     phase = np.maximum(runtime._phase[i0], runtime._phase[i1])  # noqa: SLF001

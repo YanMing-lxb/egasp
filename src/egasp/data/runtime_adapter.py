@@ -224,11 +224,9 @@ class RuntimeAdapter:
 
     def _prop_valid(self, name: str) -> np.ndarray:
         """返回 (n_vol, n_t) 物性有效布尔；h 走热焓有效列，其余走 property_valid。"""
-        if name in ("rho", "mu", "cp", "k"):
-            return self._valid[:, :, self._index[name]]
         if name == "h":
             return self._thermo_valid[:, :, 0]
-        return np.zeros((len(self.vol_pct), len(self.T_C)), dtype=bool)
+        return self._valid[:, :, self._index[name]]
 
     def _node_valid(self, name: str, i0: int, i1: int, j: int) -> bool:
         """相邻两浓度列在节点 j 处都有效时才保守判为有效。"""
@@ -260,6 +258,9 @@ class RuntimeAdapter:
         """
         i0, i1, f = self._vol_bracket(vol_pct)
         t = np.asarray(T, dtype=np.float64)
+        if t.ndim > 1:
+            raise InvalidInputError("温度必须是一维数组")
+        t = np.atleast_1d(t)
         if not np.all(np.isfinite(t)):
             raise InvalidInputError("温度数组中包含 NaN/Inf")
         if t.size and (t.min() < self.T_C[0] or t.max() > self.T_C[-1]):
@@ -275,39 +276,16 @@ class RuntimeAdapter:
             out[name] = np.where(node_ok[j], raw, np.nan)
         return out
 
-    def h_interp(self, vol_pct: float, T: float) -> float:
-        """直接插值运行时总表 h（含 T0 基准 h0 + 显热 + 离线校正）。"""
-        return self.at(vol_pct, T)["h"]
-
-    def h_from_cp(self, vol_pct: float, T: float) -> float:
-        """旧口径显热增量：按体积分数插值 cp，再从 0 °C 梯形积分到 T。
-
-        注意：这是相对 0 °C 的显热增量，**不是**总表 H（总表含 T0=25 °C 基准
-        h0 + 显热 + 离线校正）。仅保留作历史回退对照，新流程直接取表 `h`。
-        """
-        i0, i1, f = self._vol_bracket(vol_pct)
-        temp = float(check_finite(T, param="温度"))
-        if temp == 0.0:
-            return 0.0
-        if temp > self.T_C[-1] or temp < self.T_C[0]:
-            raise ValueError(f"T {temp} outside [{self.T_C[0]}, {self.T_C[-1]}]")
-        cp = (1.0 - f) * self._values[i0, self._index["cp"], :] + f * self._values[i1, self._index["cp"], :]
-        return core.cp_integral(self.T_C, cp, temp)
-
     def quality(self, vol_pct: float, T: float, prop: str) -> str:
         """返回指定物性在最近温度节点的质量分级名称；跨浓度取较差档。"""
         if prop not in self._index:
             raise KeyError(prop)
         i0, i1, _f = self._vol_bracket(vol_pct)
         j = self._t_index(T)
-        if prop in ("rho", "mu", "cp", "k"):
-            code = max(int(self._quality[i0, j, self._index[prop]]), int(self._quality[i1, j, self._index[prop]]))
-        # h 走 thermo 第 0 列；第 1 列对应预留熵 s，当前不导出。
-        elif prop in ("h", "s"):
-            k = 0 if prop == "h" else 1
-            code = max(int(self._thermo_quality[i0, j, k]), int(self._thermo_quality[i1, j, k]))
+        if prop == "h":
+            code = max(int(self._thermo_quality[i0, j, 0]), int(self._thermo_quality[i1, j, 0]))
         else:
-            return "not_applicable"
+            code = max(int(self._quality[i0, j, self._index[prop]]), int(self._quality[i1, j, self._index[prop]]))
         return self._quality_name.get(code, "unknown")
 
     def phase(self, vol_pct: float, T: float) -> str:
@@ -328,14 +306,10 @@ class RuntimeAdapter:
         limit = self.metadata.get("quality_class_legend", {}).get(max_class)
         if limit is None:
             raise KeyError(f"unknown quality class {max_class!r}")
-        if prop in ("rho", "mu", "cp", "k"):
+        if prop == "h":
+            quality = self._thermo_quality[:, :, 0]
+            valid = self._thermo_valid[:, :, 0]
+        else:
             quality = self._quality[:, :, self._index[prop]]
             valid = self._valid[:, :, self._index[prop]]
-        # h 走 thermo 第 0 列；第 1 列对应预留熵 s，当前不导出。
-        elif prop in ("h", "s"):
-            k = 0 if prop == "h" else 1
-            quality = self._thermo_quality[:, :, k]
-            valid = self._thermo_valid[:, :, k]
-        else:
-            return np.full((len(self.vol_pct), 2), np.nan)
         return core.quality_envelope(self.vol_pct, self.T_C, quality, valid, int(limit))

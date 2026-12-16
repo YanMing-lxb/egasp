@@ -46,10 +46,8 @@ def test_sr1_50_vol_values_and_h_zero():
     assert at["mu"] == pytest.approx(0.00339)
     assert at["cp"] == pytest.approx(3300.0)
     assert at["k"] == pytest.approx(0.37)
-    # 总表 h 为 T0=25 °C 离线绝对基准 h0；h_from_cp 仅为 0 °C 显热增量回退对照，
-    # 两者口径不同，不再要求相等。
+    # 总表 h 为 T0=25 °C 离线绝对基准 h0。
     assert at["h"] == pytest.approx(-187512.959)
-    assert rt.h_from_cp(50.0, 0.0) == pytest.approx(0.0)
 
 
 def test_sr1_90_vol_endpoint_and_temperature_bounds():

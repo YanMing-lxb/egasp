@@ -9,7 +9,6 @@ from egasp import EGASP
 from egasp.compiled import (
     CompiledMixture,
     clear_runtime_cache,
-    compile_mixture_fraction,
     compile_tp5_mixture,
     get_runtime,
 )
@@ -84,12 +83,6 @@ def test_volume_range_rejected() -> None:
         compile_tp5_mixture(101.0)
     with pytest.raises(InvalidInputError):
         compile_tp5_mixture(float("nan"))
-
-
-def test_compile_mixture_fraction_is_percent_compatible() -> None:
-    assert compile_mixture_fraction(0.5) is compile_tp5_mixture(50.0)
-    with pytest.raises(PropertyOutOfRangeError):
-        compile_mixture_fraction(1.5)
 
 
 def test_evaluate_out_of_range_and_nonfinite_rejected(cm50: CompiledMixture) -> None:
