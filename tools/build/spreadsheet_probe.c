@@ -50,5 +50,10 @@ int wmain(int argc, wchar_t **argv)
         fputs("Unexpected mass fraction\n", stderr);
         return 7;
     }
+    value = 123.0;
+    if (query(1, 1, 0.0, 101.0, 1, &value) != 4 || fabs(value - 123.0) > 1e-12) {
+        fputs("Phase-invalid cell did not return NOT_AVAILABLE\n", stderr);
+        return 8;
+    }
     return 0;
 }

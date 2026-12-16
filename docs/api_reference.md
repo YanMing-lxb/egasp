@@ -9,7 +9,7 @@
 | `EGW-TP5`（默认） | `EGASP()`、`compile_tp5_mixture()`、`compile_mixture(..., "tp5")` | 21 × 176 网格，0–100 vol%，-50–125 °C |
 | `EGW-SR1` | `EGASP(dataset="sr1")`、`compile_mixture(..., "sr1")` | 同一套 21 × 176 数组；源表只覆盖 10–90 vol%、-35–125 °C，表外为 NaN；10/90 vol% 端点有 1e-3 vol% 吸附 |
 
-两个数据源使用相同的 `property_names = ("rho", "mu", "cp", "k", "h")`、数组形状、dtype、相态/质量编码和按名取物性接口。默认始终是 `tp5`。
+两个数据源使用相同的 `property_names = ("rho", "mu", "cp", "k", "h")`、数组形状、dtype、相态/质量编码和按名取物性接口。默认始终是 `tp5`。表格加载项 `EGASP.xlam` 固定使用 EGW-TP5，SR-1 仅通过 Python / CLI 的 `dataset="sr1"` 选择。
 
 ## 选择入口
 

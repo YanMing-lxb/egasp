@@ -79,6 +79,10 @@ function Test-InstalledCli($version, [bool]$withPath = $true) {
         if ((& $cli --version) -ne "egasp $version" -or $LASTEXITCODE) { throw 'CLI version check failed.' }
         $json = & $cli --format json 25
         if ($LASTEXITCODE -or -not ($json | ConvertFrom-Json)) { throw 'CLI JSON query failed.' }
+        $phaseInvalid = (& $cli --format json -qv 0 101) | ConvertFrom-Json
+        if ($LASTEXITCODE -or $null -ne $phaseInvalid.results[0].rho) {
+            throw 'CLI phase-invalid cell must serialize as JSON null.'
+        }
     } finally {
         $env:Path = $processPath
     }

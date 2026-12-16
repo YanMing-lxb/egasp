@@ -15,6 +15,7 @@ from win32com.client import DispatchEx
 HOSTS = {"excel": "Excel.Application", "wps": "ket.Application"}
 EXPECTED_DENSITY = 1064.7333959645464
 NUM_ERROR = -2146826252
+NA_ERROR = -2146826246
 VALUE_ERROR = -2146826273
 FORMULAS = (
     ('=EGASP("CP","v",0.5,25)', 3368.830673953867),
@@ -54,6 +55,7 @@ def check_workbook(app, workbook, *, new: bool) -> dict:
 
     if new:
         sheet.Range("A2").Formula = '=EGASP("rho","vf",0.5,999)'
+        sheet.Range("A3").Formula = '=EGASP("rho","vf",0,101)'
         sheet.Range("B1:B1000").FormulaR1C1 = '=EGASP("rho","vf",0.5,25+(ROW()-1)/100)'
         sheet.Range("F1:F3").Value2 = (("vf",), (0.5,), (25,))
         for index, (formula, _) in enumerate(FORMULAS, start=1):
@@ -66,6 +68,9 @@ def check_workbook(app, workbook, *, new: bool) -> dict:
     error = sheet.Range("A2").Value2
     if error != NUM_ERROR:
         raise RuntimeError(f"预期 A2 返回 #NUM!，实际为 {error!r}")
+    phase_error = sheet.Range("A3").Value2
+    if phase_error != NA_ERROR:
+        raise RuntimeError(f"预期相态无效格 A3 返回 #N/A，实际为 {phase_error!r}")
     results = sheet.Range("B1:B1000").Value2
     if len(results) != 1000 or any(not isinstance(row[0], (int, float)) or row[0] <= 0 for row in results):
         raise RuntimeError("性能工作表存在未计算的单元格")
