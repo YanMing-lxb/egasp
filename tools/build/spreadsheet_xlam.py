@@ -7,7 +7,7 @@ import struct
 import xml.etree.ElementTree as ET
 from importlib.metadata import version as installed_version
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from uuid import UUID
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -42,14 +42,6 @@ FORM_HEIGHT = 480
 # 字节可复现性；这里钉死为常量，保证同一源码重复构建产物一致。
 FORM_BASE_GUID = "{5B9D6A82-8F91-11CE-9DE3-00AA004BB851}"
 FORM_INSTANCE_GUID = "{7C3F1A20-2B4D-4E6A-9C11-88A1B2C3D4E5}"
-_FORM_GUID_CALLS = 0
-
-
-def _fixed_form_guid() -> str:
-    """按调用次序轮流返回 base / instance 两个固定窗体 GUID。"""
-    global _FORM_GUID_CALLS
-    _FORM_GUID_CALLS += 1
-    return FORM_BASE_GUID if _FORM_GUID_CALLS % 2 else FORM_INSTANCE_GUID
 
 
 # (kind, name, container, left, top, width, height, caption-or-value)
@@ -172,7 +164,8 @@ def _fixed_zip_info(item: ZipInfo) -> ZipInfo:
 
 
 def add_ribbon(output: Path, version: str) -> None:
-    temp = output.with_suffix(".zip")
+    with NamedTemporaryFile(dir=output.parent, prefix=f".{output.stem}-", suffix=".zip", delete=False) as handle:
+        temp = Path(handle.name)
     try:
         with ZipFile(output) as source, ZipFile(temp, "w") as destination:
             for item in source.infolist():
@@ -223,6 +216,14 @@ def embedded_picture(bmp: bytes) -> bytes:
 def add_query_form(workbook) -> None:
     """Build the designer surface and install the ASCII code-behind."""
     import pyopenvba.forms as forms
+
+    calls = 0
+
+    def _fixed_form_guid() -> str:
+        """每次构建独立计数，按调用次序轮流返回 base / instance 两个固定窗体 GUID。"""
+        nonlocal calls
+        calls += 1
+        return FORM_BASE_GUID if calls % 2 else FORM_INSTANCE_GUID
 
     forms._guid = _fixed_form_guid
     form = workbook.add_form(FORM_NAME, caption="", width=FORM_WIDTH, height=FORM_HEIGHT)

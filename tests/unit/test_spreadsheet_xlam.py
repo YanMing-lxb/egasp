@@ -61,6 +61,22 @@ def test_add_ribbon_is_byte_reproducible(tmp_path):
         assert all(info.date_time == xlam.FIXED_ZIP_TIME for info in bundle.infolist())
 
 
+def test_add_ribbon_does_not_touch_existing_same_name_zip(tmp_path):
+    neighbor = tmp_path / "EGASP.zip"
+    neighbor.write_bytes(b"keep me")
+    source = tmp_path / "source.xlam"
+    with ZipFile(source, "w") as bundle:
+        bundle.writestr(
+            "docProps/core.xml",
+            '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+            'xmlns:dcterms="http://purl.org/dc/terms/" '
+            'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"/>',
+        )
+    xlam.add_ribbon(source, "0.3.4")
+    assert neighbor.read_bytes() == b"keep me"
+    assert not (tmp_path / "source.zip").exists()
+
+
 def test_build_xlam_is_byte_reproducible(tmp_path):
     hashes = []
     for index in range(2):

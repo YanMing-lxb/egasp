@@ -32,27 +32,43 @@ try {
         if (-not $vs) { throw '未找到 MSVC x64 生成工具（Visual Studio Build Tools，需含 VC.Tools.x86.x64 组件）。' }
         $projectOptions = @('--python', '3.15.2')
         if ($offlineBuild) { $projectOptions += '--offline' }
-        & $uv sync --locked --inexact --no-dev --no-install-project @projectOptions
-        if ($LASTEXITCODE) { throw "无法准备锁定的运行依赖（退出码 $LASTEXITCODE）。" }
-        $runtimeSite = & $uv run --no-sync @projectOptions python -c "import sysconfig; print(sysconfig.get_path('purelib'))"
-        if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $runtimeSite -PathType Container)) {
-            throw '未找到 uv 项目环境的 site-packages。'
+        # 构建依赖放在独立临时环境中，避免修改开发者当前 .venv（卸载 dev 依赖）。
+        $buildEnv = Join-Path ([IO.Path]::GetTempPath()) ('egasp-build-venv-' + [guid]::NewGuid().ToString('N'))
+        $previousBuildEnv = $env:UV_PROJECT_ENVIRONMENT
+        try {
+            $env:UV_PROJECT_ENVIRONMENT = $buildEnv
+            & $uv sync --locked --inexact --no-dev --no-install-project @projectOptions
+            if ($LASTEXITCODE) { throw "无法准备锁定的运行依赖（退出码 $LASTEXITCODE）。" }
+            $runtimeSite = & $uv run --no-sync @projectOptions python -c "import sysconfig; print(sysconfig.get_path('purelib'))"
+            if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $runtimeSite -PathType Container)) {
+                throw '未找到 uv 构建环境的 site-packages。'
+            }
+            $command = 'call "' + (Join-Path $vs 'Common7\Tools\VsDevCmd.bat') + '" -arch=x64 -host_arch=x64' +
+                # 第一段 $offlineArg 是 uv run 的离线开关；第二段是传给 bridge 脚本的 --offline 参数
+                ' && uv --no-config run' + $offlineArg + ' --locked --python 3.15.2 --script tools\build\spreadsheet_bridge.py' +
+                ' --output "%EGASP_BUILD_PAYLOAD%" --runtime-site "%EGASP_BUILD_RUNTIME_SITE%"' + $offlineArg
+            if ($Archive) { $command += ' --runtime-archive "%EGASP_BUILD_ARCHIVE%"' }
+            $process = New-Object Diagnostics.ProcessStartInfo
+            $process.FileName = 'cmd.exe'
+            $process.Arguments = '/d /v:off /s /c "' + $command + '"'
+            $process.UseShellExecute = $false
+            $process.EnvironmentVariables['EGASP_BUILD_PAYLOAD'] = $payloadPath
+            $process.EnvironmentVariables['EGASP_BUILD_RUNTIME_SITE'] = $runtimeSite
+            $process.EnvironmentVariables['UV_PROJECT_ENVIRONMENT'] = $buildEnv
+            if ($Archive) { $process.EnvironmentVariables['EGASP_BUILD_ARCHIVE'] = (Get-Item -LiteralPath $Archive).FullName }
+            $child = [Diagnostics.Process]::Start($process)
+            $child.WaitForExit()
+            if ($child.ExitCode) { throw "桥接 DLL / 私有运行时构建失败（退出码 $($child.ExitCode)）。" }
+        } finally {
+            if ($null -eq $previousBuildEnv) {
+                Remove-Item Env:UV_PROJECT_ENVIRONMENT -ErrorAction SilentlyContinue
+            } else {
+                $env:UV_PROJECT_ENVIRONMENT = $previousBuildEnv
+            }
+            if (Test-Path -LiteralPath $buildEnv) {
+                Remove-Item -LiteralPath $buildEnv -Recurse -Force -ErrorAction SilentlyContinue
+            }
         }
-        $command = 'call "' + (Join-Path $vs 'Common7\Tools\VsDevCmd.bat') + '" -arch=x64 -host_arch=x64' +
-            # 第一段 $offlineArg 是 uv run 的离线开关；第二段是传给 bridge 脚本的 --offline 参数
-            ' && uv --no-config run' + $offlineArg + ' --locked --python 3.15.2 --script tools\build\spreadsheet_bridge.py' +
-            ' --output "%EGASP_BUILD_PAYLOAD%" --runtime-site "%EGASP_BUILD_RUNTIME_SITE%"' + $offlineArg
-        if ($Archive) { $command += ' --runtime-archive "%EGASP_BUILD_ARCHIVE%"' }
-        $process = New-Object Diagnostics.ProcessStartInfo
-        $process.FileName = 'cmd.exe'
-        $process.Arguments = '/d /v:off /s /c "' + $command + '"'
-        $process.UseShellExecute = $false
-        $process.EnvironmentVariables['EGASP_BUILD_PAYLOAD'] = $payloadPath
-        $process.EnvironmentVariables['EGASP_BUILD_RUNTIME_SITE'] = $runtimeSite
-        if ($Archive) { $process.EnvironmentVariables['EGASP_BUILD_ARCHIVE'] = (Get-Item -LiteralPath $Archive).FullName }
-        $child = [Diagnostics.Process]::Start($process)
-        $child.WaitForExit()
-        if ($child.ExitCode) { throw "桥接 DLL / 私有运行时构建失败（退出码 $($child.ExitCode)）。" }
     }
     if ($Mode -ne 'Bridge') {
         $addin = Join-Path $payloadPath 'EGASP.xlam'

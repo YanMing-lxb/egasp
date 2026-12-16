@@ -1,6 +1,7 @@
 """验证版本配套，构建表格安装包和 SHA-256。"""
 
 import argparse
+import fnmatch
 import hashlib
 import runpy
 import shutil
@@ -12,6 +13,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 DC_NS = "http://purl.org/dc/elements/1.1/"
+_IGNORED_NAMES = ("__pycache__", "egasp-icon.svg", "egasp-icon.png", "egasp.ico", "*.po", "*.pot")
 
 
 def _step(message: str) -> None:
@@ -22,11 +24,42 @@ def _ok(message: str) -> None:
     print(f"✓ {message}", flush=True)
 
 
+def _package_manifest(root: Path) -> dict[str, str]:
+    """返回忽略 __pycache__ / 静态资源后的 {相对路径: sha256} 清单。"""
+    manifest: dict[str, str] = {}
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or path.suffix == ".pyc":
+            continue
+        relative = path.relative_to(root)
+        if any(part == "__pycache__" for part in relative.parts):
+            continue
+        if any(fnmatch.fnmatch(path.name, pattern) for pattern in _IGNORED_NAMES):
+            continue
+        manifest[relative.as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return manifest
+
+
 def validate_bridge_payload(payload: Path) -> None:
-    bridge = Path("egasp/spreadsheet_bridge.py")
-    bundled = (payload / "packages" / bridge).read_text(encoding="utf-8")
-    if bundled != (ROOT / "src" / bridge).read_text(encoding="utf-8"):
-        raise ValueError("载荷校验失败：表格桥接代码与仓库源码不一致，请重建桥接 DLL 和私有运行时")
+    bundled_root = payload / "packages" / "egasp"
+    if not bundled_root.is_dir():
+        raise ValueError("载荷校验失败：缺少 packages/egasp 目录，请重建桥接 DLL 和私有运行时")
+    bundled = _package_manifest(bundled_root)
+    source = _package_manifest(ROOT / "src" / "egasp")
+    if bundled == source:
+        return
+    missing = sorted(source.keys() - bundled.keys())
+    extra = sorted(bundled.keys() - source.keys())
+    changed = sorted(name for name in source.keys() & bundled.keys() if source[name] != bundled[name])
+    details = []
+    if missing:
+        details.append(f"缺失={missing[:5]}")
+    if extra:
+        details.append(f"多余={extra[:5]}")
+    if changed:
+        details.append(f"不一致={changed[:5]}")
+    raise ValueError(
+        "载荷校验失败：载荷内 egasp 包与仓库源码不一致（" + "；".join(details) + "），请重建桥接 DLL 和私有运行时"
+    )
 
 
 def validate_payload(payload: Path, expected: str) -> None:

@@ -204,8 +204,23 @@ def build_cli(compiler: str, output: Path) -> None:
     version = subprocess.check_output([str(executable), "--version"], cwd=work, text=True, errors="replace", timeout=30)
     result = subprocess.check_output([str(executable), "--format", "json", "25"], cwd=work, timeout=30)
     expected = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
-    if not json.loads(result) or version.strip().split()[-1] != expected:
-        raise RuntimeError("egasp.exe 自检未通过：版本号或 JSON 物性查询结果与源码版本不一致")
+    if version.strip().split()[-1] != expected:
+        raise RuntimeError("egasp.exe 自检未通过：版本号与源码版本不一致")
+    payload = json.loads(result)
+    record = (payload.get("results") or [{}])[0]
+    expected_values = {
+        "rho": 1064.7333959645464,
+        "cp": 3368.830673953867,
+        "k": 0.3849307978678482,
+        "mu": 0.0034544592237238047,
+        "h": -187512.959,
+    }
+    for name, target in expected_values.items():
+        actual = record.get(name)
+        if not isinstance(actual, (int, float)) or abs(actual - target) > max(1e-6, abs(target) * 1e-6):
+            raise RuntimeError(f"egasp.exe 自检未通过：{name} 预期 {target}，实际 {actual}")
+    if payload.get("dataset") != "tp5":
+        raise RuntimeError(f"egasp.exe 自检未通过：数据集预期 tp5，实际 {payload.get('dataset')!r}")
 
 
 def verify_failures(probe: Path, output: Path) -> None:
