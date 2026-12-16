@@ -112,6 +112,8 @@ class RuntimeTable:
 
     def property(self, name: str) -> np.ndarray:
         """按名返回 (21, 176) 物性表；调用方不得再用 0..4 位置猜物性。"""
+        if name == "s":
+            return self.s
         return self.values[:, self._prop_index(name), :]
 
     def mass_fraction(self, vol_pct: float) -> float:

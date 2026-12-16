@@ -66,3 +66,13 @@ def test_out_of_range_sample_returns_nan(runtime_cls, npz_name) -> None:
     reader = _reader(runtime_cls, npz_name)
     for vol, temp in ((float("nan"), 25.0), (50.0, float("nan")), (-1.0, 25.0), (101.0, 25.0), (50.0, 130.0)):
         assert not np.isfinite(list(reader.sample(vol, temp).values())).any()
+
+
+@pytest.mark.parametrize(("runtime_cls", "npz_name"), CASES)
+def test_property_s_matches_entropy_table(runtime_cls, npz_name) -> None:
+    reader = _reader(runtime_cls, npz_name)
+    entropy = reader.property("s")
+    assert entropy.shape == reader.s.shape == (21, 176)
+    assert np.array_equal(entropy, reader.s, equal_nan=True)
+    with pytest.raises(KeyError):
+        reader.property("bogus")
