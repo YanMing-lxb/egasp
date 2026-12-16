@@ -893,10 +893,67 @@ End Function
 
 Public Function EGASP_ResetWindowSizeForTest() As String
     On Error Resume Next
+    DeleteSetting "EGASP", "QueryUI", "width_v2"
+    DeleteSetting "EGASP", "QueryUI", "height_v2"
     DeleteSetting "EGASP", "QueryUI", "width"
     DeleteSetting "EGASP", "QueryUI", "height"
     Err.Clear
     EGASP_ResetWindowSizeForTest = "OK"
+End Function
+
+Public Function EGASP_StyleAuditForTest() As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    EGASP_StyleAuditForTest = "OK|" & frmEGASPQuery.StyleAuditForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_StyleAuditForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_StyleDetailForTest() As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    EGASP_StyleDetailForTest = "OK|" & frmEGASPQuery.StyleDetailForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_StyleDetailForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_GeometryForTest(ByVal widthValue As Single, ByVal heightValue As Single, ByVal expanded As Boolean) As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetCellBasisForTest expanded
+    frmEGASPQuery.SetWindowSizeForTest widthValue, heightValue
+    EGASP_GeometryForTest = "OK|" & frmEGASPQuery.GeometryForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_GeometryForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function EGASP_TextFitForTest(ByVal widthValue As Single, ByVal heightValue As Single, ByVal expanded As Boolean, ByVal chinese As Boolean, ByVal unitSystem As String, Optional ByVal codes As String = "") As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SetChineseForTest chinese
+    frmEGASPQuery.SetUnitSystemForTest unitSystem
+    frmEGASPQuery.SetCellBasisForTest expanded
+    If Len(codes) > 0 Then frmEGASPQuery.SelectPropertiesForTest codes
+    frmEGASPQuery.SetWindowSizeForTest widthValue, heightValue
+    EGASP_TextFitForTest = "OK|" & frmEGASPQuery.TextFitForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_TextFitForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
 Private Function SelfTestResultLine() As String

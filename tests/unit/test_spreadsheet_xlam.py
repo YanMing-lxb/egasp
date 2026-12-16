@@ -148,6 +148,10 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
             "EGASP_SaveWindowSizeForTest",
             "EGASP_WindowSizeForTest",
             "EGASP_ResetWindowSizeForTest",
+            "EGASP_StyleAuditForTest",
+            "EGASP_StyleDetailForTest",
+            "EGASP_GeometryForTest",
+            "EGASP_TextFitForTest",
         ):
             assert symbol in helpers
         code = workbook.get_module("frmEGASPQuery")
@@ -180,6 +184,12 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
             "LayoutAuditForTest",
             "WindowSizeForTest",
             "SetWindowSizeForTest",
+            "StyleAuditForTest",
+            "StyleDetailForTest",
+            "GeometryForTest",
+            "AuditFonts",
+            "TextFitForTest",
+            "AuditTextFit",
             "chkProp0",
             "imgLogo",
             "lblUnitSys",
@@ -192,12 +202,18 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert all(ord(character) < 128 for character in code)
         # Every card row shares the computed column lefts, and the layout audit
         # filters by the MSForms Parent reference instead of the VB6 Container.
-        assert 'fraGroup.Controls("fraProp" & CStr(column + 3)).Left' in code
-        assert 'fraGroup.Controls("fraProp" & CStr(column + 6)).Left' in code
+        assert 'fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Left = 4 + column * (cardWidth + cardGap)' in code
+        assert 'fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Top = 44 + row * 38' in code
         assert "ctrl.Parent Is parent" in code
+        # Font weight is written explicitly: MSForms keeps Weight 700 when
+        # Font.Bold is cleared through automation.
+        assert "ctrl.Font.Weight = IIf(bold, 700, 400)" in code
+        assert "ctrl.Font.Weight = 400" in code
+        assert "Font.Bold" not in code
+        assert '"width_v2"' in code and '"height_v2"' in code
 
-        assert xlam.FORM_WIDTH == 720
-        assert xlam.FORM_HEIGHT == 480
+        assert xlam.FORM_WIDTH == 640
+        assert xlam.FORM_HEIGHT == 390
         # The logo is embedded in the .xlam; no external BMP is shipped beside it.
         assert not (tmp_path / "egasp-logo.bmp").exists()
         data = (ADDIN / "egasp-logo.bmp").read_bytes()
@@ -261,17 +277,17 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         # enough room for its Chinese and English captions.
         rows = {row[1]: row for row in xlam.FORM_CONTROLS}
         basis, cell = rows["cboBasis"], rows["chkCellBasis"]
-        assert basis[3:7] == (78, 34, 112, 24)
-        assert cell[3:7] == (196, 34, 100, 24)
+        assert basis[3:7] == (68, 20, 96, 20)
+        assert cell[3:7] == (170, 20, 100, 20)
         assert cell[3] - (basis[3] + basis[5]) == 6
 
         def himetric(points):
             return round(points * 2540 / 72)
 
-        assert form.control("cboBasis").get("Size").width == himetric(112)
-        assert form.control("cboBasis").get("Size").height == himetric(24)
+        assert form.control("cboBasis").get("Size").width == himetric(96)
+        assert form.control("cboBasis").get("Size").height == himetric(20)
         assert form.control("chkCellBasis").get("Size").width == himetric(100)
-        assert form.control("chkCellBasis").get("Size").height == himetric(24)
+        assert form.control("chkCellBasis").get("Size").height == himetric(20)
 
         # The designer must not persist any visible caption: every string is
         # applied once by UserForm_Initialize, so no stale "EGASP" flashes.
