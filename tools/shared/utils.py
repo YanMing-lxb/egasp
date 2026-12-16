@@ -44,7 +44,7 @@ _ERROR_DETAIL_LINES = 8
 
 
 def _kill_process_tree(pid: int) -> None:
-    """终止进程及其子进程；Windows 走 taskkill，POSIX 退化为标准库 SIGKILL。"""
+    """终止进程及其子进程；Windows 走 taskkill /T，POSIX 杀整个进程组。"""
     try:
         if sys.platform == "win32":
             subprocess.run(
@@ -53,13 +53,24 @@ def _kill_process_tree(pid: int) -> None:
                 timeout=5,
                 check=False,
             )
-        else:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            return
+        try:
+            os.killpg(os.getpgid(pid), signal.SIGKILL)
+        except ProcessLookupError:
+            pass
     except (subprocess.SubprocessError, OSError, AttributeError) as exc:
         console.print(f"⚠ 终止进程树失败 (pid={pid}): {exc}", style="warning")
+
+
+def _stop_process(process: subprocess.Popen[str], wait_seconds: float = 5.0) -> None:
+    """兜底终止仍存活的进程树并等待其退出。"""
+    if process.poll() is not None:
+        return
+    _kill_process_tree(process.pid)
+    try:
+        process.wait(timeout=wait_seconds)
+    except subprocess.TimeoutExpired:
+        console.print(f"⚠ 终止后进程仍未退出 (pid={process.pid})", style="warning")
 
 
 def run_command(
@@ -114,14 +125,18 @@ def run_command(
             errors="replace",
             cwd=cwd,
             env=env,
+            start_new_session=sys.platform != "win32",
         )
 
         output_queue: queue.Queue[str | None] = queue.Queue()
 
         def _reader() -> None:
             try:
-                for line in process.stdout:
-                    output_queue.put(line)
+                if process.stdout is not None:
+                    for line in process.stdout:
+                        output_queue.put(line)
+            except OSError, ValueError:
+                pass
             finally:
                 output_queue.put(None)
 
@@ -133,59 +148,63 @@ def run_command(
             deadline = time.monotonic() + timeout
 
         timed_out = False
-        with console.status(f"[status]正在{process_name}..."):
-            while True:
-                remaining = None
-                if deadline is not None:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        timed_out = True
+        try:
+            with console.status(f"[status]正在{process_name}..."):
+                while True:
+                    remaining = None
+                    if deadline is not None:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            timed_out = True
+                            break
+                    try:
+                        line = output_queue.get(timeout=0.1 if remaining is None else min(0.1, remaining))
+                    except queue.Empty:
+                        if process.poll() is not None and output_queue.empty():
+                            break
+                        continue
+                    if line is None:
                         break
-                try:
-                    line = output_queue.get(timeout=0.1 if remaining is None else min(0.1, remaining))
-                except queue.Empty:
-                    if process.poll() is not None and output_queue.empty():
-                        break
-                    continue
-                if line is None:
-                    break
-                if line:
-                    console.print(f"[dim]{line.strip()}[/]")
-                    recent_lines.append(line.strip())
-                    if len(recent_lines) > _RECENT_LINES_CAP:
-                        recent_lines.pop(0)
+                    if line:
+                        console.print(f"[dim]{line.strip()}[/]")
+                        recent_lines.append(line.strip())
+                        if len(recent_lines) > _RECENT_LINES_CAP:
+                            recent_lines.pop(0)
 
-        if timed_out:
-            _kill_process_tree(process.pid)
+            if timed_out:
+                _stop_process(process)
+                reader_thread.join(timeout=2)
+                console.print(
+                    f"✗ {error_msg}: 命令执行超时 / Command timed out after {timeout}s",
+                    style="error",
+                )
+                return False
+
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                _kill_process_tree(process.pid)
-                console.print(f"⚠ 终止后进程仍未退出 (pid={process.pid})", style="warning")
+                console.print(f"⚠ 等待进程退出超时，已兜底终止 (pid={process.pid})", style="warning")
+                _stop_process(process)
             reader_thread.join(timeout=2)
-            console.print(
-                f"✗ {error_msg}: 命令执行超时 / Command timed out after {timeout}s",
-                style="error",
-            )
-            return False
 
-        reader_thread.join(timeout=2)
-        try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            _kill_process_tree(process.pid)
-            console.print(f"⚠ 等待进程退出超时，已兜底终止 (pid={process.pid})", style="warning")
+            if process.returncode == 0:
+                duration = time.time() - start_time
+                if duration > 60:
+                    format_duration = f"{duration // 60:.0f}m {duration % 60:.1f}s"
+                else:
+                    format_duration = f"{duration:.2f}s"
+                console.print(f"✓ {success_msg} [time](耗时: {format_duration})[/]", style="success")
+                return True
 
-        if process.returncode == 0:
-            duration = time.time() - start_time
-            if duration > 60:
-                format_duration = f"{duration // 60:.0f}m {duration % 60:.1f}s"
-            else:
-                format_duration = f"{duration:.2f}s"
-            console.print(f"✓ {success_msg} [time](耗时: {format_duration})[/]", style="success")
-            return True
-
-        raise subprocess.CalledProcessError(process.returncode, command, f"退出码: {process.returncode}")
+            raise subprocess.CalledProcessError(process.returncode, command, f"退出码: {process.returncode}")
+        finally:
+            _stop_process(process)
+            if process.stdout is not None:
+                try:
+                    process.stdout.close()
+                except OSError:
+                    pass
+            reader_thread.join(timeout=2)
 
     except subprocess.CalledProcessError as exc:
         detail = " | ".join(recent_lines[-_ERROR_DETAIL_LINES:])
