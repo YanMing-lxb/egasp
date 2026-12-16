@@ -74,6 +74,12 @@ def test_cli_out_of_range_temp() -> None:
     assert rc == 1
 
 
+def test_cli_boundary_temp_is_not_rounded() -> None:
+    assert main(["125.0000004"]) == 1
+    assert main(["-u", "K", "398.1500004"]) == 1
+    assert main(["-qv", "0", "125.0000004"]) == 1
+
+
 def test_cli_missing_temp() -> None:
     rc = main(["--verbose"])
     assert rc == 1

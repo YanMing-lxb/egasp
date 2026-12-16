@@ -82,7 +82,7 @@ class EGASP:
         query_type = normalize_query_type(query_type)
         temp_unit = normalize_temp_unit(temp_unit)
         temp_offset = 273.15 if temp_unit == "K" else 0.0
-        celsius = round(query_temp - temp_offset, 6)
+        celsius = query_temp - temp_offset
         clamp_or_raise(celsius, TEMP_MIN, TEMP_MAX, param="温度")
 
         mass, volume, freezing, boiling = self.fb_props(query_value, query_type=query_type)

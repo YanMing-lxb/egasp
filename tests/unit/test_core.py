@@ -91,3 +91,17 @@ def test_fb_props_mass_out_of_range_volume_raises(monkeypatch: pytest.MonkeyPatc
     eg = EGASP()
     with pytest.raises(PropertyOutOfRangeError):
         eg.fb_props(0.5, "mass")
+
+
+def test_props_boundary_is_validated_without_rounding() -> None:
+    """边界校验使用未舍入的摄氏温度，超出 1e-6 也必须拒绝。"""
+    eg = EGASP()
+    with pytest.raises(PropertyOutOfRangeError):
+        eg.props(125.0000004)
+    with pytest.raises(PropertyOutOfRangeError):
+        eg.props(-50.0000004)
+    with pytest.raises(PropertyOutOfRangeError):
+        eg.props(398.1500004, temp_unit="K")
+    # 边界内与恰好边界仍接受
+    assert eg.props(125.0)[4] is not None
+    assert eg.props(-50.0)[4] is not None

@@ -106,7 +106,7 @@ def _validate_temps(temps: list[float], unit: str) -> None:
     """按温度单位把输入折算回 °C 后做有效域检查。"""
     offset = 273.15 if unit == "K" else 0.0
     for temp in temps:
-        validate_temperature(round(temp - offset, 6))
+        validate_temperature(temp - offset)
 
 
 # ---------------------------------------------------------------------------
