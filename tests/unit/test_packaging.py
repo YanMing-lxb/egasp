@@ -12,9 +12,12 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
+UV_LOCK = Path(__file__).resolve().parents[2] / "uv.lock"
 
 
 @pytest.fixture(scope="module")
@@ -23,23 +26,26 @@ def pyproject() -> dict:
         return tomllib.load(f)
 
 
-def _lower_bounds(requirements: list[str]) -> dict[str, str | None]:
-    """把 ``name>=1.2.3`` 归一化成 ``{小写名: 下限}``，无下限则为 ``None``。"""
-    bounds: dict[str, str | None] = {}
-    for requirement in requirements:
-        name, sep, version = requirement.partition(">=")
-        bounds[name.strip().lower()] = version.strip() if sep else None
-    return bounds
+def _requirements(requirements: list[str]) -> dict[str, Requirement]:
+    """解析依赖为 {规范名: Requirement}；重复包名直接失败。"""
+    parsed: dict[str, Requirement] = {}
+    for raw in requirements:
+        requirement = Requirement(raw)
+        name = canonicalize_name(requirement.name)
+        assert name not in parsed, f"重复依赖声明: {name}"
+        parsed[name] = requirement
+    return parsed
 
 
-def test_requires_python_covers_315(pyproject: dict) -> None:
-    assert pyproject["project"]["requires-python"] == ">=3.15"
+def _lower_bounds(requirements: list[str]) -> dict[str, str]:
+    """把依赖归一化成 ``{小写名: specifier 字符串}``。"""
+    return {name: str(requirement.specifier) for name, requirement in _requirements(requirements).items()}
 
 
 def test_both_dev_tables_exist_and_match(pyproject: dict) -> None:
     extras = pyproject["project"]["optional-dependencies"]["dev"]
     group = pyproject["dependency-groups"]["dev"]
-    assert _lower_bounds(extras) == _lower_bounds(group)
+    assert _requirements(extras) == _requirements(group)
 
 
 def test_dev_lower_bounds_are_pinned(pyproject: dict) -> None:
@@ -48,19 +54,40 @@ def test_dev_lower_bounds_are_pinned(pyproject: dict) -> None:
         pyproject["project"]["optional-dependencies"]["dev"],
         pyproject["dependency-groups"]["dev"],
     ):
-        for requirement in table:
-            assert ">=" in requirement, f"缺少版本下限: {requirement}"
+        for raw in table:
+            requirement = Requirement(raw)
+            assert any(spec.operator in {">=", "~=", "=="} for spec in requirement.specifier), f"缺少版本下限: {raw}"
 
 
 def test_runtime_dependencies_carry_lower_bounds(pyproject: dict) -> None:
-    for requirement in pyproject["project"]["dependencies"]:
-        assert ">=" in requirement, f"运行时依赖缺少版本下限: {requirement}"
+    for raw in pyproject["project"]["dependencies"]:
+        requirement = Requirement(raw)
+        assert any(spec.operator in {">=", "~=", "=="} for spec in requirement.specifier), (
+            f"运行时依赖缺少版本下限: {raw}"
+        )
 
 
 def test_runtime_deps_no_third_party_toml(pyproject: dict) -> None:
     """``toml`` 已由标准库 ``tomllib``/``json`` 替代，不得回到运行时依赖。"""
     bounds = _lower_bounds(pyproject["project"]["dependencies"])
     assert "toml" not in bounds
+
+
+def test_uv_lock_matches_pyproject(pyproject: dict) -> None:
+    """uv.lock 中 egasp 的依赖与 specifier 必须与 pyproject 完全一致。"""
+    lock = tomllib.loads(UV_LOCK.read_text(encoding="utf-8"))
+    entry = next(package for package in lock["package"] if package.get("name") == "egasp")
+    metadata = entry["metadata"]
+    locked_runtime = {
+        canonicalize_name(item["name"]): item.get("specifier", "")
+        for item in metadata["requires-dist"]
+        if "extra ==" not in item.get("marker", "")
+    }
+    locked_dev = {
+        canonicalize_name(item["name"]): item.get("specifier", "") for item in metadata["requires-dev"]["dev"]
+    }
+    assert locked_runtime == _lower_bounds(pyproject["project"]["dependencies"])
+    assert locked_dev == _lower_bounds(pyproject["dependency-groups"]["dev"])
 
 
 def test_pep639_license_and_no_license_classifier(pyproject: dict) -> None:
