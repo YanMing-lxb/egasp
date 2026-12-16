@@ -163,6 +163,40 @@ function Test-ExcelStartupRegistration([string]$officeVersion) {
     }
 }
 
+function Remove-ExcelStartupRegistration([Microsoft.Win32.RegistryKey]$officeRoot, [string]$addin) {
+    $removed = 0
+    foreach ($version in $officeRoot.GetSubKeyNames()) {
+        $excel = "$version\Excel"
+        $options = $officeRoot.OpenSubKey("$excel\Options", $true)
+        if ($null -ne $options) {
+            try {
+                foreach ($name in $options.GetValueNames()) {
+                    if ($name -notmatch '^OPEN\d*$') { continue }
+                    $value = $options.GetValue(
+                        $name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
+                    )
+                    if ($value -isnot [string]) { continue }
+                    $path = ($value -replace '^\s*/R\s+', '').Trim().Trim('"')
+                    if ($path -ne $addin) { continue }
+                    $options.DeleteValue($name, $false)
+                    $removed++
+                }
+            } finally { $options.Dispose() }
+        }
+        $manager = $officeRoot.OpenSubKey("$excel\Add-in Manager", $true)
+        if ($null -ne $manager) {
+            try {
+                foreach ($name in $manager.GetValueNames()) {
+                    if ($name.Trim().Trim('"') -ne $addin) { continue }
+                    $manager.DeleteValue($name, $false)
+                    $removed++
+                }
+            } finally { $manager.Dispose() }
+        }
+    }
+    return $removed
+}
+
 function Set-Addin($id, $enabled) {
     if ($id -eq 'ket.Application') {
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($wpsMacroKey, $true)
@@ -389,10 +423,19 @@ try {
     }
     Write-Phase 'stage-files'
     foreach ($id in $inventory.hosts) {
-        if ((-not $installing -or $selected -notcontains $id) -and
-            ($id -eq 'ket.Application' -or $ids -contains $id)) {
-            $states[$id] = Set-Addin $id $false
-            Write-Phase "unregister-$id"
+        if (-not $installing -or $selected -notcontains $id) {
+            if ($id -eq 'ket.Application' -or $ids -contains $id) {
+                $states[$id] = Set-Addin $id $false
+                Write-Phase "unregister-$id"
+            } elseif ($id -eq 'Excel.Application') {
+                $office = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Office', $true)
+                if ($null -ne $office) {
+                    try { $removed = Remove-ExcelStartupRegistration $office $addin }
+                    finally { $office.Dispose() }
+                    Write-InstallLog "Microsoft Excel (unavailable): removed $removed stale registration value(s)."
+                    Write-Phase 'unregister-Excel.Application'
+                }
+            }
         }
     }
     if (Test-Path -LiteralPath $target) {

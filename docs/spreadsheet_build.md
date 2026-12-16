@@ -33,3 +33,11 @@ uv --no-config run --offline --locked --python 3.15.2 --script tools/build/sprea
 ```
 
 发布前还要用草稿中的同一份 EXE，在真实桌面检查宿主重启后加载、公式计算、**EGASP → 表格帮助** 的离线打开和双语切换，以及已有加载项的运行。若测试机安装 32 位 Excel 或 WPS，检查交互安装显示对应宿主名称，静默安装记录结果并继续部署 CLI。验收记录与版本核对见[发布流程](release.md)。
+
+Excel 缺失时的注册表遗留清理由独立单测覆盖，不依赖 Office 安装：
+
+```powershell
+uv run --frozen pytest -q tests/unit/test_spreadsheet_install.py
+```
+
+该测试在 `HKCU\Software\EGASP-Installer-Test-*` 临时键中模拟多个 Office 版本的 `Excel\Options\OPEN*` 与 `Excel\Add-in Manager` 值，调用安装脚本中的清理函数，确认只删除指向当前 `addin\EGASP.xlam` 的项并保留其他加载项。真实机器验证时，可在已注册 EGASP 后卸载 Excel（或以无 Excel 的测试配置文件启动），检查 `HKCU\Software\Microsoft\Office\<版本>\Excel\Options` 中指向安装目录 `addin\EGASP.xlam` 的 `OPEN*` 值及对应 `Add-in Manager` 值在执行卸载后消失；该步骤需要可回滚的测试机或测试配置文件。
