@@ -11,6 +11,7 @@ ABI_VERSION = 2
 SUCCESS = 1
 INVALID_ARGUMENT = 2
 OUT_OF_RANGE = 3
+NOT_AVAILABLE = 4
 INTERNAL_ERROR = 5
 THERMAL_PROPERTIES = ("rho", "cp", "h", "k", "mu")
 
@@ -36,14 +37,16 @@ def evaluate_property(
             value = (freezing, boiling, mass, volume)[prop - 6]
             if value is None:
                 return OUT_OF_RANGE, None
-            return SUCCESS, value + offset if prop < 8 else value
+            result = value + offset if prop < 8 else value
+            return (SUCCESS, result) if isfinite(result) else (NOT_AVAILABLE, None)
         if basis == 2:
             _, volume, _, _ = fb_props(fraction, query_type)
             fraction = volume
         validate_concentration(fraction)
         mixture = compile_tp5_mixture(fraction * 100.0)
-        values = dict(zip(mixture.property_names, mixture.evaluate(round(temperature - offset, 6)), strict=False))
-        return SUCCESS, float(values[THERMAL_PROPERTIES[prop - 1]])
+        values = dict(zip(mixture.property_names, mixture.evaluate(temperature - offset), strict=False))
+        value = float(values[THERMAL_PROPERTIES[prop - 1]])
+        return (SUCCESS, value) if isfinite(value) else (NOT_AVAILABLE, None)
     except InvalidInputError:
         return INVALID_ARGUMENT, None
     except PropertyOutOfRangeError:

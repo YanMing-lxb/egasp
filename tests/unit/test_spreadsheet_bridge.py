@@ -10,6 +10,7 @@ from egasp.exceptions import RuntimeDataError
 from egasp.spreadsheet_bridge import (
     INTERNAL_ERROR,
     INVALID_ARGUMENT,
+    NOT_AVAILABLE,
     OUT_OF_RANGE,
     SUCCESS,
     evaluate_property,
@@ -57,11 +58,20 @@ def test_mass_conversion_in_domain_accepted():
 
 def test_reference_density_and_temperature_precision():
     assert evaluate_property(1, 1, 0.5, 25, 1) == (SUCCESS, _value(0.5, "rho", 25))
-    assert evaluate_property(1, 1, 0.5, 25.0000001, 1) == (SUCCESS, _value(0.5, "rho", 25))
+    status, value = evaluate_property(1, 1, 0.5, 25.0000001, 1)
+    assert status == SUCCESS
+    assert value == _value(0.5, "rho", 25.0000001)
+    assert value != _value(0.5, "rho", 25)
     status, value = evaluate_property(1, 1, 0.5, 25.001, 1)
     assert status == SUCCESS
     assert value == pytest.approx(_value(0.5, "rho", 25.001))
     assert value != _value(0.5, "rho", 25)
+
+
+@pytest.mark.parametrize(("prop", "fraction", "temp"), [(1, 0.0, 101.0), (5, 0.0, 101.0), (2, 0.0, 102.0)])
+def test_phase_invalid_cell_returns_not_available(prop, fraction, temp):
+    """相态无效格不能以 SUCCESS + NaN 穿透到 Excel/VBA，必须映射为 #N/A。"""
+    assert evaluate_property(prop, 1, fraction, temp, 1) == (NOT_AVAILABLE, None)
 
 
 @pytest.mark.parametrize(("kind", "fraction"), [(1, 0.5), (1, 0.53), (2, 0.53)])
