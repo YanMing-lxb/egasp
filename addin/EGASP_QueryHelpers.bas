@@ -341,7 +341,7 @@ Private Function Unquote(ByVal text As String) As String
     Unquote = value
 End Function
 
-Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String, ByRef basis As String, ByRef conc As String, ByRef temp As String, ByRef unit As String) As Boolean
+Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String, ByRef basis As String, ByRef conc As String, ByRef temp As String, ByRef unit As String, Optional ByRef unitSystem As String = "") As Boolean
     Dim value As String
     Dim inner As String
     Dim parts() As String
@@ -350,17 +350,21 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
     Dim wrappers As Variant
     Dim index As Long
     Dim tempInner As String
+    Dim wrapper As String
+    Dim detectedSystem As String
     wrappers = Array("*9/5+32", "*0.0624279606", "*0.5777893165", "/4186.8", "/2326", "*1000", "/1000")
     hOut = ""
     basis = ""
     conc = ""
     temp = ""
     unit = "C"
+    unitSystem = ""
     value = Trim$(formula)
     If Left$(value, 1) = "=" Then value = Trim$(Mid$(value, 2))
     For index = LBound(wrappers) To UBound(wrappers)
         If Len(value) > Len(wrappers(index)) Then
             If Right$(value, Len(wrappers(index))) = wrappers(index) Then
+                wrapper = CStr(wrappers(index))
                 value = Trim$(Left$(value, Len(value) - Len(wrappers(index))))
                 Exit For
             End If
@@ -382,13 +386,25 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
     If UBound(parts) >= 3 Then temp = Unquote(parts(3))
     If Left$(temp, 1) = "(" And Right$(temp, 5) = ")*5/9" Then
         tempInner = Mid$(temp, 2, Len(temp) - 6)
-        If Right$(tempInner, 3) = "-32" Then temp = Left$(tempInner, Len(tempInner) - 3)
+        If Right$(tempInner, 3) = "-32" Then
+            temp = Left$(tempInner, Len(tempInner) - 3)
+            detectedSystem = "IP"
+        End If
     End If
     If UBound(parts) >= 4 Then
         unit = UCase$(Unquote(parts(4)))
         If unit = "" Then unit = "C"
     End If
+    If wrapper <> "" Then
+        Select Case wrapper
+            Case "*9/5+32", "*0.0624279606", "*0.5777893165", "/4186.8", "/2326"
+                detectedSystem = "IP"
+            Case "*1000", "/1000"
+                If detectedSystem <> "IP" Then detectedSystem = "ENG"
+        End Select
+    End If
     If hOut = "" Or conc = "" Then Exit Function
+    unitSystem = detectedSystem
     EGASP_ParseFormula = True
 End Function
 
@@ -398,8 +414,9 @@ Public Function EGASP_ParseFormulaReport(ByVal formula As String) As String
     Dim conc As String
     Dim temp As String
     Dim unit As String
-    If EGASP_ParseFormula(formula, hOut, basis, conc, temp, unit) Then
-        EGASP_ParseFormulaReport = "OK|" & hOut & "|" & basis & "|" & conc & "|" & temp & "|" & unit
+    Dim unitSystem As String
+    If EGASP_ParseFormula(formula, hOut, basis, conc, temp, unit, unitSystem) Then
+        EGASP_ParseFormulaReport = "OK|" & hOut & "|" & basis & "|" & conc & "|" & temp & "|" & unit & "|" & unitSystem
     Else
         EGASP_ParseFormulaReport = "FAIL"
     End If
@@ -1030,6 +1047,8 @@ Public Function EGASP_QueryPanelSelfTest() As String
     report = report & vbLf & EGASP_BuildFormula("density", "volume", "50%", "25", "C")
     report = report & vbLf & EGASP_BuildFormula("rho", "vf", "0.5", "", "C")
     report = report & vbLf & EGASP_ParseFormulaReport("=EGASP(""enthalpy"",,0.5,25)")
+    report = report & vbLf & EGASP_ParseFormulaReport("=EGASP(""rho"",""vf"",0.5,(77-32)*5/9)*0.0624279606")
+    report = report & vbLf & EGASP_ParseFormulaReport("=EGASP(""cp"",""vf"",0.5,25)/1000")
 
     Unload frmEGASPQuery
     book.Close False

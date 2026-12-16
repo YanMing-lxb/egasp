@@ -1671,6 +1671,7 @@ Private Sub LoadFromActiveCell()
     Dim conc As String
     Dim temp As String
     Dim unit As String
+    Dim unitSystem As String
     Dim basisCode As String
     Dim index As Long
     Dim wasLoading As Boolean
@@ -1678,9 +1679,14 @@ Private Sub LoadFromActiveCell()
     formula = ActiveCell.Formula
     On Error GoTo 0
     If formula = "" Then Exit Sub
-    If Not EGASP_ParseFormula(formula, hOut, basis, conc, temp, unit) Then Exit Sub
+    If Not EGASP_ParseFormula(formula, hOut, basis, conc, temp, unit, unitSystem) Then Exit Sub
     wasLoading = mLoading
     mLoading = True
+    If unitSystem <> "" Then
+        mUnitSystem = UnitSystemCode(unitSystem)
+        RebuildUnitSystemCombo
+        If UnitSystemCode(mUnitSystem) = "IP" Then unit = "F"
+    End If
     For index = 0 To PROP_COUNT - 1
         PropCheckBox(index).Value = (mCodes(index) = LCase$(hOut))
     Next index

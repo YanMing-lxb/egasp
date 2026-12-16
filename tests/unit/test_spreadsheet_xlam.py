@@ -127,6 +127,9 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert "Load frmEGASPQuery" in native and "frmEGASPQuery.ExecutePendingPick" in native
         helpers = workbook.get_module("EGASP_QueryHelpers")
         assert "Option Private Module" in helpers
+        assert "Optional ByRef unitSystem As String" in helpers
+        assert 'EGASP_ParseFormulaReport("=EGASP(""rho"",""vf"",0.5,(77-32)*5/9)*0.0624279606")' in helpers
+        assert 'EGASP_ParseFormulaReport("=EGASP(""cp"",""vf"",0.5,25)/1000")' in helpers
         for symbol in (
             "EGASP_BuildFormula",
             "EGASP_ParseFormula",
@@ -174,6 +177,7 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         code = workbook.get_module("frmEGASPQuery")
         assert code.startswith('Attribute VB_Name = "frmEGASPQuery"')
         assert "UserForm_Initialize" in code
+        assert "mUnitSystem = UnitSystemCode(unitSystem)" in code
         for symbol in (
             "ExecutePendingPick",
             "ApplyPickedRange",
