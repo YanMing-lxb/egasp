@@ -115,6 +115,8 @@
 - 数据仍为 `private_use_only`，公开分发包前必须确认再分发授权。
 - 主仓版本 `0.3.4`，数据副本替换为 `egw-tp5/` 0.1.15 与 `egw-sr1/` 0.1.4；`TP5Runtime` / `SR1Runtime` 标签、数据完整性测试与发布说明测试同步更新。
 - `docs/api_reference.md` 改为“不再提供 derived sidecar”；新增 `docs/MIGRATION-0.1.15.md`，记录包结构变化与回滚边界。
+- 构建期依赖统一并入 `[dependency-groups].dev`（新增 `cffi`、`pywin32`），删除 `spreadsheet_bridge.py.lock` 与 `spreadsheet_host_probe.py.lock`；桥接 DLL、`EGASP.xlam` 与安装器打包共用同一临时锁定环境，不再使用 `--script` / `--with` 临时解析依赖。
+- Python 版本统一取自 `.python-version`（3.15.2），CI/Release 改用 `python-version-file`；`spreadsheet.ps1` 在 uv 锁文件过期等失败场景下输出对应调整提示。
 
 ### 继承自未发布批次
 

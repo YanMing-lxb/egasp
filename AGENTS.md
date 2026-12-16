@@ -2,7 +2,7 @@
 
 ## 开始前
 
-1. 先跑基线：`uv run --locked ruff check src tools tests`、`uv run --locked ruff format --check src tools tests` 与 `uv run pytest -q`；
+1. 先跑基线：`uv run --locked ruff check src tools tests`、`uv run --locked ruff format --check src tools tests` 与 `uv run --locked pytest -q`；
    不要凭记忆判断行为或格式是否通过。
 2. 确认本次只做哪一类：行为修复 / Python 3.15 迁移 / pathlib 现代化 / 纯风格清理；
    行为修复不要夹带风格轮次，反之亦然。
@@ -35,8 +35,9 @@ tests/
 
 ## 硬约束
 
-- **依赖下限必须钉死**：每条运行时 / dev 依赖都带 `>=` 下限；`[project.optional-dependencies].dev`
-  与 `[dependency-groups].dev` 两处逐条一致，由 `tests/unit/test_packaging.py` 护栏校验。
+- **依赖下限必须钉死**：每条运行时 / dev 依赖都带 `>=` 下限；开发与构建期依赖统一写在
+  `[dependency-groups].dev`（PEP 735），不再重复维护 `[project.optional-dependencies].dev`，
+  由 `tests/unit/test_packaging.py` 护栏校验。
 - **不引入 Pydantic**：配置与数据结构沿用标准库 dataclass；不要为了类型校验新增重型序列化依赖。
 - **异常与退出码收口**：内核数据缺失 / 超范围 / NaN 时 `raise` 明确异常
   （`PropertyOutOfRangeError` / `InvalidInputError`），不在库内 `sys.exit`；

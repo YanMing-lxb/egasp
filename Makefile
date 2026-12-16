@@ -47,11 +47,11 @@ build:
 
 # 使用 Inkscape 和 Pillow 重生成 PNG 和 ICO（手动操作；打包使用现成的 ICO）
 icon:
-	@uv run python ./tools/build/generate_icon.py
+	@uv run --locked python ./tools/build/generate_icon.py
 
 # 构建 Python 分发包，保留 dist 中的其他资产
 whl:
-	uv build --out-dir dist
+	uv build --locked --out-dir dist
 
 # 安装本地构建的 wheel 包
 inswhl:
@@ -59,13 +59,13 @@ inswhl:
 
 # 检查数据分发口径；公开构建用 ARGS=--public 拦截 private_use_only 数据
 data-check:
-	@uv run python ./tools/build/check_data_policy.py $(ARGS)
+	@uv run --locked python ./tools/build/check_data_policy.py $(ARGS)
 
 # ------------------------------------------------------------------------------
 # 清理相关目标
 # ------------------------------------------------------------------------------
 clean:
-	@uv run python ./tools/build/clean.py
+	@uv run --locked python ./tools/build/clean.py
 
 # Windows 安装程序与 Python 分发包
 release-build: build whl
@@ -91,4 +91,4 @@ actions:
 
 # 打版本标签并推送，由远端 Release 工作流生成候选草稿
 upload:
-	@uv run python ./tools/release/upload.py
+	@uv run --locked python ./tools/release/upload.py
