@@ -1,9 +1,7 @@
-"""打包护栏：pyproject.toml 的两套 dev 依赖声明必须一致，并锁定 3.15 基线。
+"""打包护栏：dev 依赖单一声明、下限钉死，并锁定 3.15 基线。
 
-背景：``[project.optional-dependencies].dev``（PEP 621 extras，给 pip 用户）与
-``[dependency-groups].dev``（PEP 735，给 uv 开发者）无法互相 include，一旦只改
-其中一处就会悄悄分叉。这里用解析出的 TOML 直接比对两边，作为迁移与后续
-维护的护栏。
+背景：开发与构建期依赖统一写在 ``[dependency-groups].dev``（PEP 735，uv 原生）。
+不再双写 ``[project.optional-dependencies].dev``，避免两处漂移导致构建环境缺包。
 """
 
 from __future__ import annotations
@@ -42,21 +40,17 @@ def _lower_bounds(requirements: list[str]) -> dict[str, str]:
     return {name: str(requirement.specifier) for name, requirement in _requirements(requirements).items()}
 
 
-def test_both_dev_tables_exist_and_match(pyproject: dict) -> None:
-    extras = pyproject["project"]["optional-dependencies"]["dev"]
-    group = pyproject["dependency-groups"]["dev"]
-    assert _requirements(extras) == _requirements(group)
+def test_dev_dependencies_have_single_source(pyproject: dict) -> None:
+    """dev 依赖只允许存在于 [dependency-groups].dev，不再重复声明为可选依赖。"""
+    assert pyproject["dependency-groups"]["dev"]
+    assert "dev" not in pyproject["project"].get("optional-dependencies", {})
 
 
 def test_dev_lower_bounds_are_pinned(pyproject: dict) -> None:
     """每个 dev 依赖都必须带下限：上限/浮动版本会让 CI 每次装到不同版本。"""
-    for table in (
-        pyproject["project"]["optional-dependencies"]["dev"],
-        pyproject["dependency-groups"]["dev"],
-    ):
-        for raw in table:
-            requirement = Requirement(raw)
-            assert any(spec.operator in {">=", "~=", "=="} for spec in requirement.specifier), f"缺少版本下限: {raw}"
+    for raw in pyproject["dependency-groups"]["dev"]:
+        requirement = Requirement(raw)
+        assert any(spec.operator in {">=", "~=", "=="} for spec in requirement.specifier), f"缺少版本下限: {raw}"
 
 
 def test_runtime_dependencies_carry_lower_bounds(pyproject: dict) -> None:

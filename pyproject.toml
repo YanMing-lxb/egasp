@@ -50,21 +50,10 @@ Changelog = "https://github.com/YanMing-lxb/egasp/blob/main/CHANGELOG.md"
 egasp = "egasp:main"
 
 # ------------------------------------------------------------------------------
-# 开发依赖必须写两处，且逐条一致（tests/unit/test_packaging.py 会校验）：
-#   · [project.optional-dependencies].dev → 给 `pip install egasp[dev]` 的下游；
-#   · [dependency-groups].dev → 给 `uv sync`（PEP 735，不写进 wheel 的 METADATA）。
+# 开发与构建期依赖统一由 [dependency-groups].dev 管理（PEP 735）：
+#   · `uv sync` / 构建脚本的临时环境默认安装该组；
+#   · 不再维护 [project.optional-dependencies].dev，避免双写漂移。
 # ------------------------------------------------------------------------------
-[project.optional-dependencies]
-dev = [
-    "jsonschema>=4.26.0",
-    "packaging>=26.4",
-    "pillow>=13.0.0",
-    "pyopenvba>=6.6.0",
-    "pytest>=9.2.0",
-    "ruff>=0.17.7",
-    "setuptools>=84.2.1",
-]
-
 [tool.setuptools.dynamic]
 version = { attr = "egasp.version.__version__" }
 
@@ -90,11 +79,13 @@ namespaces = false
 
 [dependency-groups]
 dev = [
+    "cffi>=2.1.1",
     "jsonschema>=4.26.0",
     "packaging>=26.4",
     "pillow>=13.0.0",
     "pyopenvba>=6.6.0",
     "pytest>=9.2.0",
+    "pywin32>=305; sys_platform == 'win32'",
     "ruff>=0.17.7",
     "setuptools>=84.2.1",
 ]

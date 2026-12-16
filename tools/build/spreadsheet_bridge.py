@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.15"
-# dependencies = ["cffi>=2.1.1", "packaging>=26.4", "setuptools>=84.2.1"]
-# ///
 """构建并验证 Windows x64 表格桥接 DLL 及私有运行时。"""
 
 import argparse
@@ -23,24 +19,28 @@ from cffi import FFI
 from packaging.markers import Marker
 
 ROOT = Path(__file__).resolve().parents[2]
+# 运行时 Python 版本统一取自仓库根的 .python-version（与 CI、uv 构建环境一致）。
+PYTHON_VERSION = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+_PYTHON_VERSION_PARTS = tuple(int(part) for part in PYTHON_VERSION.split("."))
+_PYTHON_XY = f"{_PYTHON_VERSION_PARTS[0]}.{_PYTHON_VERSION_PARTS[1]}"
 # 表格桥接只做标量数值查询，不需要 rich 的可选高亮/ Markdown 依赖。
 _SKIP_DISTRIBUTIONS = {"pygments", "markdown-it-py"}
-RUNTIME_NAME = "python-3.15.2-embed-amd64.zip"
-RUNTIME_URL = f"https://www.python.org/ftp/python/3.15.2/{RUNTIME_NAME}"
+RUNTIME_NAME = f"python-{PYTHON_VERSION}-embed-amd64.zip"
+RUNTIME_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/{RUNTIME_NAME}"
 RUNTIME_SHA256 = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 RUNTIME_BUILD_FILES = {"python.exe", "pythonw.exe", "python3t.dll", "build-details.json"}
-# 私有运行时目标环境（Windows x64 + CPython 3.15.2）的 PEP 508 marker 求值环境。
+# 私有运行时目标环境（Windows x64 + CPython）的 PEP 508 marker 求值环境。
 _TARGET_MARKER_ENV = {
     "implementation_name": "cpython",
-    "implementation_version": "3.15.2",
+    "implementation_version": PYTHON_VERSION,
     "os_name": "nt",
     "platform_machine": "AMD64",
     "platform_python_implementation": "CPython",
     "platform_release": "",
     "platform_system": "Windows",
     "platform_version": "",
-    "python_full_version": "3.15.2",
-    "python_version": "3.15",
+    "python_full_version": PYTHON_VERSION,
+    "python_version": _PYTHON_XY,
     "sys_platform": "win32",
     "extra": "",
 }
@@ -263,8 +263,8 @@ def main() -> None:
         output.mkdir(parents=True, exist_ok=True)
         builder.emit_c_code(str(output / "egasp_bridge.c"))
         return
-    if sys.platform != "win32" or struct.calcsize("P") != 8 or sys.version_info[:3] != (3, 15, 2):
-        parser.error("仅支持 Windows x64 + CPython 3.15.2，当前运行环境不符")
+    if sys.platform != "win32" or struct.calcsize("P") != 8 or sys.version_info[:3] != _PYTHON_VERSION_PARTS:
+        parser.error(f"仅支持 Windows x64 + CPython {PYTHON_VERSION}，当前运行环境不符")
     compiler = shutil.which("cl.exe")
     if compiler is None:
         parser.error("未找到 cl.exe（MSVC x64 工具链），请在 VS x64 开发者命令行环境中运行")
