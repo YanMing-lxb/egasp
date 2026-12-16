@@ -24,6 +24,16 @@ _T0_C = 25.0
 _REF_TOL = 1.0
 
 
+def _finite_metadata_number(value: object, name: str, label: str) -> float:
+    """metadata 数值字段必须是有限 int/float（拒绝字符串与布尔）。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} metadata.{name} must be a finite number")
+    number = float(value)
+    if not np.isfinite(number):
+        raise ValueError(f"{label} metadata.{name} must be a finite number")
+    return number
+
+
 def _fraction_array(value: float | np.ndarray, *, name: str, upper: float) -> np.ndarray:
     """把公开浓度入口统一成有限、在 [0, upper] 内的 float64 数组。"""
     arr = np.asarray(value, dtype=np.float64)
@@ -64,7 +74,7 @@ class RuntimeAdapter:
             self._init_payload(runtime, root)
         except RuntimeDataError:
             raise
-        except (FileNotFoundError, OSError, KeyError, ValueError, json.JSONDecodeError) as exc:
+        except (FileNotFoundError, OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise RuntimeDataError(f"{self._LABEL} 数据包损坏或契约不符: {exc}") from exc
 
     def _init_payload(self, runtime: Path, root: Path) -> None:
@@ -118,8 +128,30 @@ class RuntimeAdapter:
         self._require_shape("thermo_valid", self._thermo_valid, (n_vol, n_t, 2))
         self._require_shape("thermo_quality_class", self._thermo_quality, (n_vol, n_t, 2))
         self._index = {name: i for i, name in enumerate(self.property_names)}
-        self._quality_name = {int(code): name for name, code in self.metadata.get("quality_class_legend", {}).items()}
+        legend = self.metadata.get("quality_class_legend")
+        if not isinstance(legend, dict) or not legend:
+            raise ValueError("metadata.quality_class_legend must be a non-empty mapping")
+        try:
+            self._quality_name = {int(code): str(name) for name, code in legend.items()}
+        except (TypeError, ValueError) as exc:
+            raise ValueError("metadata.quality_class_legend codes must be integers") from exc
+        if len(set(self._quality_name)) != len(legend):
+            raise ValueError("metadata.quality_class_legend contains duplicate codes")
+        phase_legend = self.metadata.get("phase_status_legend")
+        if not isinstance(phase_legend, dict) or not {"0", "1"} <= set(phase_legend):
+            raise ValueError("metadata.phase_status_legend must define '0' and '1'")
+        if not np.all(np.isin(self._phase, (0, 1))):
+            raise ValueError("phase_status values must be 0 or 1")
+        valid_codes = tuple(self._quality_name)
+        if not np.all(np.isin(self._quality, valid_codes)) or not np.all(np.isin(self._thermo_quality, valid_codes)):
+            raise ValueError("quality_class values must be defined in metadata.quality_class_legend")
+        self._require_shape("baseline_h0", self._baseline_h0, (n_vol,))
+        self._require_shape("baseline_s0", self._baseline_s0, (n_vol,))
+        if not np.all(np.isfinite(self._baseline_h0)) or not np.all(np.isfinite(self._baseline_s0)):
+            raise ValueError("baseline_h0/baseline_s0 must be finite")
         composition = self.metadata.get("composition", {})
+        if not isinstance(composition, dict):
+            raise ValueError("metadata.composition must be a mapping")
         try:
             self.rho_w20 = float(composition["rho_w20_c"])
             self.rho_eg20 = float(composition["rho_eg20_c"])
@@ -127,18 +159,18 @@ class RuntimeAdapter:
             raise ValueError("metadata.composition missing rho_w20_c/rho_eg20_c") from exc
         if not np.isfinite(self.rho_w20) or not np.isfinite(self.rho_eg20) or min(self.rho_w20, self.rho_eg20) <= 0:
             raise ValueError("metadata.composition densities must be finite and positive")
-        reference_c = self.metadata.get("h_reference_c")
-        reference_s = self.metadata.get("s_reference_c")
-        if reference_c is None or not np.isfinite(reference_c) or abs(float(reference_c) - _T0_C) > _REF_TOL:
+        reference_c = _finite_metadata_number(self.metadata.get("h_reference_c"), "h_reference_c", self._LABEL)
+        reference_s = _finite_metadata_number(self.metadata.get("s_reference_c"), "s_reference_c", self._LABEL)
+        if abs(reference_c - _T0_C) > _REF_TOL:
             raise ValueError(f"{self._LABEL} requires h_reference_c = {_T0_C}")
-        if reference_s is None or not np.isfinite(reference_s) or abs(float(reference_s) - _T0_C) > _REF_TOL:
+        if abs(reference_s - _T0_C) > _REF_TOL:
             raise ValueError(f"{self._LABEL} requires s_reference_c = {_T0_C}")
         j0 = int(np.argmin(np.abs(self.T_C - _T0_C)))
         h_ref_dev = float(np.nanmax(np.abs(self._values[:, self._index["h"], j0] - self._baseline_h0)))
         s_ref_dev = float(np.nanmax(np.abs(self._s[:, j0] - self._baseline_s0)))
-        if h_ref_dev > _REF_TOL:
+        if not np.isfinite(h_ref_dev) or h_ref_dev > _REF_TOL:
             raise ValueError(f"{self._LABEL} h(T0) does not match offline baseline h0 (dev={h_ref_dev:.3e})")
-        if s_ref_dev > _REF_TOL:
+        if not np.isfinite(s_ref_dev) or s_ref_dev > _REF_TOL:
             raise ValueError(f"{self._LABEL} s(T0) does not match offline baseline s0 (dev={s_ref_dev:.3e})")
 
     # -- 浓度换算 ---------------------------------------------------------
