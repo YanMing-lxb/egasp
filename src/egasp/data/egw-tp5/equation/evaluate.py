@@ -206,22 +206,15 @@ def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
     sign = 1.0 if t_c > T0_C else -1.0
     lo = T0_C if t_c > T0_C else t_c
     hi = t_c if t_c > T0_C else T0_C
-    last_int = math.floor(hi)
-    nodes = list(range(int(lo), last_int + 1))
-    cp_nodes = [evaluate(model["properties"]["cp"], w, float(t)) for t in nodes]
+    nodes = [lo, *(float(t) for t in range(math.floor(lo) + 1, math.ceil(hi))), hi]
+    cp_nodes = [evaluate(model["properties"]["cp"], w, t) for t in nodes]
     dh = 0.0
     ds = 0.0
     for i in range(1, len(nodes)):
         t_prev, t_cur = nodes[i - 1], nodes[i]
-        dt = abs(t_cur - t_prev)
+        dt = t_cur - t_prev
         dh += 0.5 * (cp_nodes[i - 1] + cp_nodes[i]) * dt
         ds += 0.5 * (cp_nodes[i - 1] / (t_prev + 273.15) + cp_nodes[i] / (t_cur + 273.15)) * dt
-    if hi > last_int:
-        t_end = hi
-        cp_end = evaluate(model["properties"]["cp"], w, t_end)
-        dt = hi - last_int
-        dh += 0.5 * (cp_nodes[-1] + cp_end) * dt
-        ds += 0.5 * (cp_nodes[-1] / (nodes[-1] + 273.15) + cp_end / (t_end + 273.15)) * dt
     return sign * dh, sign * ds
 
 
