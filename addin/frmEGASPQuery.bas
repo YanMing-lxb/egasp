@@ -43,8 +43,8 @@ Private mResizing As Boolean
 Private mRestoreWidth As Single
 Private mRestoreHeight As Single
 
-Private Const MIN_FORM_WIDTH As Single = 640
-Private Const MIN_FORM_HEIGHT As Single = 390
+Private Const MIN_FORM_WIDTH As Single = 540
+Private Const MIN_FORM_HEIGHT As Single = 375
 Private Const UI_SECTION As String = "QueryUI"
 
 Private Const GWL_STYLE As Long = -16
@@ -280,7 +280,7 @@ Private Function En(ByVal key As String) As String
         Case "batch_adjust_hint": En = "Select 2 or more to adjust"
         Case "basis_vf": En = "vf " & W(&H00B7) & " Volume fraction"
         Case "basis_mf": En = "mf " & W(&H00B7) & " Mass fraction"
-        Case "dimensionless": En = "dimensionless"
+        Case "dimensionless": En = "unitless"
         Case "selected_items": En = "%1 selected"
         Case "group": En = "Group"
         Case "save_group": En = "Save"
@@ -315,8 +315,8 @@ Private Function En(ByVal key As String) As String
         Case "single_hint": En = "Single-property mode: formula and result update live."
         Case "basis": En = "Basis"
         Case "cellref": En = "Cell ref"
-        Case "conc": En = "Concentration"
-        Case "temp": En = "Temperature"
+        Case "conc": En = "Conc."
+        Case "temp": En = "Temp."
         Case "unit": En = "Unit"
         Case "absolute": En = "Absolute $A$1"
         Case "target": En = "Target"
@@ -340,7 +340,7 @@ Private Function En(ByVal key As String) As String
         Case "rho": En = "Density"
         Case "cp": En = "Specific heat"
         Case "h": En = "Enthalpy"
-        Case "k": En = "Thermal conductivity"
+        Case "k": En = "Thermal cond."
         Case "mu": En = "Viscosity"
         Case "tf": En = "Freezing point"
         Case "tb": En = "Boiling point"
@@ -871,7 +871,7 @@ End Sub
 Private Sub StyleCheck(ByVal ctrl As Object, ByVal fontName As String, ByVal size As Single)
     On Error Resume Next
     ctrl.BackStyle = 0
-    ctrl.ForeColor = RGB(32, 38, 46)
+    ctrl.ForeColor = RGB(17, 24, 31)
     ctrl.Font.Name = fontName
     ctrl.Font.Size = size
     ctrl.Font.Weight = 400
@@ -882,9 +882,9 @@ Private Sub StyleInput(ByVal ctrl As Object, ByVal fontName As String, ByVal siz
     On Error Resume Next
     ctrl.SpecialEffect = 0
     ctrl.BorderStyle = 1
-    ctrl.BorderColor = RGB(220, 226, 232)
+    ctrl.BorderColor = RGB(200, 209, 218)
     ctrl.BackColor = vbWhite
-    ctrl.ForeColor = RGB(32, 38, 46)
+    ctrl.ForeColor = RGB(17, 24, 31)
     ctrl.Font.Name = fontName
     ctrl.Font.Size = size
     ctrl.Font.Weight = 400
@@ -907,10 +907,10 @@ Private Sub UpdatePropertyCards()
         selected = IsSelected(index)
         On Error Resume Next
         PropCard(index).BackColor = IIf(selected, RGB(232, 243, 241), vbWhite)
-        PropCard(index).BorderColor = IIf(selected, RGB(122, 181, 173), RGB(220, 226, 232))
-        PropNameLabel(index).ForeColor = RGB(32, 38, 46)
-        PropCodeLabelControl(index).ForeColor = RGB(83, 94, 107)
-        PropCheckBox(index).ForeColor = RGB(32, 38, 46)
+        PropCard(index).BorderColor = IIf(selected, RGB(122, 181, 173), RGB(200, 209, 218))
+        PropNameLabel(index).ForeColor = RGB(17, 24, 31)
+        PropCodeLabelControl(index).ForeColor = RGB(52, 61, 71)
+        PropCheckBox(index).ForeColor = RGB(17, 24, 31)
         On Error GoTo 0
     Next index
 End Sub
@@ -930,64 +930,64 @@ Private Sub ApplyTheme()
     fraBanner.SpecialEffect = 0
     lblHeaderLine.Caption = ""
     lblHeaderLine.BackStyle = 1
-    lblHeaderLine.BackColor = RGB(220, 226, 232)
+    lblHeaderLine.BackColor = RGB(200, 209, 218)
     imgLogo.BackColor = vbWhite
     imgLogo.BorderStyle = 0
     imgLogo.SpecialEffect = 0
     imgLogo.PictureSizeMode = 3
-    StyleLabel lblBrand, bodyFont, 10.5, True, RGB(32, 38, 46)
+    StyleLabel lblBrand, bodyFont, 10.5, True, RGB(17, 24, 31)
     lblBrand.TextAlign = 1
-    StyleLabel lblUnitSys, bodyFont, 9, False, RGB(83, 94, 107)
+    StyleLabel lblUnitSys, bodyFont, 9, False, RGB(52, 61, 71)
     StyleInput cboUnitSys, bodyFont, 9
-    StyleButton btnLang, bodyFont, 9, False, vbWhite, RGB(83, 94, 107), RGB(220, 226, 232)
+    StyleButton btnLang, bodyFont, 9, False, vbWhite, RGB(52, 61, 71), RGB(200, 209, 218)
     ThemeCheck "header"
 
     mThemeStage = "cards"
-    StyleCard fraGroup, vbWhite, RGB(220, 226, 232)
-    StyleCard fraInput, vbWhite, RGB(220, 226, 232)
-    StyleCard fraPreview, vbWhite, RGB(220, 226, 232)
-    StyleCard fraFooter, vbWhite, RGB(220, 226, 232)
+    StyleCard fraGroup, vbWhite, RGB(200, 209, 218)
+    StyleCard fraInput, vbWhite, RGB(200, 209, 218)
+    StyleCard fraPreview, vbWhite, RGB(200, 209, 218)
+    StyleCard fraFooter, vbWhite, RGB(200, 209, 218)
     ThemeCheck "cards"
 
     mThemeStage = "titles"
-    StyleLabel lblGroupTitle, bodyFont, 9.5, True, RGB(32, 38, 46)
-    StyleLabel lblInputTitle, bodyFont, 9.5, True, RGB(32, 38, 46)
-    StyleLabel lblPreviewTitle, bodyFont, 9.5, True, RGB(32, 38, 46)
-    StyleLabel lblGroupHint, bodyFont, 8.5, False, RGB(83, 94, 107)
+    StyleLabel lblGroupTitle, bodyFont, 9.5, True, RGB(17, 24, 31)
+    StyleLabel lblInputTitle, bodyFont, 9.5, True, RGB(17, 24, 31)
+    StyleLabel lblPreviewTitle, bodyFont, 9.5, True, RGB(17, 24, 31)
+    StyleLabel lblGroupHint, bodyFont, 8.5, False, RGB(52, 61, 71)
     lblGroupHint.TextAlign = 3
     ThemeCheck "titles"
 
     mThemeStage = "labels"
-    StyleLabel lblGroup, bodyFont, 9, False, RGB(32, 38, 46)
-    StyleLabel lblBasis, bodyFont, 9, False, RGB(32, 38, 46)
-    StyleLabel lblConc, bodyFont, 9, False, RGB(32, 38, 46)
-    StyleLabel lblTemp, bodyFont, 9, False, RGB(32, 38, 46)
-    StyleLabel lblTarget, bodyFont, 9, False, RGB(32, 38, 46)
-    StyleLabel lblLayout, bodyFont, 8.5, False, RGB(83, 94, 107)
+    StyleLabel lblGroup, bodyFont, 9, False, RGB(17, 24, 31)
+    StyleLabel lblBasis, bodyFont, 9, False, RGB(17, 24, 31)
+    StyleLabel lblConc, bodyFont, 9, False, RGB(17, 24, 31)
+    StyleLabel lblTemp, bodyFont, 9, False, RGB(17, 24, 31)
+    StyleLabel lblTarget, bodyFont, 9, False, RGB(17, 24, 31)
+    StyleLabel lblLayout, bodyFont, 8.5, False, RGB(52, 61, 71)
     ThemeCheck "labels"
 
     mThemeStage = "result"
-    StyleLabel lblPreviewName, bodyFont, 8.5, False, RGB(83, 94, 107)
-    StyleLabel lblFormulaTitle, bodyFont, 8.5, False, RGB(83, 94, 107)
-    StyleLabel lblBatchHint, bodyFont, 8.5, False, RGB(83, 94, 107)
-    StyleLabel lblResultValue, bodyFont, 20, True, RGB(18, 69, 77)
+    StyleLabel lblPreviewName, bodyFont, 8.5, False, RGB(52, 61, 71)
+    StyleLabel lblFormulaTitle, bodyFont, 8.5, False, RGB(52, 61, 71)
+    StyleLabel lblBatchHint, bodyFont, 8.5, False, RGB(52, 61, 71)
+    StyleLabel lblResultValue, bodyFont, 20, True, RGB(11, 59, 66)
     lblResultValue.TextAlign = 1
-    StyleLabel lblResultUnit, bodyFont, 9.5, False, RGB(83, 94, 107)
+    StyleLabel lblResultUnit, bodyFont, 9.5, False, RGB(52, 61, 71)
     lblResultUnit.TextAlign = 1
     lblDivider.Caption = ""
     lblDivider.BackStyle = 1
-    lblDivider.BackColor = RGB(220, 226, 232)
+    lblDivider.BackColor = RGB(200, 209, 218)
     lblBatchSep.Caption = ""
     lblBatchSep.BackStyle = 1
-    lblBatchSep.BackColor = RGB(220, 226, 232)
+    lblBatchSep.BackColor = RGB(200, 209, 218)
     ThemeCheck "result"
 
     mThemeStage = "property-cards"
     For index = 0 To PROP_COUNT - 1
-        StyleCard PropCard(index), vbWhite, RGB(220, 226, 232)
+        StyleCard PropCard(index), vbWhite, RGB(200, 209, 218)
         StyleCheck PropCheckBox(index), bodyFont, 9
-        StyleLabel PropNameLabel(index), bodyFont, 9, False, RGB(32, 38, 46)
-        StyleLabel PropCodeLabelControl(index), bodyFont, 8.5, False, RGB(83, 94, 107)
+        StyleLabel PropNameLabel(index), bodyFont, 9, False, RGB(17, 24, 31)
+        StyleLabel PropCodeLabelControl(index), bodyFont, 8.5, False, RGB(52, 61, 71)
     Next index
     UpdatePropertyCards
     ThemeCheck "property-cards"
@@ -1014,17 +1014,17 @@ Private Sub ApplyTheme()
     ThemeCheck "inputs"
 
     mThemeStage = "buttons"
-    StyleButton btnSaveGroup, bodyFont, 9, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnDeleteGroup, bodyFont, 9, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnSelectAll, bodyFont, 9, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnReset, bodyFont, 9, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnPickBasis, bodyFont, 9, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnPickConc, bodyFont, 9, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnPickTemp, bodyFont, 9, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnPickTarget, bodyFont, 9, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
+    StyleButton btnSaveGroup, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnDeleteGroup, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnSelectAll, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnReset, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnPickBasis, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnPickConc, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnPickTemp, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnPickTarget, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
     StyleButton btnInsert, bodyFont, 9, True, RGB(23, 107, 102), vbWhite, RGB(23, 107, 102)
-    StyleButton btnInsertValue, bodyFont, 9, False, vbWhite, RGB(32, 38, 46), RGB(220, 226, 232)
-    StyleButton btnClose, bodyFont, 9, False, vbWhite, RGB(83, 94, 107), -1
+    StyleButton btnInsertValue, bodyFont, 9, False, vbWhite, RGB(17, 24, 31), RGB(200, 209, 218)
+    StyleButton btnClose, bodyFont, 9, False, vbWhite, RGB(52, 61, 71), -1
     ThemeCheck "buttons"
     On Error GoTo 0
 End Sub
@@ -1070,7 +1070,7 @@ Private Sub LayoutInputRows()
     txtBasis.Visible = expanded
     btnPickBasis.Visible = expanded
     lblBasis.Left = 6
-    lblBasis.Width = 58
+    lblBasis.Width = 48
     lblBasis.Top = 23
     lblBasis.Height = 16
     cboBasis.Top = 20
@@ -1082,12 +1082,12 @@ Private Sub LayoutInputRows()
     btnPickBasis.Top = 44
     btnPickBasis.Height = 20
     If expanded Then
-        rowTop = 68
+        rowTop = 66
     Else
         rowTop = 44
     End If
     lblConc.Left = 6
-    lblConc.Width = 58
+    lblConc.Width = 48
     lblConc.Top = rowTop + 3
     lblConc.Height = 16
     txtConc.Top = rowTop
@@ -1095,24 +1095,24 @@ Private Sub LayoutInputRows()
     btnPickConc.Top = rowTop
     btnPickConc.Height = 20
     lblTemp.Left = 6
-    lblTemp.Width = 58
-    lblTemp.Top = rowTop + 27
+    lblTemp.Width = 48
+    lblTemp.Top = rowTop + 25
     lblTemp.Height = 16
-    txtTemp.Top = rowTop + 24
+    txtTemp.Top = rowTop + 22
     txtTemp.Height = 20
-    cboUnit.Top = rowTop + 24
+    cboUnit.Top = rowTop + 22
     cboUnit.Height = 20
-    btnPickTemp.Top = rowTop + 24
+    btnPickTemp.Top = rowTop + 22
     btnPickTemp.Height = 20
     lblTarget.Left = 6
-    lblTarget.Width = 58
-    lblTarget.Top = rowTop + 51
+    lblTarget.Width = 48
+    lblTarget.Top = rowTop + 47
     lblTarget.Height = 16
-    txtTarget.Top = rowTop + 48
+    txtTarget.Top = rowTop + 44
     txtTarget.Height = 20
-    btnPickTarget.Top = rowTop + 48
+    btnPickTarget.Top = rowTop + 44
     btnPickTarget.Height = 20
-    chkAbsolute.Top = rowTop + 72
+    chkAbsolute.Top = rowTop + 66
     chkAbsolute.Height = 18
 End Sub
 
@@ -1122,7 +1122,7 @@ Private Sub UpdateBatchHintText()
     Else
         lblBatchHint.Caption = L("batch_adjust_hint")
     End If
-    lblBatchHint.ForeColor = RGB(77, 102, 106)
+    lblBatchHint.ForeColor = RGB(52, 61, 71)
 End Sub
 
 Private Sub Hint(ByVal message As String, ByVal isError As Boolean)
@@ -1130,7 +1130,7 @@ Private Sub Hint(ByVal message As String, ByVal isError As Boolean)
     If isError Then
         lblBatchHint.ForeColor = RGB(192, 0, 0)
     Else
-        lblBatchHint.ForeColor = RGB(77, 102, 106)
+        lblBatchHint.ForeColor = RGB(52, 61, 71)
     End If
 End Sub
 
@@ -1852,8 +1852,8 @@ End Function
 
 Private Sub ReadWindowSize()
     On Error Resume Next
-    mRestoreWidth = Val(GetSetting("EGASP", UI_SECTION, "width_v2", "0"))
-    mRestoreHeight = Val(GetSetting("EGASP", UI_SECTION, "height_v2", "0"))
+    mRestoreWidth = Val(GetSetting("EGASP", UI_SECTION, "width_v3", "0"))
+    mRestoreHeight = Val(GetSetting("EGASP", UI_SECTION, "height_v3", "0"))
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -1878,8 +1878,8 @@ End Sub
 
 Private Sub SaveWindowSize()
     On Error Resume Next
-    SaveSetting "EGASP", UI_SECTION, "width_v2", CStr(CLng(Me.Width))
-    SaveSetting "EGASP", UI_SECTION, "height_v2", CStr(CLng(Me.Height))
+    SaveSetting "EGASP", UI_SECTION, "width_v3", CStr(CLng(Me.Width))
+    SaveSetting "EGASP", UI_SECTION, "height_v3", CStr(CLng(Me.Height))
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -1935,13 +1935,13 @@ Private Sub ApplyLayout()
     contentWidth = widthValue - margin * 2
     groupWidth = Int((contentWidth - gap) * 0.55)
     inputWidth = contentWidth - gap - groupWidth
-    previewTop = 222
+    previewTop = 214
     footerHeight = 44
     footerTop = heightValue - footerHeight
     previewHeight = footerTop - previewTop - 4
-    If previewHeight < 88 Then previewHeight = 88
+    If previewHeight < 78 Then previewHeight = 78
     previewWidth = contentWidth
-    controlLeft = 68
+    controlLeft = 56
 
     fraBanner.Left = 0
     fraBanner.Top = 0
@@ -1960,7 +1960,7 @@ Private Sub ApplyLayout()
     btnLang.Height = 20
     btnLang.Top = 9
     btnLang.Left = widthValue - 8 - btnLang.Width
-    cboUnitSys.Width = 126
+    cboUnitSys.Width = 114
     cboUnitSys.Height = 20
     cboUnitSys.Top = 9
     cboUnitSys.Left = btnLang.Left - 8 - cboUnitSys.Width
@@ -1978,16 +1978,17 @@ Private Sub ApplyLayout()
     fraGroup.Left = margin
     fraGroup.Top = 50
     fraGroup.Width = groupWidth
-    fraGroup.Height = 166
+    fraGroup.Height = 160
     fraInput.Left = margin + groupWidth + gap
     fraInput.Top = 50
     fraInput.Width = inputWidth
-    fraInput.Height = 166
+    fraInput.Height = 160
 
     lblGroupTitle.Left = 6
     lblGroupTitle.Top = 4
-    lblGroupTitle.Width = 150
+    lblGroupTitle.Width = 100
     lblGroupTitle.Height = 14
+    lblGroupHint.Width = 112
     lblGroupHint.Left = groupWidth - 8 - lblGroupHint.Width
     lblGroupHint.Top = 5
     lblGroupHint.Height = 14
@@ -1995,18 +1996,18 @@ Private Sub ApplyLayout()
     lblGroup.Width = 28
     lblGroup.Top = 23
     lblGroup.Height = 16
-    cboGroup.Left = 38
+    cboGroup.Left = 36
     cboGroup.Top = 20
     cboGroup.Height = 20
     btnSaveGroup.Width = 52
     btnDeleteGroup.Width = 40
     btnSelectAll.Width = 30
     btnReset.Width = 32
-    btnReset.Left = groupWidth - 8 - btnReset.Width
-    btnSelectAll.Left = btnReset.Left - 3 - btnSelectAll.Width
-    btnDeleteGroup.Left = btnSelectAll.Left - 3 - btnDeleteGroup.Width
-    btnSaveGroup.Left = btnDeleteGroup.Left - 3 - btnSaveGroup.Width
-    cboGroup.Width = btnSaveGroup.Left - 4 - cboGroup.Left
+    btnReset.Left = groupWidth - 7 - btnReset.Width
+    btnSelectAll.Left = btnReset.Left - 2 - btnSelectAll.Width
+    btnDeleteGroup.Left = btnSelectAll.Left - 2 - btnDeleteGroup.Width
+    btnSaveGroup.Left = btnDeleteGroup.Left - 2 - btnSaveGroup.Width
+    cboGroup.Width = btnSaveGroup.Left - 3 - cboGroup.Left
     btnSaveGroup.Top = 20
     btnDeleteGroup.Top = 20
     btnSelectAll.Top = 20
@@ -2021,7 +2022,7 @@ Private Sub ApplyLayout()
     For column = 0 To 2
         For row = 0 To 2
             fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Left = 4 + column * (cardWidth + cardGap)
-            fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Top = 44 + row * 38
+            fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Top = 42 + row * 38
             fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Width = cardWidth
             fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Height = 34
         Next row
@@ -2050,6 +2051,7 @@ Private Sub ApplyLayout()
     btnPickConc.Width = 38
     btnPickTemp.Width = 38
     btnPickTarget.Width = 38
+    chkCellBasis.Width = 68
     chkCellBasis.Left = inputWidth - 8 - chkCellBasis.Width
     cboBasis.Left = controlLeft
     cboBasis.Width = chkCellBasis.Left - 6 - cboBasis.Left
@@ -2073,8 +2075,8 @@ Private Sub ApplyLayout()
     fraPreview.Top = previewTop
     fraPreview.Width = previewWidth
     fraPreview.Height = previewHeight
-    dividerLeft = Int(previewWidth * 0.42)
-    If dividerLeft < 220 Then dividerLeft = 220
+    dividerLeft = Int(previewWidth * 0.37)
+    If dividerLeft < 190 Then dividerLeft = 190
     lblPreviewTitle.Left = 8
     lblPreviewTitle.Top = 3
     lblPreviewTitle.Width = 70
@@ -2118,7 +2120,7 @@ Private Sub ApplyLayout()
     cboLayout.Height = 20
     chkIncludeHeader.Left = cboLayout.Left + cboLayout.Width + 6
     chkIncludeHeader.Top = batchTop
-    chkIncludeHeader.Width = 110
+    chkIncludeHeader.Width = 88
     chkIncludeHeader.Height = 20
     lblBatchHint.Left = chkIncludeHeader.Left + chkIncludeHeader.Width + 8
     lblBatchHint.Top = batchTop + 3
@@ -2219,9 +2221,9 @@ Public Function LayoutAuditForTest() As String
     issues = AuditContainer(Me, "", checkedCount)
     If checkedCount < 40 Then issues = issues & "|audit:empty"
     If lblBrand.Width < 120 Then issues = issues & "|lblBrand:width"
-    If chkCellBasis.Width < 100 Then issues = issues & "|chkCellBasis:width"
-    If lblResultUnit.Width < 100 Then issues = issues & "|lblResultUnit:width"
-    If PropCodeLabelControl(0).Width < 78 Then issues = issues & "|lblPropCode0:width"
+    If chkCellBasis.Width < 68 Then issues = issues & "|chkCellBasis:width"
+    If lblResultUnit.Width < 60 Then issues = issues & "|lblResultUnit:width"
+    If PropCodeLabelControl(0).Width < 64 Then issues = issues & "|lblPropCode0:width"
     If issues = "" Then
         LayoutAuditForTest = "OK|" & CStr(checkedCount)
     Else
@@ -3213,6 +3215,40 @@ Public Function TextFitForTest() As String
     Else
         TextFitForTest = "FAIL" & issues
     End If
+End Function
+
+Public Function ColorDetailForTest() As String
+    Dim output As String
+    output = "lblBrand=" & CStr(lblBrand.ForeColor)
+    output = output & "|lblGroupTitle=" & CStr(lblGroupTitle.ForeColor)
+    output = output & "|lblUnitSys=" & CStr(lblUnitSys.ForeColor)
+    output = output & "|lblGroupHint=" & CStr(lblGroupHint.ForeColor)
+    output = output & "|lblGroup=" & CStr(lblGroup.ForeColor)
+    output = output & "|lblLayout=" & CStr(lblLayout.ForeColor)
+    output = output & "|lblResultValue=" & CStr(lblResultValue.ForeColor)
+    output = output & "|lblResultUnit=" & CStr(lblResultUnit.ForeColor)
+    output = output & "|lblPreviewName=" & CStr(lblPreviewName.ForeColor)
+    output = output & "|lblFormulaTitle=" & CStr(lblFormulaTitle.ForeColor)
+    output = output & "|lblPropName0=" & CStr(PropNameLabel(0).ForeColor)
+    output = output & "|lblPropCode0=" & CStr(PropCodeLabelControl(0).ForeColor)
+    output = output & "|lblBatchHint=" & CStr(lblBatchHint.ForeColor)
+    output = output & "|txtConc=" & CStr(txtConc.ForeColor)
+    output = output & "|cboBasis=" & CStr(cboBasis.ForeColor)
+    output = output & "|chkProp0=" & CStr(PropCheckBox(0).ForeColor)
+    output = output & "|btnSaveGroup=" & CStr(btnSaveGroup.ForeColor)
+    output = output & "|btnLang=" & CStr(btnLang.ForeColor)
+    output = output & "|btnClose=" & CStr(btnClose.ForeColor)
+    output = output & "|btnInsert=" & CStr(btnInsert.ForeColor)
+    output = output & "|fraGroupBorder=" & CStr(fraGroup.BorderColor)
+    output = output & "|fraInputBorder=" & CStr(fraInput.BorderColor)
+    output = output & "|fraPreviewBorder=" & CStr(fraPreview.BorderColor)
+    output = output & "|propCardBorder=" & CStr(PropCard(1).BorderColor)
+    output = output & "|selectedCardBorder=" & CStr(PropCard(0).BorderColor)
+    output = output & "|txtConcBorder=" & CStr(txtConc.BorderColor)
+    output = output & "|lblHeaderLineBack=" & CStr(lblHeaderLine.BackColor)
+    output = output & "|lblDividerBack=" & CStr(lblDivider.BackColor)
+    output = output & "|lblBatchSepBack=" & CStr(lblBatchSep.BackColor)
+    ColorDetailForTest = output
 End Function
 
 Public Function ThemeForTest() As String

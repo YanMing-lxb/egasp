@@ -893,12 +893,27 @@ End Function
 
 Public Function EGASP_ResetWindowSizeForTest() As String
     On Error Resume Next
+    DeleteSetting "EGASP", "QueryUI", "width_v3"
+    DeleteSetting "EGASP", "QueryUI", "height_v3"
     DeleteSetting "EGASP", "QueryUI", "width_v2"
     DeleteSetting "EGASP", "QueryUI", "height_v2"
     DeleteSetting "EGASP", "QueryUI", "width"
     DeleteSetting "EGASP", "QueryUI", "height"
     Err.Clear
     EGASP_ResetWindowSizeForTest = "OK"
+End Function
+
+Public Function EGASP_ColorDetailForTest() As String
+    On Error GoTo Failed
+    Load frmEGASPQuery
+    frmEGASPQuery.SelectPropertiesForTest "rho"
+    EGASP_ColorDetailForTest = "OK|" & frmEGASPQuery.ColorDetailForTest()
+    Unload frmEGASPQuery
+    Exit Function
+Failed:
+    On Error Resume Next
+    Unload frmEGASPQuery
+    EGASP_ColorDetailForTest = "ERROR|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
 Public Function EGASP_StyleAuditForTest() As String
