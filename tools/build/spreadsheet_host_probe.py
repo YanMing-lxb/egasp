@@ -10,8 +10,6 @@ from pathlib import Path
 from statistics import median
 from time import perf_counter
 
-from win32com.client import DispatchEx
-
 HOSTS = {"excel": "Excel.Application", "wps": "ket.Application"}
 EXPECTED_DENSITY = 1064.7333959645464
 NUM_ERROR = -2146826252
@@ -19,7 +17,7 @@ NA_ERROR = -2146826246
 VALUE_ERROR = -2146826273
 FORMULAS = (
     ('=EGASP("CP","v",0.5,25)', 3368.830673953867),
-    ('=EGASP("enthalpy",,0.5,25)', 82891.89194087601),
+    ('=EGASP("enthalpy",,0.5,25)', -187512.959),
     ('=EGASP("k","volume",0.5,25)', 0.3849307978678482),
     ('=EGASP("mu","vf",0.5,25)', 0.0034544592237238047),
     ('=EGASP("tf","vf",0.5)', -37.491),
@@ -82,6 +80,8 @@ def check_workbook(app, workbook, *, new: bool) -> dict:
 
 
 def probe(host: str, addin_path: Path, workbook_path: Path) -> dict:
+    from win32com.client import DispatchEx
+
     app = DispatchEx(HOSTS[host])
     addin = workbook = None
     try:

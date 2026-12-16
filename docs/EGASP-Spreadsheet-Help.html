@@ -171,7 +171,7 @@
         <div class="patterns">
           <div class="pattern"><h3>缺省温度查询</h3><pre><code>=EGASP("rho","vf",0.5)</code></pre><p>省略温度时按 <strong>25 °C</strong> 计算，密度为 <strong>1064.73 kg/m³</strong>。</p></div>
           <div class="pattern"><h3>查询冰点</h3><pre><code>=EGASP("tf","vf",0.5)</code></pre><p>50% 体积分数的冰点为 <strong>−37.49 °C</strong>。</p></div>
-          <div class="pattern"><h3>换算浓度</h3><pre><code>=EGASP("vf","mf",0.3)</code></pre><p>30% 质量分数对应体积分数 <strong>0.277</strong>。设置为百分比格式可显示 27.7%。</p></div>
+          <div class="pattern"><h3>换算浓度</h3><pre><code>=EGASP("vf","mf",0.3)</code></pre><p>30% 质量分数对应体积分数 <strong>0.278</strong>。设置为百分比格式可显示 27.8%。</p></div>
           <div class="pattern"><h3>引用参数单元格</h3><pre><code>=EGASP("rho",$B$1,$B$2,A5)</code></pre><p>B1 填 <code>mf</code>，B2 填 <code>30%</code>，A 列填各行温度。向下填充即可逐行计算。</p></div>
           <div class="pattern"><h3>横向计算多项物性</h3><pre><code>=EGASP(C$4,$B$1,$B$2,$A5)</code></pre><p>C4、D4 分别填 <code>cp</code>、<code>h</code>。从 C5 向右、向下填充。</p></div>
         </div>
@@ -266,7 +266,7 @@
         <div class="patterns">
           <div class="pattern"><h3>Query at the default temperature</h3><pre><code>=EGASP("rho","vf",0.5)</code></pre><p>When the temperature is omitted it defaults to <strong>25 °C</strong>; density is <strong>1064.73 kg/m³</strong>.</p></div>
           <div class="pattern"><h3>Find the freezing point</h3><pre><code>=EGASP("tf","vf",0.5)</code></pre><p>At 50% by volume, the freezing point is <strong>−37.49 °C</strong>.</p></div>
-          <div class="pattern"><h3>Convert a concentration</h3><pre><code>=EGASP("vf","mf",0.3)</code></pre><p>30% by mass gives a volume fraction of <strong>0.277</strong>. Percentage formatting displays 27.7%.</p></div>
+          <div class="pattern"><h3>Convert a concentration</h3><pre><code>=EGASP("vf","mf",0.3)</code></pre><p>30% by mass gives a volume fraction of <strong>0.278</strong>. Percentage formatting displays 27.8%.</p></div>
           <div class="pattern"><h3>Use cell references</h3><pre><code>=EGASP("rho",$B$1,$B$2,A5)</code></pre><p>Put <code>mf</code> in B1 and <code>30%</code> in B2. Put temperatures in column A and fill the formula down.</p></div>
           <div class="pattern"><h3>Query several properties</h3><pre><code>=EGASP(C$4,$B$1,$B$2,$A5)</code></pre><p>Put <code>cp</code> in C4 and <code>h</code> in D4. Start in C5, then fill across and down.</p></div>
         </div>

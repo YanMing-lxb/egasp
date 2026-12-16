@@ -111,7 +111,7 @@
 
 ### 构建与安装
 
-- Excel/WPS 构建探针与表格帮助改用 TP5 0.1.13 金值：50 vol% / 25 °C 密度 1064.73 kg/m³、cp 3368.83 J/(kg·K)、h 82891.89 J/kg、k 0.38493 W/(m·K)、mu 0.00345446 Pa·s、tf −37.49 °C、tb 380.79 K、mf 0.527270。
+- Excel/WPS 构建探针与表格帮助改用当前 TP5 0.1.15 / SR-1 0.1.4 金值：50 vol% / 25 °C 密度 1064.73 kg/m³、cp 3368.83 J/(kg·K)、h -187512.959 J/kg（0 °C 基准）、k 0.38493 W/(m·K)、mu 0.00345446 Pa·s、tf −37.49 °C、tb 380.79 K、mf 0.527270。
 - 数据仍为 `private_use_only`，公开分发包前必须确认再分发授权。
 - 主仓版本 `0.3.4`，数据副本替换为 `egw-tp5/` 0.1.15 与 `egw-sr1/` 0.1.4；`TP5Runtime` / `SR1Runtime` 标签、数据完整性测试与发布说明测试同步更新。
 - `docs/api_reference.md` 改为“不再提供 derived sidecar”；新增 `docs/MIGRATION-0.1.15.md`，记录包结构变化与回滚边界。
