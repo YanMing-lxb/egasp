@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.15"
-# dependencies = ["cffi>=2.1.1", "setuptools>=84.2.1"]
+# dependencies = ["cffi>=2.1.1", "packaging>=26.4", "setuptools>=84.2.1"]
 # ///
 """构建并验证 Windows x64 表格桥接 DLL 及私有运行时。"""
 
@@ -20,6 +20,7 @@ from urllib.request import urlopen
 from zipfile import ZipFile
 
 from cffi import FFI
+from packaging.markers import Marker
 
 ROOT = Path(__file__).resolve().parents[2]
 # 表格桥接只做标量数值查询，不需要 rich 的可选高亮/ Markdown 依赖。
@@ -28,6 +29,21 @@ RUNTIME_NAME = "python-3.15.2-embed-amd64.zip"
 RUNTIME_URL = f"https://www.python.org/ftp/python/3.15.2/{RUNTIME_NAME}"
 RUNTIME_SHA256 = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 RUNTIME_BUILD_FILES = {"python.exe", "pythonw.exe", "python3t.dll", "build-details.json"}
+# 私有运行时目标环境（Windows x64 + CPython 3.15.2）的 PEP 508 marker 求值环境。
+_TARGET_MARKER_ENV = {
+    "implementation_name": "cpython",
+    "implementation_version": "3.15.2",
+    "os_name": "nt",
+    "platform_machine": "AMD64",
+    "platform_python_implementation": "CPython",
+    "platform_release": "",
+    "platform_system": "Windows",
+    "platform_version": "",
+    "python_full_version": "3.15.2",
+    "python_version": "3.15",
+    "sys_platform": "win32",
+    "extra": "",
+}
 API = """
 int32_t egasp_abi_version(void);
 int32_t egasp_query(int32_t prop, int32_t basis, double fraction, double temperature,
@@ -114,6 +130,24 @@ def default_runtime_archive(*, offline: bool) -> Path:
     return archive
 
 
+def resolve_locked_distribution(entry: dict[str, str], runtime_site: Path) -> importlib.metadata.Distribution | None:
+    """按目标环境求值 marker 并取锁定版本的发行包；marker 为假返回 None，缺包报错。"""
+    marker = entry.get("marker")
+    if marker is not None and not Marker(marker).evaluate(_TARGET_MARKER_ENV):
+        return None
+    name = entry["name"]
+    version = entry["version"]
+    distributions = list(importlib.metadata.distributions(name=name, path=[str(runtime_site)]))
+    distribution = next((item for item in distributions if item.version == version), None)
+    if distribution is None:
+        found = sorted({item.version for item in distributions})
+        raise ValueError(
+            f"私有运行时缺少锁定依赖 {name}=={version}（runtime-site 找到：{found or '无'}）；"
+            "请使用 make build 准备锁定环境，或通过 --runtime-site 指定其 site-packages"
+        )
+    return distribution
+
+
 def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
     validate_runtime_archive(archive)
     with ZipFile(archive) as zf:
@@ -139,16 +173,9 @@ def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
         errors="replace",
     )
     for entry in tomllib.loads(lock)["packages"]:
-        name = entry["name"]
-        distributions = importlib.metadata.distributions(name=name, path=[str(runtime_site)])
-        distribution = next((item for item in distributions if item.version == entry["version"]), None)
+        distribution = resolve_locked_distribution(entry, runtime_site)
         if distribution is not None:
             copy_distribution(distribution, packages)
-        elif "marker" not in entry:
-            raise ValueError(
-                f"私有运行时缺少锁定依赖 {name}=={entry['version']}；"
-                "请使用 make build 准备锁定环境，或通过 --runtime-site 指定其 site-packages"
-            )
 
 
 def build_cli(compiler: str, output: Path) -> None:
