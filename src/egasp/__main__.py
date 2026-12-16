@@ -29,9 +29,8 @@ from egasp.validate import (
 from egasp.version import __project_name__, __version__
 
 logger = logging.getLogger("egasp")
-# 核心实例在 main() 内按所选 dataset 构造，避免 import 阶段冗余实例化。
-eg: EGASP | None = None
-console = Console()  # 模块级复用同一 Console 实例
+console = Console()  # 结果展示（stdout）
+error_console = Console(stderr=True)  # 错误与诊断（stderr），避免污染 JSON/管道输出
 
 # ---------------------------------------------------------------------------
 # 展示层常量：属性中文标签 + 单位（CLI / 表格 / JSON 共用）
@@ -218,6 +217,7 @@ def _build_payload(
     conc: float,
     temps: list[float],
     unit: str,
+    dataset: str,
 ) -> dict[str, Any]:
     """构造机器可读的结构化结果。"""
     normalized = normalize_query_type(query_type)
@@ -237,7 +237,7 @@ def _build_payload(
             }
         )
     return {
-        "dataset": eg.dataset,
+        "dataset": dataset,
         "query": {
             "concentration_type": normalized,
             "concentration": conc,
@@ -254,7 +254,7 @@ def _build_payload(
 # ---------------------------------------------------------------------------
 
 
-def _query_one(temp: float, query_type: str, conc: float, unit: str) -> dict[str, Any]:
+def _query_one(eg: EGASP, temp: float, query_type: str, conc: float, unit: str) -> dict[str, Any]:
     """单次查询并组装结果字典。"""
     logger.debug("物性查询，浓度类型=%s，浓度分数=%g，温度=%g %s", query_type, conc, temp, unit)
     mass, volume, freezing, boiling, rho, cp, k, mu, h = eg.props(temp, query_type, conc, temp_unit=unit)
@@ -363,16 +363,16 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def cli_main(args: argparse.Namespace) -> int:
+def cli_main(args: argparse.Namespace, eg: EGASP) -> int:
     unit = normalize_temp_unit(args.unit)
     if not args.query_temp:
         raise InvalidInputError("请提供至少一个查询温度（见 egasp -h）")
 
     _validate_temps(args.query_temp, unit)
-    results = [_query_one(temp, args.query_type, args.query_value, unit) for temp in args.query_temp]
+    results = [_query_one(eg, temp, args.query_type, args.query_value, unit) for temp in args.query_temp]
 
     if args.format == "json":
-        payload = _build_payload(results, args.query_type, args.query_value, args.query_temp, unit)
+        payload = _build_payload(results, args.query_type, args.query_value, args.query_temp, unit, eg.dataset)
         print(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
 
@@ -436,7 +436,7 @@ def _ask_temperature(unit: str) -> float:
             console.print(f"[red]{exc!s}，请重新输入[/red]")
 
 
-def input_main() -> int:
+def input_main(eg: EGASP) -> int:
     input_console = Console(width=59)
     input_console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
     input_console.print("-----+--------------------------------------------+-----")
@@ -451,7 +451,7 @@ def input_main() -> int:
             query_temp = _ask_temperature(unit)
             input_console.print(f"[green]✓ 温度已确认: {query_temp}{_TEMP_UNIT_SUFFIX[unit]}[/]\n")
 
-            result = _query_one(query_temp, query_type, query_value, unit)
+            result = _query_one(eg, query_temp, query_type, query_value, unit)
             input_console.print("-----+--------------------------------------------+-----\n")
             print_single_table(result, unit)
 
@@ -462,11 +462,11 @@ def input_main() -> int:
 
         return 0
     except KeyboardInterrupt:
-        input_console.input("\n[yellow]已中断，按回车退出...[/]")
+        error_console.input("\n[yellow]已中断，按回车退出...[/]")
         return 130
     except Exception:
         logger.exception("程序发生异常:")
-        input_console.input("[red]程序运行出错，按回车退出...[/red]")
+        error_console.input("[red]程序运行出错，按回车退出...[/red]")
         return 2
 
 
@@ -477,7 +477,6 @@ def input_main() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """按是否提供参数分发查询。"""
-    global eg
     raw = sys.argv[1:] if argv is None else argv
 
     parser = build_parser()
@@ -488,17 +487,17 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if not raw:
-            return input_main()
-        return cli_main(args)
+            return input_main(eg)
+        return cli_main(args, eg)
     except EGASPError as exc:
-        console.print(f"[red]错误:[/red] {exc!s}")
+        error_console.print(f"[red]错误:[/red] {exc!s}")
         return 1
     except KeyboardInterrupt:
-        console.print("\n[yellow]已中断[/yellow]")
+        error_console.print("\n[yellow]已中断[/yellow]")
         return 130
     except Exception:
         logger.exception("内部错误:")
-        console.print("[red]内部错误：详情见日志（加 -vb 可查看调试输出）[/red]")
+        error_console.print("[red]内部错误：详情见日志（加 -vb 可查看调试输出）[/red]")
         return 2
 
 

@@ -74,6 +74,14 @@ def test_cli_out_of_range_temp() -> None:
     assert rc == 1
 
 
+def test_cli_error_output_goes_to_stderr(capsys: pytest.CaptureFixture[str]) -> None:
+    rc = main(["--format", "json", "200"])
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert captured.out == ""
+    assert "错误" in captured.err
+
+
 def test_cli_boundary_temp_is_not_rounded() -> None:
     assert main(["125.0000004"]) == 1
     assert main(["-u", "K", "398.1500004"]) == 1
