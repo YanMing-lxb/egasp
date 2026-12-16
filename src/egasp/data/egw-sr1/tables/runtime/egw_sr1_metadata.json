@@ -69,7 +69,8 @@
   },
   "derivative_policy": "dh_dT[j] = mean(cp[j], cp[j+1]); ds_dT[j] = mean(cp[j]/T_K[j], cp[j+1]/T_K[j+1]); interval finite-difference over adjacent 1 C nodes; NaN on phase-invalid or table-gap intervals.",
   "thermo_dependency": "h/s are derived solely from cp along the temperature path; their uncertainty inherits the resampled cp table and is independent of mu accuracy.",
-  "resampling_policy": "rho/mu/cp/k are linearly resampled from the 5 C / 10 vol% source table to the shared 1 C / 5 vol% grid; linear interpolation may smooth cp peaks near inflection points. No separate resampling uncertainty model is attached; coverage gaps stay NaN and are not extrapolated.",
+  "resampling_policy": "rho/mu/cp/k are linearly resampled from the 5 C / 10 vol% source table to the shared 1 C / 5 vol% grid; interpolation is performed only between adjacent finite source nodes, so internal NaN gaps stay NaN. Linear interpolation may smooth cp peaks near inflection points; no separate resampling uncertainty model is attached; coverage gaps stay NaN and are not extrapolated.",
+  "source_internal_gaps": 0,
   "grid_note": "Shared grid spans -50…125 C; all cells below -35 C are NaN (source table floor -35 C).",
   "phase_policy": "phase_status uses Dowtherm SR-1 freezing/boiling; data outside table coverage stays NaN",
   "data_coverage_basis": "Dowtherm SR-1 table 10–90 vol%, -35…125 C; linear resampling to the shared grid; no extrapolation",
@@ -126,7 +127,7 @@
       ],
       "dtype": "float64",
       "unit": "by property_names",
-      "nan": "phase_invalid or table gap"
+      "nan": "phase_invalid, table gap, or calibration_unavailable"
     },
     "dh_dT": {
       "shape": [
@@ -153,7 +154,7 @@
       ],
       "dtype": "float64",
       "unit": "J/(kg*K)",
-      "nan": "phase_invalid or table gap"
+      "nan": "phase_invalid, table gap, or calibration_unavailable"
     },
     "phase_status": {
       "shape": [
@@ -303,17 +304,17 @@
   },
   "thermo_quality_counts": {
     "h": {
-      "supported": 246,
-      "limited": 2016,
+      "supported": 243,
+      "limited": 2006,
       "extrapolated": 0,
-      "no_data": 1434,
+      "no_data": 1447,
       "not_applicable": 0
     },
     "s": {
-      "supported": 246,
-      "limited": 2016,
+      "supported": 243,
+      "limited": 2006,
       "extrapolated": 0,
-      "no_data": 1434,
+      "no_data": 1447,
       "not_applicable": 0
     }
   },

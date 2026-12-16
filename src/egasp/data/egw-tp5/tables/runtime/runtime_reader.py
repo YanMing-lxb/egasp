@@ -115,17 +115,23 @@ class RuntimeTable:
         return self.values[:, self._prop_index(name), :]
 
     def mass_fraction(self, vol_pct: float) -> float:
-        """体积分数（0–100 vol%）→ 质量分数（0–1），用 metadata 端点密度。"""
+        """体积分数（0–100 vol%）→ 质量分数（0–1）；非法输入返回 NaN。"""
+        v = float(vol_pct)
+        if not np.isfinite(v) or not 0.0 <= v <= 100.0:
+            return float("nan")
         if self.rho_w20 > 0 and self.rho_eg20 > 0:
-            phi = float(vol_pct) / 100.0
+            phi = v / 100.0
             return float(phi * self.rho_eg20 / (phi * self.rho_eg20 + (1.0 - phi) * self.rho_w20))
-        return float(np.interp(vol_pct, self.vol_pct, self.mass_pct)) / 100.0
+        return float(np.interp(v, self.vol_pct, self.mass_pct)) / 100.0
 
     def volume_fraction(self, mass: float) -> float:
-        """质量分数（0–1）→ 体积分数（0–100 vol%），用 metadata 端点密度。"""
+        """质量分数（0–1）→ 体积分数（0–100 vol%）；非法输入返回 NaN。"""
+        w = float(mass)
+        if not np.isfinite(w) or not 0.0 <= w <= 1.0:
+            return float("nan")
         if self.rho_w20 > 0 and self.rho_eg20 > 0:
-            return float(100.0 * mass * self.rho_w20 / (self.rho_eg20 * (1.0 - mass) + mass * self.rho_w20))
-        return float(np.interp(mass * 100.0, self.mass_pct, self.vol_pct))
+            return float(100.0 * w * self.rho_w20 / (self.rho_eg20 * (1.0 - w) + w * self.rho_w20))
+        return float(np.interp(w * 100.0, self.mass_pct, self.vol_pct))
 
     @staticmethod
     def ideal_mixing_entropy(mass_fraction: float) -> float:
@@ -245,34 +251,3 @@ class RuntimeTable:
                 out[i, 0] = self.T_C[mask].min()
                 out[i, 1] = self.T_C[mask].max()
         return out
-
-    def h_from_cp(self, vol_pct: float, t_c: float) -> float:
-        """旧口径显热增量：从 0 °C 梯形积分 cp；非有限/越界返回 NaN。
-
-        注意：这是相对 0 °C 的显热增量，**不是**总表 H（总表含 T0 基准 h0 + 显热 +
-        离线校正）。新流程请直接取表 `h`；本方法仅保留作历史回退对照。
-        """
-        v = float(vol_pct)
-        if not np.isfinite(v) or v < float(self.vol_pct[0]) or v > float(self.vol_pct[-1]):
-            return float("nan")
-        i0, i1, f_v = self._vol_bracket(v)
-        cp_i = self.values[i0, self._prop_index("cp"), :]
-        cp_j = self.values[i1, self._prop_index("cp"), :]
-        if f_v == 0.0:
-            cp = cp_i.copy()
-        elif f_v == 1.0:
-            cp = cp_j.copy()
-        else:
-            cp = cp_i + f_v * (cp_j - cp_i)
-        target = float(t_c)
-        if target == 0.0:
-            return 0.0
-        if not np.isfinite(target) or target > float(self.T_C[-1]) or target < float(self.T_C[0]):
-            return float("nan")
-        if target > 0:
-            xs = np.concatenate(([0.0], self.T_C[(self.T_C > 0) & (self.T_C < target)], [target]))
-        else:
-            xs = np.concatenate(([target], self.T_C[(self.T_C > target) & (self.T_C < 0)], [0.0]))
-        ys = np.interp(xs, self.T_C, cp)
-        area = float(np.trapezoid(ys, xs))
-        return area if target > 0 else -area

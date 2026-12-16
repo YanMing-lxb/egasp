@@ -70,16 +70,15 @@ def test_sr1_table_outside_coverage_is_nan():
 
 
 def test_sr1_runtime_reader_uses_same_endpoint_snap():
-    """包内 RuntimeTable 的 sample/h_from_cp 必须与适配层、evaluator 一致。"""
+    """包内 RuntimeTable 的 sample 必须与适配层、evaluator 一致。"""
     reader = _reader()
+    assert not hasattr(reader, "h_from_cp")
     at10 = reader.sample(10.0, 25.0)
     at90 = reader.sample(90.0, 25.0)
     assert at10["rho"] == pytest.approx(1011.69)
     assert at90["rho"] == pytest.approx(1118.32)
     assert np.isfinite(list(at10.values())).all()
     assert np.isfinite(list(at90.values())).all()
-    assert np.isfinite(reader.h_from_cp(10.0, 25.0))
-    assert np.isfinite(reader.h_from_cp(90.0, 25.0))
     assert np.isfinite(list(reader.sample(90.0, 125.0).values())).all()
 
 

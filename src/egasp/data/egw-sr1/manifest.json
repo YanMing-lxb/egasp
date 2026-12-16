@@ -99,7 +99,7 @@
         ],
         "dtype": "float64",
         "unit": "by property_names",
-        "nan": "phase_invalid or table gap"
+        "nan": "phase_invalid, table gap, or calibration_unavailable"
       },
       "dh_dT": {
         "shape": [
@@ -126,7 +126,7 @@
         ],
         "dtype": "float64",
         "unit": "J/(kg*K)",
-        "nan": "phase_invalid or table gap"
+        "nan": "phase_invalid, table gap, or calibration_unavailable"
       },
       "phase_status": {
         "shape": [
@@ -222,7 +222,6 @@
       }
     }
   },
-  "aliases": {},
   "counts": {
     "runtime_rows": 3696,
     "runtime_single_phase_cells": 2740,
@@ -230,15 +229,15 @@
   },
   "files": {
     "README.md": {
-      "sha256": "A5D2E7A8C2D3EA2738710106E9442033E86EFE495F6FA9EC6F7C2A06CCE540EA",
-      "bytes": 6811
+      "sha256": "A791E5468E97C3ED5D604672114BD40706C08214D9CA8BD9DDD7DA910FE35FEC",
+      "bytes": 7267
     },
     "equation/evaluate.py": {
-      "sha256": "D3EE15D9CF3D8FA2BF66ECDB87AE0A3E1E1E8B56C7808EFFB65049F41C297F24",
-      "bytes": 5911
+      "sha256": "FC9ABE2A8A1D9297B60703262290CEAEE417D85B9111A855296589D9FFF3148E",
+      "bytes": 6263
     },
     "equation/metrics.json": {
-      "sha256": "A29297990AE244934D42007990ADF17D358C1DA997C5E6EA8823A0027E77C9F7",
+      "sha256": "2CA084BE12A7F71AADD08B7F8498A87FB09F560D72AB3306AA04946FA0008B29",
       "bytes": 1459
     },
     "equation/model.json": {
@@ -246,20 +245,20 @@
       "bytes": 2389
     },
     "schema.json": {
-      "sha256": "D21543CAF16AE90046CB089F32D86A25CEE75716FB208A52FF0E83038DB156A1",
-      "bytes": 7078
+      "sha256": "FCEDBFFD13447C7FBDF30E3F062C2BF42A6BAB4F7366BAC27F761FE2940D02FC",
+      "bytes": 6869
     },
     "tables/runtime/egw_sr1_metadata.json": {
-      "sha256": "77886ED48D6CD3748555BB2BED32AE558109685F0F58CD8513A152ABDF3743A1",
-      "bytes": 8774
+      "sha256": "6315E9D40BCD9F901ABB50AF50688961041A1547E85A6AED78D69F5E6DBBA5E5",
+      "bytes": 8956
     },
     "tables/runtime/egw_sr1_runtime.npz": {
-      "sha256": "5FFAA3858DD453348CB1B93C44CDEAF10FA520932F92DAE9177E7F783A6A278D",
+      "sha256": "8CC155F5C3FD828FA60C319687CA8AD0C3BA02661599877F414327C2C2481CE6",
       "bytes": 355036
     },
     "tables/runtime/runtime_reader.py": {
-      "sha256": "6A41506F3F6A8E652B44A5E7E7FC8AA813D170BAC9E3CE7506330207432039FC",
-      "bytes": 12788
+      "sha256": "7E39A36958DA556803CC6EA1862324B76535D2F339538EB55943A5AF8BE095D2",
+      "bytes": 11547
     }
   }
 }

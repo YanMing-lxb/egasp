@@ -46,17 +46,17 @@
   },
   "thermo_quality_counts": {
     "h": {
-      "supported": 246,
-      "limited": 2016,
+      "supported": 243,
+      "limited": 2006,
       "extrapolated": 0,
-      "no_data": 1434,
+      "no_data": 1447,
       "not_applicable": 0
     },
     "s": {
-      "supported": 246,
-      "limited": 2016,
+      "supported": 243,
+      "limited": 2006,
       "extrapolated": 0,
-      "no_data": 1434,
+      "no_data": 1447,
       "not_applicable": 0
     }
   },

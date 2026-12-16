@@ -32,11 +32,14 @@ h = data["values"][i, names.index("h"), j]  # 总焓：T0 基准 + 显热 + 离�
 或使用随包的按名读取器：
 
 ```python
-from runtime_reader import RuntimeTable
+import importlib.util
 
-rt = RuntimeTable("tables/runtime/egw_tp5_runtime.npz")
-point = rt.at(i, j)  # {'rho':..., 'mu':..., 'cp':..., 'k':..., 'h':...}
-many = rt.at_many(i, [0.0, 25.0, 80.0])
+spec = importlib.util.spec_from_file_location("reader", "tables/runtime/runtime_reader.py")
+rr = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rr)
+rt = rr.RuntimeTable("tables/runtime/egw_tp5_runtime.npz")
+point = rt.at(10, 75)  # 50 vol%, 25 °C
+many = rt.at_many(10, [0.0, 25.0, 80.0])
 ```
 
 ## 方程入口（非节点浓度、需要相态检查）
@@ -61,10 +64,10 @@ print(ev.evaluate_checked("mu", w, 25.0, model))
 | `T_C` | (176) | float64 | degC | none |
 | `T_K` | (176) | float64 | K | none |
 | `property_names` | (5) | U3 | - | none |
-| `values` | (21, 5, 176) | float64 | by property_names | phase_invalid |
+| `values` | (21, 5, 176) | float64 | by property_names | phase_invalid or calibration_unavailable |
 | `dh_dT` | (21, 175) | float64 | J/(kg*K) | interval boundary or phase_invalid |
 | `ds_dT` | (21, 175) | float64 | J/(kg*K^2) | interval boundary or phase_invalid |
-| `s` | (21, 176) | float64 | J/(kg*K) | phase_invalid |
+| `s` | (21, 176) | float64 | J/(kg*K) | phase_invalid or calibration_unavailable |
 | `phase_status` | (21, 176) | int8 | - | none |
 | `property_valid` | (21, 176, 4) | bool | - | none |
 | `quality_class` | (21, 176, 4) | int8 | - | none |
@@ -116,12 +119,3 @@ python scripts/release/export_csv.py --digits 8 [--gzip]
 ```
 
 CSV 只用于人读/抽查；热路径请用 npz 固定浓度切片。
-
-## 兼容旧路径
-
-旧表名只作为 manifest alias，不复制实体文件：
-
-| 旧路径 | 新路径 |
-| --- | --- |
-| `tables/runtime/liquid.npz` | `tables/runtime/egw_tp5_runtime.npz` |
-| `tables/runtime/metadata.json` | `tables/runtime/egw_tp5_metadata.json` |

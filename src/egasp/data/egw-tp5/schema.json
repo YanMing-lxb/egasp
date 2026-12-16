@@ -12,7 +12,6 @@
     "domain",
     "entrypoints",
     "runtime_contract",
-    "aliases",
     "counts",
     "files"
   ],
@@ -41,13 +40,6 @@
     },
     "runtime_contract": {
       "$ref": "#/$defs/RuntimeContract"
-    },
-    "aliases": {
-      "type": "object",
-      "description": "旧表路径到现行路径的映射，不含实体文件。",
-      "additionalProperties": {
-        "type": "string"
-      }
     },
     "counts": {
       "$ref": "#/$defs/Counts"

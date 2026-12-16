@@ -30,6 +30,7 @@ def _reader(runtime_cls, npz_name: str):
 @pytest.mark.parametrize(("runtime_cls", "npz_name"), CASES)
 def test_exact_nodes_match_direct_values(runtime_cls, npz_name) -> None:
     reader = _reader(runtime_cls, npz_name)
+    assert not hasattr(reader, "h_from_cp")
     failures = []
     for i, vol in enumerate(reader.vol_pct):
         for j, temp in enumerate(reader.T_C):
@@ -38,13 +39,10 @@ def test_exact_nodes_match_direct_values(runtime_cls, npz_name) -> None:
                 continue
             sample = reader.sample(float(vol), float(temp))
             many = reader.at_many(i, np.array([float(temp)]))
-            h = reader.h_from_cp(float(vol), float(temp))
             if not np.isfinite(list(sample.values())).all():
                 failures.append(("sample", float(vol), float(temp)))
             if not np.isfinite([value[0] for value in many.values()]).all():
                 failures.append(("at_many", float(vol), float(temp)))
-            if not np.isfinite(h):
-                failures.append(("h_from_cp", float(vol), float(temp)))
     assert not failures, failures[:10]
 
 
@@ -54,7 +52,6 @@ def test_nonfinite_inputs_return_nan_without_warnings(runtime_cls, npz_name) -> 
     for temp in (float("nan"), float("inf"), float("-inf")):
         sample = reader.sample(50.0, temp)
         assert not np.isfinite(list(sample.values())).any()
-        assert not np.isfinite(reader.h_from_cp(50.0, temp))
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -69,4 +66,3 @@ def test_out_of_range_sample_returns_nan(runtime_cls, npz_name) -> None:
     reader = _reader(runtime_cls, npz_name)
     for vol, temp in ((float("nan"), 25.0), (50.0, float("nan")), (-1.0, 25.0), (101.0, 25.0), (50.0, 130.0)):
         assert not np.isfinite(list(reader.sample(vol, temp).values())).any()
-    assert not np.isfinite(reader.h_from_cp(50.0, 130.0))

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:egw-property-dataset:manifest:3",
+  "$id": "urn:egw-sr1:property-dataset:manifest:3",
   "title": "EGW-SR1 property dataset manifest",
   "description": "EGW-SR1 纯净交付包的文件清单与数据集身份。",
   "type": "object",
@@ -12,7 +12,6 @@
     "domain",
     "entrypoints",
     "runtime_contract",
-    "aliases",
     "counts",
     "files"
   ],
@@ -41,13 +40,6 @@
     },
     "runtime_contract": {
       "$ref": "#/$defs/RuntimeContract"
-    },
-    "aliases": {
-      "type": "object",
-      "description": "旧表路径到现行路径的映射，不含实体文件。",
-      "additionalProperties": {
-        "type": "string"
-      }
     },
     "counts": {
       "$ref": "#/$defs/Counts"

@@ -62,11 +62,12 @@ def test_high_vol_endpoints_are_not_poisoned_by_nan_neighbours():
     rt = TP5Runtime()
     for vol, temp in ((95.0, -15.0), (90.0, -25.0), (85.0, -30.0), (80.0, -40.0)):
         at = rt.at(vol, temp)
-        assert np.isfinite(list(at.values())).all(), (vol, temp, at)
+        assert np.isfinite([at[name] for name in ("rho", "mu", "cp", "k")]).all(), (vol, temp, at)
         idx = int(np.argmin(np.abs(rt.vol_pct - vol)))
         j = int(np.argmin(np.abs(rt.T_C - temp)))
         k = rt.property_names.index("rho")
         assert at["rho"] == rt._values[idx, k, j]
+        assert np.isfinite(at["h"]) == bool(rt._thermo_valid[idx, j, 0])
         assert rt.quality(vol, temp, "rho") != "not_applicable"
         assert rt.phase(vol, temp) == "single_phase"
 

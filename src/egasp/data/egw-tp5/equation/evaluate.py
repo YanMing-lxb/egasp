@@ -148,8 +148,15 @@ def evaluate(spec: dict, w: float, t_c: float) -> float:
                 t_c,
             )
         )
-    z = poly(spec["coefficients"], int(spec["degree_w"]), int(spec["degree_t"]), w, t_c)
-    return math.exp(z) if spec.get("transform") == "log" else z
+    if kind == "global":
+        z = poly(spec["coefficients"], int(spec["degree_w"]), int(spec["degree_t"]), w, t_c)
+        transform = spec.get("transform")
+        if transform in (None, "identity"):
+            return z
+        if transform == "log":
+            return math.exp(z)
+        raise ValueError(f"unsupported transform {transform!r} for kind {kind!r}")
+    raise ValueError(f"unsupported property kind: {kind!r}")
 
 
 def _interp(x: float, xs: list[float], ys: list[float]) -> float:
@@ -203,10 +210,16 @@ def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
     """
     if t_c == T0_C:
         return 0.0, 0.0
-    sign = 1.0 if t_c > T0_C else -1.0
-    lo = T0_C if t_c > T0_C else t_c
-    hi = t_c if t_c > T0_C else T0_C
-    nodes = [lo, *(float(t) for t in range(math.floor(lo) + 1, math.ceil(hi))), hi]
+    if t_c > T0_C:
+        a, b = T0_C, t_c
+    else:
+        a, b = t_c, T0_C
+    inner = [
+        float(k)
+        for k in range(math.floor(a) + 1, math.floor(b) + 1)
+        if a < k < b
+    ]
+    nodes = [a, *inner, b]
     cp_nodes = [evaluate(model["properties"]["cp"], w, t) for t in nodes]
     dh = 0.0
     ds = 0.0
@@ -214,8 +227,13 @@ def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
         t_prev, t_cur = nodes[i - 1], nodes[i]
         dt = t_cur - t_prev
         dh += 0.5 * (cp_nodes[i - 1] + cp_nodes[i]) * dt
-        ds += 0.5 * (cp_nodes[i - 1] / (t_prev + 273.15) + cp_nodes[i] / (t_cur + 273.15)) * dt
-    return sign * dh, sign * ds
+        ds += 0.5 * (
+            cp_nodes[i - 1] / (t_prev + 273.15)
+            + cp_nodes[i] / (t_cur + 273.15)
+        ) * dt
+    if t_c > T0_C:
+        return dh, ds
+    return -dh, -ds
 
 
 def evaluate_checked(

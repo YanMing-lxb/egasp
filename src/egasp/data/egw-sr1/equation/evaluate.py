@@ -12,6 +12,7 @@ SR-1 没有拟合方程，只有冻结的 Dowtherm SR-1 表。本求值器读取
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +51,9 @@ def _data(path: str | Path | None = None) -> dict:
 
 
 def _vol_from_mass(w: float, model: dict | None = None) -> float:
+    w = float(w)
+    if not math.isfinite(w) or not (0.0 <= w <= 1.0):
+        return float("nan")
     comp = (model or load_model()).get("composition", {})
     rho_w = float(comp["rho_w20_c"])
     rho_eg = float(comp["rho_eg20_c"])
@@ -124,9 +128,14 @@ def evaluate_all(w: float, T_C: float, model: dict | None = None) -> dict[str, f
 def evaluate_checked(prop: str, w: float, T_C: float, model: dict | None = None) -> float:
     """相态有效时返回物性；否则抛出 ValueError。"""
     model = model or load_model()
-    vol = _vol_from_mass(float(w), model)
+    w_f, t_f = float(w), float(T_C)
+    if not math.isfinite(w_f) or not (0.0 <= w_f <= 1.0):
+        raise ValueError(f"mass fraction out of [0,1]: {w!r}")
+    if not math.isfinite(t_f):
+        raise ValueError(f"temperature must be finite: {T_C!r}")
+    vol = _vol_from_mass(w_f, model)
     freezing, boiling = _phase_limits(vol, model)
-    if not (freezing <= float(T_C) <= boiling):
+    if not (freezing <= t_f <= boiling):
         raise ValueError(f"phase_invalid at {T_C} C, vol={vol:.3f}% (freezing={freezing}, boiling={boiling})")
     value = evaluate(prop, w, T_C, model)
     if not np.isfinite(value):

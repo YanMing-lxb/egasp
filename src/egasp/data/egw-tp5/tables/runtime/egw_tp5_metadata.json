@@ -123,7 +123,7 @@
       ],
       "dtype": "float64",
       "unit": "by property_names",
-      "nan": "phase_invalid"
+      "nan": "phase_invalid or calibration_unavailable"
     },
     "dh_dT": {
       "shape": [
@@ -150,7 +150,7 @@
       ],
       "dtype": "float64",
       "unit": "J/(kg*K)",
-      "nan": "phase_invalid"
+      "nan": "phase_invalid or calibration_unavailable"
     },
     "phase_status": {
       "shape": [
@@ -325,17 +325,17 @@
   },
   "thermo_quality_counts": {
     "h": {
-      "supported": 1205,
-      "limited": 1227,
-      "extrapolated": 444,
-      "no_data": 0,
+      "supported": 1204,
+      "limited": 1216,
+      "extrapolated": 374,
+      "no_data": 82,
       "not_applicable": 820
     },
     "s": {
-      "supported": 1205,
-      "limited": 1227,
-      "extrapolated": 444,
-      "no_data": 0,
+      "supported": 1204,
+      "limited": 1216,
+      "extrapolated": 374,
+      "no_data": 82,
       "not_applicable": 820
     }
   },
