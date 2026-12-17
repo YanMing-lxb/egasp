@@ -53,7 +53,8 @@ function Get-UvFailureHint {
     return $null
 }
 $offlineBuild = $Offline -or $env:UV_OFFLINE -in @('1', 'true', 'yes', 'on')
-$projectOptions = @('--python', $pythonVersion)
+# uv.lock 以官方 PyPI 为源；固定索引，避免本机镜像环境导致 --locked 误判。
+$projectOptions = @('--python', $pythonVersion, '--default-index', 'https://pypi.org/simple')
 if ($offlineBuild) { $projectOptions += '--offline' }
 $offlineArg = if ($offlineBuild) { ' --offline' } else { '' }
 
@@ -116,6 +117,7 @@ try {
         $process.EnvironmentVariables['EGASP_BUILD_PAYLOAD'] = $payloadPath
         $process.EnvironmentVariables['EGASP_BUILD_RUNTIME_SITE'] = $runtimeSite
         $process.EnvironmentVariables['UV_PROJECT_ENVIRONMENT'] = $buildEnv
+        $process.EnvironmentVariables['UV_DEFAULT_INDEX'] = 'https://pypi.org/simple'
         if ($Archive) { $process.EnvironmentVariables['EGASP_BUILD_ARCHIVE'] = (Get-Item -LiteralPath $Archive).FullName }
         $child = [Diagnostics.Process]::Start($process)
         # 异步读取两路输出，避免缓冲区写满导致子进程阻塞。

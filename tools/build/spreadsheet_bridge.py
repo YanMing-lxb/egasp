@@ -23,12 +23,45 @@ ROOT = Path(__file__).resolve().parents[2]
 PYTHON_VERSION = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
 _PYTHON_VERSION_PARTS = tuple(int(part) for part in PYTHON_VERSION.split("."))
 _PYTHON_XY = f"{_PYTHON_VERSION_PARTS[0]}.{_PYTHON_VERSION_PARTS[1]}"
-# 表格桥接只做标量数值查询，不需要 rich 的可选高亮/ Markdown 依赖。
-_SKIP_DISTRIBUTIONS = {"pygments", "markdown-it-py"}
+# 表格桥接只做标量数值查询，不需要 rich 的可选高亮/ Markdown 依赖；
+# mdurl 只是 markdown-it-py 的传递依赖，跳过 markdown-it-py 后同样无需打包。
+_SKIP_DISTRIBUTIONS = {"pygments", "markdown-it-py", "mdurl"}
+# 运行时不读取类型桩、C 头文件或 NumPy/F2PY 构建期源码。
+_DEV_FILE_SUFFIXES = {".pyc", ".pyi", ".pxd", ".pyx", ".h", ".hpp", ".c", ".cpp"}
+# 私有运行时只提供 egasp CLI 与标量桥接，明确排除 NumPy 的自测与未用子模块。
+_NUMPY_SKIP_PARTS = {"tests", "testing", "f2py", "typing", "_pyinstaller", "doc", "random", "polynomial", "fft", "ma"}
 RUNTIME_NAME = f"python-{PYTHON_VERSION}-embed-amd64.zip"
 RUNTIME_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/{RUNTIME_NAME}"
 RUNTIME_SHA256 = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 RUNTIME_BUILD_FILES = {"python.exe", "pythonw.exe", "python3t.dll", "build-details.json"}
+# egasp 的私有运行时不需要网络/TLS、SQLite、XML、压缩扩展等标准库模块；
+# 保留核心解释器、ctypes/libffi（CFFI/rich 需要）与签名目录。
+RUNTIME_SKIP_FILES = RUNTIME_BUILD_FILES | {
+    "_remote_debugging.pyd",
+    "_decimal.pyd",
+    "_zstd.pyd",
+    "pyexpat.pyd",
+    "_elementtree.pyd",
+    "unicodedata.pyd",
+    "sqlite3.dll",
+    "_sqlite3.pyd",
+    "libcrypto-3.dll",
+    "libssl-3.dll",
+    "_ssl.pyd",
+    "_hashlib.pyd",
+    "_asyncio.pyd",
+    "_zoneinfo.pyd",
+    "_multiprocessing.pyd",
+    "_overlapped.pyd",
+    "_queue.pyd",
+    "_wmi.pyd",
+    "_socket.pyd",
+    "select.pyd",
+    "winsound.pyd",
+    "_bz2.pyd",
+    "_lzma.pyd",
+    "_uuid.pyd",
+}
 # 私有运行时目标环境（Windows x64 + CPython）的 PEP 508 marker 求值环境。
 _TARGET_MARKER_ENV = {
     "implementation_name": "cpython",
@@ -91,10 +124,10 @@ def copy_distribution(distribution: importlib.metadata.Distribution, destination
         raise ValueError(f"{distribution.metadata['Name']} 缺少文件清单")
     for entry in distribution.files:
         relative = Path(entry)
-        if ".." in relative.parts or relative.suffix == ".pyc":
+        if ".." in relative.parts or relative.suffix in _DEV_FILE_SUFFIXES:
             continue
-        # 保留 NumPy API 和原生库，只排除各子包随附的自测文件。
-        if relative.parts[0] == "numpy" and "tests" in relative.parts[1:-1]:
+        # 保留 NumPy 运行期 API 与原生库，排除自测、未使用的可选子模块和开发文件。
+        if relative.parts[0] == "numpy" and any(part in _NUMPY_SKIP_PARTS for part in relative.parts[1:-1]):
             continue
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -148,14 +181,20 @@ def resolve_locked_distribution(entry: dict[str, str], runtime_site: Path) -> im
     return distribution
 
 
+def runtime_members(names: list[str]) -> list[str]:
+    """从嵌入运行时 ZIP 成员中筛出需要解压的文件。"""
+    return [name for name in names if name not in RUNTIME_SKIP_FILES]
+
+
 def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
     validate_runtime_archive(archive)
     with ZipFile(archive) as zf:
         for member in ("python315.dll", "python315.zip"):
             if member not in zf.namelist():
                 raise ValueError(f"嵌入运行时 ZIP 缺少必需成员 {member}: {archive}")
-        # 私有运行时由 egasp.exe 和桥接 DLL 启动，只使用常规 CPython ABI。
-        zf.extractall(output, members=[name for name in zf.namelist() if name not in RUNTIME_BUILD_FILES])
+        # 私有运行时由 egasp.exe 和桥接 DLL 启动，只使用常规 CPython ABI，
+        # 并排除构建脚本与 egasp 用不到的标准库扩展以减小安装包体积。
+        zf.extractall(output, members=runtime_members(zf.namelist()))
     packages = output / "packages"
     packages.mkdir()
     (output / "python315._pth").write_text("python315.zip\n.\npackages\n", encoding="ascii")
@@ -167,7 +206,19 @@ def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
     shutil.copy2(ROOT / "LICENSE", output / "EGASP-LICENSE.txt")
     copy_distribution(importlib.metadata.distribution("cffi"), packages)
     lock = subprocess.check_output(
-        ["uv", "export", "--offline", "--locked", "--no-dev", "--no-emit-project", "--format", "pylock.toml"],
+        [
+            "uv",
+            "export",
+            "--offline",
+            "--locked",
+            "--no-dev",
+            "--no-emit-project",
+            "--format",
+            "pylock.toml",
+            # uv.lock 以官方 PyPI 为源；固定索引，避免本机镜像环境触发 --locked 误判。
+            "--default-index",
+            "https://pypi.org/simple",
+        ],
         cwd=ROOT,
         encoding="utf-8",
         errors="replace",
@@ -222,6 +273,17 @@ def build_cli(compiler: str, output: Path) -> None:
             raise RuntimeError(f"egasp.exe 自检未通过：{name} 预期 {target}，实际 {actual}")
     if payload.get("dataset") != "tp5":
         raise RuntimeError(f"egasp.exe 自检未通过：数据集预期 tp5，实际 {payload.get('dataset')!r}")
+    table = subprocess.run(
+        [str(executable), "25"],
+        cwd=work,
+        text=True,
+        errors="replace",
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    if table.returncode != 0 or "1064.70" not in table.stdout:
+        raise RuntimeError(f"egasp.exe 表格输出自检未通过：rc={table.returncode}，stdout={table.stdout[:200]!r}")
 
 
 def verify_failures(probe: Path, output: Path) -> None:

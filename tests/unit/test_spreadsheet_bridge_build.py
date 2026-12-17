@@ -59,3 +59,68 @@ def test_matching_distribution_is_returned(tmp_path, monkeypatch) -> None:
     _fake_distributions(monkeypatch, [dist])
     entry = {"name": "rich", "version": "15.0.0", "marker": 'sys_platform == "win32"'}
     assert build.resolve_locked_distribution(entry, tmp_path) is dist
+
+
+def _fake_distribution(tmp_path: Path, name: str, files: list[str]) -> SimpleNamespace:
+    root = tmp_path / "source"
+    for relative in files:
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x", encoding="utf-8")
+    return SimpleNamespace(
+        metadata={"Name": name},
+        files=files,
+        locate_file=lambda entry: root / entry,
+    )
+
+
+def test_skipped_distributions_are_not_copied(tmp_path) -> None:
+    for name, relative in (
+        ("rich", "rich/__init__.py"),
+        ("pygments", "pygments/__init__.py"),
+        ("markdown-it-py", "markdown_it/__init__.py"),
+        ("mdurl", "mdurl/__init__.py"),
+    ):
+        destination = tmp_path / f"out-{name}"
+        destination.mkdir()
+        build.copy_distribution(_fake_distribution(tmp_path, name, [relative]), destination)
+        copied = destination / relative
+        assert copied.exists() is (name == "rich")
+
+
+def test_numpy_dev_and_unused_parts_are_not_copied(tmp_path) -> None:
+    files = [
+        "numpy/__init__.py",
+        "numpy/__init__.pyi",
+        "numpy/_core/_multiarray_umath.cp315-win_amd64.pyd",
+        "numpy/_core/tests/test_core.py",
+        "numpy/_core/include/numpy/arrayobject.h",
+        "numpy/typing/__init__.py",
+        "numpy/testing/__init__.py",
+        "numpy/f2py/__init__.py",
+        "numpy/random/__init__.py",
+        "numpy/polynomial/__init__.py",
+        "numpy/fft/__init__.py",
+        "numpy/ma/__init__.py",
+    ]
+    destination = tmp_path / "out"
+    destination.mkdir()
+    build.copy_distribution(_fake_distribution(tmp_path, "numpy", files), destination)
+    copied = {path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()}
+    assert copied == {
+        "numpy/__init__.py",
+        "numpy/_core/_multiarray_umath.cp315-win_amd64.pyd",
+    }
+
+
+def test_runtime_members_keep_required_files_and_drop_unused_extensions() -> None:
+    members = [
+        "python315.dll",
+        "python315.zip",
+        "python.exe",
+        "sqlite3.dll",
+        "libcrypto-3.dll",
+        "_ssl.pyd",
+        "vcruntime140.dll",
+    ]
+    assert build.runtime_members(members) == ["python315.dll", "python315.zip", "vcruntime140.dll"]
