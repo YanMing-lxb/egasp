@@ -367,7 +367,7 @@ def build_cli(compiler: str, output: Path) -> None:
         timeout=30,
         check=False,
     )
-    if table.returncode != 0 or "1064.70" not in table.stdout:
+    if table.returncode != 0 or "1064.73" not in table.stdout:
         raise RuntimeError(f"egasp.exe 表格输出自检未通过：rc={table.returncode}，stdout={table.stdout[:200]!r}")
 
 
