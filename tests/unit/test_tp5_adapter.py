@@ -14,8 +14,11 @@ def test_metadata_and_names():
     assert rt.metadata["schema"] == "runtime_table/4"
     assert rt.metadata["version"] == "0.1.15"
     assert rt.metadata["h_reference_c"] == 25.0
-    assert rt.property_names == ("rho", "mu", "cp", "k", "h")
+    assert rt.property_names == ("rho", "mu", "cp", "k", "h", "s")
     assert rt.property("mu").shape == (21, 176)
+    assert rt.property("s").shape == (21, 176)
+    assert rt.at(50.0, 25.0)["s"] == pytest.approx(-289.31883)
+    assert rt.quality(50.0, 25.0, "s") == "limited"
 
 
 def test_mass_volume_roundtrip():
@@ -110,3 +113,4 @@ def test_at_many_masks_phase_invalid_nodes():
     assert np.isfinite(values["rho"][0])
     assert np.isnan(values["rho"][1])
     assert np.isnan(values["h"][1])
+    assert np.isnan(values["s"][1])

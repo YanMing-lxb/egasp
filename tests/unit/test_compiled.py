@@ -26,11 +26,12 @@ def cm50() -> CompiledMixture:
 
 
 def test_names_shape_and_readonly(cm50: CompiledMixture) -> None:
-    assert cm50.property_names == ("rho", "mu", "cp", "k", "h")
-    assert cm50.table.shape == (5, 176)
+    assert cm50.property_names == ("rho", "mu", "cp", "k", "h", "s")
+    assert cm50.table.shape == (6, 176)
     assert not cm50.table.flags.writeable
-    assert cm50.quality.shape == (5, 176)
+    assert cm50.quality.shape == (6, 176)
     assert not cm50.quality.flags.writeable
+    assert cm50.valid.shape == (6, 176)
 
 
 def test_lru_cache_identity() -> None:
@@ -47,9 +48,9 @@ def test_clear_runtime_cache_rebuilds() -> None:
 
 
 def test_evaluate_shapes(cm50: CompiledMixture) -> None:
-    assert cm50.evaluate(25.0).shape == (5,)
-    assert cm50.evaluate(np.array([0.0, 25.0, 50.0])).shape == (5, 3)
-    assert cm50.evaluate(np.array([[0.0, 25.0], [50.0, 80.0]])).shape == (5, 2, 2)
+    assert cm50.evaluate(25.0).shape == (6,)
+    assert cm50.evaluate(np.array([0.0, 25.0, 50.0])).shape == (6, 3)
+    assert cm50.evaluate(np.array([[0.0, 25.0], [50.0, 80.0]])).shape == (6, 2, 2)
     values = dict(zip(cm50.property_names, cm50.evaluate(25.0), strict=False))
     assert values["rho"] == pytest.approx(1064.7333959645464)
     assert values["mu"] == pytest.approx(0.0034544592237238047)
@@ -57,9 +58,10 @@ def test_evaluate_shapes(cm50: CompiledMixture) -> None:
     # 总表 h 为 T0=25 °C 离线绝对基准 h0（非 0 °C 显热增量）。
     assert np.isfinite(values["h"])
     assert values["h"] == pytest.approx(-187512.959)
+    assert values["s"] == pytest.approx(-289.31883)
 
 
-@pytest.mark.parametrize("prop", ["rho", "mu", "cp", "k", "h"])
+@pytest.mark.parametrize("prop", ["rho", "mu", "cp", "k", "h", "s"])
 def test_single_property_methods(cm50: CompiledMixture, prop: str) -> None:
     scalar = getattr(cm50, prop)(25.0)
     array = getattr(cm50, prop)(np.array([10.0, 25.0, 50.0]))
@@ -113,14 +115,23 @@ def test_egasp_prop_array_and_kelvin(eg: EGASP) -> None:
 
 
 def test_egasp_props_tuple(eg: EGASP) -> None:
-    mass, volume, freezing, boiling, rho, cp, k, mu, h = eg.props(25.0, "volume", 0.5)
+    mass, volume, freezing, boiling, rho, cp, k, mu, h, s = eg.props(25.0, "volume", 0.5)
     assert mass == pytest.approx(0.5272704841435676)
     assert volume == pytest.approx(0.5)
     assert freezing == pytest.approx(-37.491)
     assert boiling == pytest.approx(107.636)
-    assert (rho, cp, k, mu, h) == pytest.approx(
-        (1064.7333959645464, 3368.830673953867, 0.3849307978678482, 0.0034544592237238047, -187512.959)
+    assert (rho, cp, k, mu, h, s) == pytest.approx(
+        (
+            1064.7333959645464,
+            3368.830673953867,
+            0.3849307978678482,
+            0.0034544592237238047,
+            -187512.959,
+            -289.31883,
+        )
     )
+    assert eg.prop(25.0, 0.5, "s") == pytest.approx(-289.31883)
+    assert eg.prop(25.0, 0.5, "entropy") == pytest.approx(-289.31883)
 
 
 def test_phase_invalid_returns_nan() -> None:

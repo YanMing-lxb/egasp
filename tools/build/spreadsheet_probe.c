@@ -21,7 +21,7 @@ int wmain(int argc, wchar_t **argv)
     }
     version_fn version = (version_fn)GetProcAddress(library, "egasp_abi_version");
     query_fn query = (query_fn)GetProcAddress(library, "egasp_query");
-    if (!version || !query || version() != 2) {
+    if (!version || !query || version() != 3) {
         fputs("ABI unavailable\n", stderr);
         return 3;
     }
@@ -54,6 +54,10 @@ int wmain(int argc, wchar_t **argv)
     if (query(1, 1, 0.0, 101.0, 1, &value) != 4 || fabs(value - 123.0) > 1e-12) {
         fputs("Phase-invalid cell did not return NOT_AVAILABLE\n", stderr);
         return 8;
+    }
+    if (query(10, 1, 0.5, 25.0, 1, &value) != 1 || fabs(value + 289.31883) > 1e-9) {
+        fprintf(stderr, "Unexpected entropy: value=%.12g\n", value);
+        return 9;
     }
     return 0;
 }

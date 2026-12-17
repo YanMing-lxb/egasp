@@ -34,8 +34,11 @@ def test_sr1_metadata_and_contract():
     assert rt.metadata["version"] == "0.1.4"
     assert rt.metadata["dataset"]["id"] == "egw.sr1"
     assert rt.metadata["h_reference_c"] == 25.0
-    assert rt.property_names == ("rho", "mu", "cp", "k", "h")
+    assert rt.property_names == ("rho", "mu", "cp", "k", "h", "s")
     assert rt.property("rho").shape == (21, 176)
+    assert rt.property("s").shape == (21, 176)
+    assert rt.at(50.0, 25.0)["s"] == pytest.approx(-289.31883)
+    assert rt.quality_envelope("s").shape == (21, 2)
     assert rt.metadata["arrays"]["values"]["shape"] == [21, 5, 176]
 
 
@@ -48,6 +51,7 @@ def test_sr1_50_vol_values_and_h_zero():
     assert at["k"] == pytest.approx(0.37)
     # 总表 h 为 T0=25 °C 离线绝对基准 h0。
     assert at["h"] == pytest.approx(-187512.959)
+    assert at["s"] == pytest.approx(-289.31883)
 
 
 def test_sr1_90_vol_endpoint_and_temperature_bounds():
@@ -138,7 +142,8 @@ def test_compile_mixture_dataset_selection():
     sr1 = compile_sr1_mixture(50.0)
     assert tp5.dataset == "tp5"
     assert sr1.dataset == "sr1"
-    assert tp5.table.shape == sr1.table.shape == (5, 176)
+    assert tp5.table.shape == sr1.table.shape == (6, 176)
+    assert sr1.s(25.0) == pytest.approx(-289.31883)
     assert dict(zip(sr1.property_names, sr1.evaluate(25.0), strict=False))["rho"] == pytest.approx(1071.11)
     assert compile_mixture(50.0) is tp5
     assert compile_mixture(50.0, "sr1") is sr1

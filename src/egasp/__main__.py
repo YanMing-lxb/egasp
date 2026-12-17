@@ -44,6 +44,7 @@ _DISPLAY: dict[str, tuple[str, str]] = {
     "rho": ("密度", "kg/m³"),
     "cp": ("比热容", "J/kg·K"),
     "h": ("焓值", "J/kg"),
+    "s": ("熵值", "J/kg·K"),
     "k": ("导热系数", "W/m·K"),
     "mu": ("动力粘度", "Pa·s"),
 }
@@ -54,7 +55,7 @@ _SINGLE_ROWS: list[tuple[str, str]] = [
     ("volume", "cp"),
     ("freezing", "k"),
     ("boiling", "mu"),
-    ("h", ""),
+    ("h", "s"),
 ]
 
 # 单温度表按物性选择展示精度，避免 k、质量/体积分数被统一 .2f 截断
@@ -68,6 +69,7 @@ _SINGLE_FORMATS: dict[str, str] = {
     "k": ".4f",
     "mu": ".4e",
     "h": ".2f",
+    "s": ".2f",
 }
 
 # 保留足够小数位以消除浮点尾差，同时维持黏度等小量级字段的有效数字
@@ -80,6 +82,7 @@ _MULTI_COLS: list[tuple[str, str]] = [
     ("k", ".4f"),
     ("mu", ".4e"),
     ("h", ".2f"),
+    ("s", ".2f"),
 ]
 
 _TEMP_UNIT_SUFFIX = {"C": "°C", "K": "K"}
@@ -172,7 +175,7 @@ def print_single_table(result: dict[str, Any], unit: str) -> None:
             table.add_row(left_label, left_unit, left_value, "", "", "")
 
     console.print(table)
-    console.print("[dim]注：焓值为相对参考值，同一浓度下可取焓差计算吸放热量。[/dim]")
+    console.print("[dim]注：焓值与熵值为相对参考值（25 °C 基准），同一浓度下可取焓差/熵差计算吸放热与熵变。[/dim]")
 
 
 def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit: str) -> None:
@@ -250,6 +253,7 @@ def _build_payload(
                 "h": _clean(res["h"]),
                 "k": _clean(res["k"]),
                 "mu": _clean(res["mu"]),
+                "s": _clean(res["s"]),
             }
         )
     return {
@@ -273,7 +277,7 @@ def _build_payload(
 def _query_one(eg: EGASP, temp: float, query_type: str, conc: float, unit: str) -> dict[str, Any]:
     """单次查询并组装结果字典。"""
     logger.debug("物性查询，浓度类型=%s，浓度分数=%g，温度=%g %s", query_type, conc, temp, unit)
-    mass, volume, freezing, boiling, rho, cp, k, mu, h = eg.props(temp, query_type, conc, temp_unit=unit)
+    mass, volume, freezing, boiling, rho, cp, k, mu, h, s = eg.props(temp, query_type, conc, temp_unit=unit)
     return {
         "temp": temp,
         "mass": mass,
@@ -285,6 +289,7 @@ def _query_one(eg: EGASP, temp: float, query_type: str, conc: float, unit: str) 
         "k": k,
         "mu": mu,
         "h": h,
+        "s": s,
     }
 
 
@@ -297,7 +302,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="egasp",
         description=(
-            "[i]乙二醇水溶液物性查询：密度/比热容/焓/导热系数/动力粘度，附冰点、沸点。[/]\n"
+            "[i]乙二醇水溶液物性查询：密度/比热容/焓/熵/导热系数/动力粘度，附冰点、沸点。[/]\n"
             "[i]体积/质量浓度 0~1，温度 -50~125°C；默认数据源 EGW-TP5，可选 SR-1。[/]"
         ),
         formatter_class=RawDescriptionRichHelpFormatter,

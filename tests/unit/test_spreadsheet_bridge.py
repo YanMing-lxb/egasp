@@ -68,7 +68,7 @@ def test_reference_density_and_temperature_precision():
     assert value != _value(0.5, "rho", 25)
 
 
-@pytest.mark.parametrize(("prop", "fraction", "temp"), [(1, 0.0, 101.0), (5, 0.0, 101.0), (2, 0.0, 102.0)])
+@pytest.mark.parametrize(("prop", "fraction", "temp"), [(1, 0.0, 101.0), (5, 0.0, 101.0), (2, 0.0, 102.0), (10, 0.0, 101.0)])
 def test_phase_invalid_cell_returns_not_available(prop, fraction, temp):
     """相态无效格不能以 SUCCESS + NaN 穿透到 Excel/VBA，必须映射为 #N/A。"""
     assert evaluate_property(prop, 1, fraction, temp, 1) == (NOT_AVAILABLE, None)
@@ -78,8 +78,10 @@ def test_phase_invalid_cell_returns_not_available(prop, fraction, temp):
 @pytest.mark.parametrize("temperature", [0, 25, 27.5, 105])
 @pytest.mark.parametrize(("unit", "offset"), [(1, 0), (2, 273.15)])
 def test_all_properties_against_python(kind, fraction, temperature, unit, offset):
-    mass, volume, freezing, boiling, rho, cp, k, mu, h = props(temperature, "volume" if kind == 1 else "mass", fraction)
-    reference = (rho, cp, h, k, mu, freezing + offset, boiling + offset, mass, volume)
+    mass, volume, freezing, boiling, rho, cp, k, mu, h, s = props(
+        temperature, "volume" if kind == 1 else "mass", fraction
+    )
+    reference = (rho, cp, h, k, mu, freezing + offset, boiling + offset, mass, volume, s)
     for prop, expected in enumerate(reference, start=1):
         status, value = evaluate_property(prop, kind, fraction, temperature + offset, unit)
         assert status == SUCCESS
@@ -91,7 +93,9 @@ def test_property_ranges_and_invalid_property_number():
     assert evaluate_property(1, 1, 0.8, 238.15, 2)[0] == SUCCESS
     assert evaluate_property(4, 1, 0.8, -30, 1) == (SUCCESS, _value(0.8, "k", -30))
     assert evaluate_property(6, 1, 0.5, 187.15, 2)[0] == OUT_OF_RANGE
-    assert evaluate_property(10, 1, 0.5, 25, 1) == (INVALID_ARGUMENT, None)
+    assert evaluate_property(10, 1, 0.5, 25, 1) == (SUCCESS, _value(0.5, "s", 25))
+    assert evaluate_property(10, 2, 0.5272704841435676, 25, 1)[1] == pytest.approx(-289.31883)
+    assert evaluate_property(11, 1, 0.5, 25, 1) == (INVALID_ARGUMENT, None)
     assert evaluate_property(1, 1, 0.5, 25, 0) == (INVALID_ARGUMENT, None)
 
 

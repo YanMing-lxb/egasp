@@ -7,13 +7,14 @@ from egasp.compiled import compile_tp5_mixture
 from egasp.exceptions import EGASPError, InvalidInputError, PropertyOutOfRangeError
 from egasp.validate import TEMP_MAX, TEMP_MIN, clamp_or_raise, validate_concentration
 
-ABI_VERSION = 2
+ABI_VERSION = 3
 SUCCESS = 1
 INVALID_ARGUMENT = 2
 OUT_OF_RANGE = 3
 NOT_AVAILABLE = 4
 INTERNAL_ERROR = 5
-THERMAL_PROPERTIES = ("rho", "cp", "h", "k", "mu")
+THERMAL_PROPERTIES = ("rho", "cp", "h", "k", "mu", "s")
+_THERMAL_BY_ID = {1: "rho", 2: "cp", 3: "h", 4: "k", 5: "mu", 10: "s"}
 
 
 def evaluate_property(
@@ -24,14 +25,16 @@ def evaluate_property(
     unit: int,
 ) -> tuple[int, float | None]:
     """验证表格 ABI 输入并复用 Python 标量内核。"""
-    if not 1 <= prop <= 9 or basis not in (1, 2) or unit not in (1, 2) or not isfinite(fraction):
+    if prop not in _THERMAL_BY_ID and not 6 <= prop <= 9:
+        return INVALID_ARGUMENT, None
+    if basis not in (1, 2) or unit not in (1, 2) or not isfinite(fraction):
         return INVALID_ARGUMENT, None
 
     try:
         offset = 273.15 if unit == 2 else 0.0
         clamp_or_raise(temperature, TEMP_MIN + offset, TEMP_MAX + offset, param="温度")
         query_type = "volume" if basis == 1 else "mass"
-        if prop >= 6:
+        if 6 <= prop <= 9:
             # 冰沸点 / 质量↔体积换算全部来自 TP5
             mass, volume, freezing, boiling = fb_props(fraction, query_type)
             value = (freezing, boiling, mass, volume)[prop - 6]
@@ -45,7 +48,7 @@ def evaluate_property(
         validate_concentration(fraction)
         mixture = compile_tp5_mixture(fraction * 100.0)
         values = dict(zip(mixture.property_names, mixture.evaluate(temperature - offset), strict=False))
-        value = float(values[THERMAL_PROPERTIES[prop - 1]])
+        value = float(values[_THERMAL_BY_ID[prop]])
         return (SUCCESS, value) if isfinite(value) else (NOT_AVAILABLE, None)
     except InvalidInputError:
         return INVALID_ARGUMENT, None

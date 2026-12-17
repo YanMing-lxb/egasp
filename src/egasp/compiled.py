@@ -1,7 +1,8 @@
 """egasp 物性内核 — TP5 / SR-1 固定浓度表。
 
-两个数据源共享同一套运行时数组契约：``(浓度, 5, 温度)``，物性顺序由
-``property_names`` 给出，调用方按名取值。默认数据源是 EGW-TP5。
+两个数据源共享同一套运行时数组契约：``(浓度, 5, 温度)`` 的 ``values`` 加上
+独立的 ``(浓度, 温度)`` 熵表 ``s``；对外统一暴露六项 ``property_names``，
+调用方按名取值。默认数据源是 EGW-TP5。
 """
 
 from __future__ import annotations
@@ -77,10 +78,10 @@ class CompiledMixture:
     vol_pct: float
     property_names: tuple[str, ...]
     T_C: np.ndarray
-    table: np.ndarray  # (5, 176)，按 property_names 排列
-    quality: np.ndarray  # (5, 176) int8
+    table: np.ndarray  # (N, 176)，按 property_names 排列（默认 6 项：rho/mu/cp/k/h/s）
+    quality: np.ndarray  # (N, 176) int8
     phase: np.ndarray  # (176,) int8
-    valid: np.ndarray  # (5, 176) bool，相邻两浓度列保守有效掩码
+    valid: np.ndarray  # (N, 176) bool，相邻两浓度列保守有效掩码
     _name_index: dict[str, int]  # property_names 到行号的缓存映射
 
     def evaluate(self, T: float | np.ndarray) -> np.ndarray:
@@ -124,6 +125,9 @@ class CompiledMixture:
     def h(self, T: float | np.ndarray) -> float | np.ndarray:
         return self._one("h", T)
 
+    def s(self, T: float | np.ndarray) -> float | np.ndarray:
+        return self._one("s", T)
+
     def _one(self, name: str, T: float | np.ndarray) -> float | np.ndarray:
         values = dict(zip(self.property_names, self.evaluate(T), strict=False))[name]
         return float(values) if np.ndim(values) == 0 else values
@@ -156,19 +160,15 @@ def _compile_cached(dataset: str, vol_pct: float) -> CompiledMixture:
     names = runtime.property_names
     # 直接取相邻两浓度列的源表行，避免 property() 整行拷贝后只留两行。
     table = np.empty((len(names), len(runtime.T_C)), dtype=np.float64)
-    for _name, k in runtime._index.items():  # noqa: SLF001
-        table[k] = (1.0 - f) * runtime._values[i0, k, :] + f * runtime._values[i1, k, :]  # noqa: SLF001
     quality_rows = []
     valid_rows = []
-    for name in names:
-        if name == "h":
-            # h 走 thermo 第 0 列。
-            quality_rows.append(np.maximum(runtime._thermo_quality[i0, :, 0], runtime._thermo_quality[i1, :, 0]))  # noqa: SLF001
-            valid_rows.append(runtime._thermo_valid[i0, :, 0] & runtime._thermo_valid[i1, :, 0])  # noqa: SLF001
-        else:
-            k = runtime._index[name]  # noqa: SLF001
-            quality_rows.append(np.maximum(runtime._quality[i0, :, k], runtime._quality[i1, :, k]))  # noqa: SLF001
-            valid_rows.append(runtime._valid[i0, :, k] & runtime._valid[i1, :, k])  # noqa: SLF001
+    for k, name in enumerate(names):
+        surface = runtime._surface(name)  # noqa: SLF001
+        table[k] = (1.0 - f) * surface[i0, :] + f * surface[i1, :]
+        prop_quality = runtime._prop_quality(name)  # noqa: SLF001
+        prop_valid = runtime._prop_valid(name)  # noqa: SLF001
+        quality_rows.append(np.maximum(prop_quality[i0, :], prop_quality[i1, :]))
+        valid_rows.append(prop_valid[i0, :] & prop_valid[i1, :])
     quality = np.stack(quality_rows, axis=0)
     valid = np.stack(valid_rows, axis=0)
     phase = np.maximum(runtime._phase[i0], runtime._phase[i1])  # noqa: SLF001

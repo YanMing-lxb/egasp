@@ -63,7 +63,7 @@ def test_fb_props_out_of_range_mass_raises() -> None:
 def test_props_baseline_25c_50vol() -> None:
     """props 一次性返回基准锁定（回归值，非独立物理验证）。"""
     eg = EGASP()
-    mass, volume, freezing, boiling, rho, cp, k, mu, h = eg.props(25.0, "volume", 0.5)
+    mass, volume, freezing, boiling, rho, cp, k, mu, h, s = eg.props(25.0, "volume", 0.5)
     assert mass == pytest.approx(0.5272704841435676)
     assert volume == pytest.approx(0.5)
     assert freezing == pytest.approx(-37.491)
@@ -74,6 +74,8 @@ def test_props_baseline_25c_50vol() -> None:
     assert mu == pytest.approx(0.0034544592237238047)
     # 总表 h 为 T0=25 °C 离线绝对基准 h0 + 显热 + 离线校正；回归锁定值（非独立物理验证）。
     assert h == pytest.approx(-187512.959)
+    # s 以 25 °C 离线绝对基准 s0 为零点；回归锁定值（非独立物理验证）。
+    assert s == pytest.approx(-289.31883)
 
 
 def test_fb_props_mass_non_finite_volume_raises(monkeypatch: pytest.MonkeyPatch) -> None:

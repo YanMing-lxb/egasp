@@ -1,7 +1,8 @@
 """固定浓度运行时数据包的共享适配层。
 
-TP5 与 SR-1 的数组契约相同（21 × 5 × 176、按 ``property_names`` 取名），
-差异只在包名、版本标签和元数据；索引、插值、质量/相态查询都收敛到这里。
+TP5 与 SR-1 的数组契约相同（21 × 5 × 176 的 ``values`` 加独立的 ``s`` 数组；
+对外统一按 ``property_names`` 六项取名），差异只在包名、版本标签和元数据；
+索引、插值、质量/相态查询都收敛到这里。
 """
 
 from __future__ import annotations
@@ -16,7 +17,9 @@ from egasp.data import _runtime_core as core
 from egasp.exceptions import InvalidInputError, RuntimeDataError
 from egasp.validate import check_finite
 
-_EXPECTED_PROPERTIES = ("rho", "mu", "cp", "k", "h")
+_RAW_PROPERTIES = ("rho", "mu", "cp", "k", "h")
+_EXPOSED_PROPERTIES = _RAW_PROPERTIES + ("s",)
+_THERMO_COLUMNS = {"h": 0, "s": 1}
 
 # 环境基准参考温度（与 metadata/model 的 h_reference_c / s_reference_c 对齐）。
 _T0_C = 25.0
@@ -85,7 +88,7 @@ class RuntimeAdapter:
             self.vol_pct = np.array(data["vol_pct"], dtype=np.float64)
             self.mass_pct = np.array(data["mass_pct"], dtype=np.float64)
             self.T_C = np.array(data["T_C"], dtype=np.float64)
-            self.property_names = tuple(str(x) for x in data["property_names"])
+            self._raw_property_names = tuple(str(x) for x in data["property_names"])
             self._values = np.array(data["values"], dtype=np.float64)
             self._s = np.array(data["s"], dtype=np.float64)
             self._phase = np.array(data["phase_status"], dtype=np.int8)
@@ -105,8 +108,9 @@ class RuntimeAdapter:
             raise ValueError("model.phase_surface length mismatch")
         if len(self.vol_pct) < 2 or len(self.T_C) < 2:
             raise ValueError("runtime grids require at least two nodes")
-        if self.property_names != _EXPECTED_PROPERTIES:
-            raise ValueError(f"property_names mismatch: {self.property_names} != {_EXPECTED_PROPERTIES}")
+        if self._raw_property_names != _RAW_PROPERTIES:
+            raise ValueError(f"property_names mismatch: {self._raw_property_names} != {_RAW_PROPERTIES}")
+        self.property_names = _EXPOSED_PROPERTIES
         n_vol = len(self.vol_pct)
         n_t = len(self.T_C)
         self._require_shape("vol_pct", self.vol_pct, (n_vol,))
@@ -120,14 +124,14 @@ class RuntimeAdapter:
             raise ValueError("T_C must be finite and strictly increasing")
         if not np.all(np.diff(self.vol_pct) > 0):
             raise ValueError("vol_pct must be strictly increasing")
-        self._require_shape("values", self._values, (n_vol, len(self.property_names), n_t))
+        self._require_shape("values", self._values, (n_vol, len(self._raw_property_names), n_t))
         self._require_shape("s", self._s, (n_vol, n_t))
         self._require_shape("phase_status", self._phase, (n_vol, n_t))
         self._require_shape("property_valid", self._valid, (n_vol, n_t, 4))
         self._require_shape("quality_class", self._quality, (n_vol, n_t, 4))
         self._require_shape("thermo_valid", self._thermo_valid, (n_vol, n_t, 2))
         self._require_shape("thermo_quality_class", self._thermo_quality, (n_vol, n_t, 2))
-        self._index = {name: i for i, name in enumerate(self.property_names)}
+        self._index = {name: i for i, name in enumerate(self._raw_property_names)}
         legend = self.metadata.get("quality_class_legend")
         if not isinstance(legend, dict) or not legend:
             raise ValueError("metadata.quality_class_legend must be a non-empty mapping")
@@ -216,17 +220,36 @@ class RuntimeAdapter:
             raise ValueError(f"T {value} outside [{self.T_C[0]}, {self.T_C[-1]}]")
         return int(np.argmin(np.abs(self.T_C - value)))
 
-    def property(self, name: str) -> np.ndarray:
-        """返回 (21, 176) 的指定物性数组，按 property_names 取名。"""
-        if name not in self._index:
+    def _require_property(self, name: str) -> None:
+        if name not in _EXPOSED_PROPERTIES:
             raise KeyError(f"unknown property {name!r}; expected one of {self.property_names}")
-        return self._values[:, self._index[name], :].copy()
+
+    def _surface(self, name: str) -> np.ndarray:
+        """返回指定物性的 (n_vol, n_t) 原始表面；熵存放在独立的 ``s`` 数组。"""
+        self._require_property(name)
+        if name == "s":
+            return self._s
+        return self._values[:, self._index[name], :]
+
+    def property(self, name: str) -> np.ndarray:
+        """返回 (21, 176) 的指定物性数组，按 property_names（含 ``s``）取名。"""
+        return self._surface(name).copy()
 
     def _prop_valid(self, name: str) -> np.ndarray:
-        """返回 (n_vol, n_t) 物性有效布尔；h 走热焓有效列，其余走 property_valid。"""
-        if name == "h":
-            return self._thermo_valid[:, :, 0]
+        """返回 (n_vol, n_t) 物性有效布尔；h/s 走 thermo 有效列，其余走 property_valid。"""
+        self._require_property(name)
+        thermo_column = _THERMO_COLUMNS.get(name)
+        if thermo_column is not None:
+            return self._thermo_valid[:, :, thermo_column]
         return self._valid[:, :, self._index[name]]
+
+    def _prop_quality(self, name: str) -> np.ndarray:
+        """返回 (n_vol, n_t) 物性分级代码；h/s 走 thermo 分级列，其余走 quality_class。"""
+        self._require_property(name)
+        thermo_column = _THERMO_COLUMNS.get(name)
+        if thermo_column is not None:
+            return self._thermo_quality[:, :, thermo_column]
+        return self._quality[:, :, self._index[name]]
 
     def _node_valid(self, name: str, i0: int, i1: int, j: int) -> bool:
         """相邻两浓度列在节点 j 处都有效时才保守判为有效。"""
@@ -234,7 +257,7 @@ class RuntimeAdapter:
         return bool(valid[i0, j] and valid[i1, j])
 
     def at(self, vol_pct: float, T: float) -> dict[str, float]:
-        """任意体积分数的五物性；先跨浓度线性插值，再在 1 °C 网格内插值。
+        """任意体积分数的六物性；先跨浓度线性插值，再在 1 °C 网格内插值。
 
         相态无效或物性无效格返回 NaN，不依赖源表数值是否填了哨兵值。
         """
@@ -245,14 +268,15 @@ class RuntimeAdapter:
         j = int(np.argmin(np.abs(self.T_C - temp)))
         phase_ok = bool(self._phase[i0, j] == 0 and self._phase[i1, j] == 0)
         out = {}
-        for name, k in self._index.items():
-            y = (1.0 - f) * self._values[i0, k, :] + f * self._values[i1, k, :]
+        for name in self.property_names:
+            surface = self._surface(name)
+            y = (1.0 - f) * surface[i0, :] + f * surface[i1, :]
             value = float(np.interp(temp, self.T_C, y))
             out[name] = value if (phase_ok and self._node_valid(name, i0, i1, j)) else float("nan")
         return out
 
     def at_many(self, vol_pct: float, T: np.ndarray) -> dict[str, np.ndarray]:
-        """任意体积分数、批量温度的五物性；返回 dict[str, ndarray]。
+        """任意体积分数、批量温度的六物性；返回 dict[str, ndarray]。
 
         无效温度节点按相邻两浓度列保守掩码置 NaN。
         """
@@ -268,8 +292,9 @@ class RuntimeAdapter:
         phase_ok = (self._phase[i0, :] == 0) & (self._phase[i1, :] == 0)
         j = np.clip(np.argmin(np.abs(self.T_C[None, :] - t[:, None]), axis=1), 0, len(self.T_C) - 1)
         out = {}
-        for name, k in self._index.items():
-            y = (1.0 - f) * self._values[i0, k, :] + f * self._values[i1, k, :]
+        for name in self.property_names:
+            surface = self._surface(name)
+            y = (1.0 - f) * surface[i0, :] + f * surface[i1, :]
             raw = np.interp(t, self.T_C, y)
             valid = self._prop_valid(name)
             node_ok = (valid[i0, :] & valid[i1, :]) & phase_ok
@@ -278,14 +303,18 @@ class RuntimeAdapter:
 
     def quality(self, vol_pct: float, T: float, prop: str) -> str:
         """返回指定物性在最近温度节点的质量分级名称；跨浓度取较差档。"""
-        if prop not in self._index:
-            raise KeyError(prop)
+        self._require_property(prop)
         i0, i1, _f = self._vol_bracket(vol_pct)
         j = self._t_index(T)
-        if prop == "h":
-            code = max(int(self._thermo_quality[i0, j, 0]), int(self._thermo_quality[i1, j, 0]))
+        thermo_column = _THERMO_COLUMNS.get(prop)
+        if thermo_column is not None:
+            code = max(
+                int(self._thermo_quality[i0, j, thermo_column]),
+                int(self._thermo_quality[i1, j, thermo_column]),
+            )
         else:
-            code = max(int(self._quality[i0, j, self._index[prop]]), int(self._quality[i1, j, self._index[prop]]))
+            column = self._index[prop]
+            code = max(int(self._quality[i0, j, column]), int(self._quality[i1, j, column]))
         return self._quality_name.get(code, "unknown")
 
     def phase(self, vol_pct: float, T: float) -> str:
@@ -301,14 +330,14 @@ class RuntimeAdapter:
 
         不落盘；``max_class`` 可取 supported/limited/extrapolated。
         """
-        if prop not in self._index:
-            raise KeyError(prop)
+        self._require_property(prop)
         limit = self.metadata.get("quality_class_legend", {}).get(max_class)
         if limit is None:
             raise KeyError(f"unknown quality class {max_class!r}")
-        if prop == "h":
-            quality = self._thermo_quality[:, :, 0]
-            valid = self._thermo_valid[:, :, 0]
+        thermo_column = _THERMO_COLUMNS.get(prop)
+        if thermo_column is not None:
+            quality = self._thermo_quality[:, :, thermo_column]
+            valid = self._thermo_valid[:, :, thermo_column]
         else:
             quality = self._quality[:, :, self._index[prop]]
             valid = self._valid[:, :, self._index[prop]]

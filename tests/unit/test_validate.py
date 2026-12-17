@@ -27,9 +27,11 @@ def test_normalize_query_type_empty_uses_default() -> None:
     assert normalize_query_type("", "mass") == "mass"
 
 
-@pytest.mark.parametrize("raw", [" RHO ", "Rho", "rho"])
-def test_validate_prop_key_normalizes(raw: str) -> None:
-    assert validate_prop_key(raw) == "rho"
+@pytest.mark.parametrize(
+    ("raw", "expected"), [(" RHO ", "rho"), ("Rho", "rho"), ("rho", "rho"), ("s", "s"), ("ENTROPY", "s")]
+)
+def test_validate_prop_key_normalizes(raw: str, expected: str) -> None:
+    assert validate_prop_key(raw) == expected
 
 
 def test_invalid_keys_raise() -> None:

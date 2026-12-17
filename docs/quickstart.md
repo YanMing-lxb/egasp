@@ -1,6 +1,6 @@
 # 快速入门
 
-EGASP 查询乙二醇水溶液的密度、比热容、焓、导热系数、动力黏度以及冰点、沸点，并支持质量分数和体积分数互换。
+EGASP 查询乙二醇水溶液的密度、比热容、焓、熵值、导热系数、动力黏度以及冰点、沸点，并支持质量分数和体积分数互换。
 
 - **Excel / WPS** 用户从[安装指南](spreadsheet_setup.md)开始，公式见[工作表参考](spreadsheet_functions.md)。
 - **Python** 用户需要 Python 3.15 或更新版本。在 uv 项目中运行 `uv add egasp`。用本地 wheel 验证时，将参数换成 wheel 的文件路径。

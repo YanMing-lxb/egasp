@@ -32,6 +32,8 @@ _PROP_KEY_MAP: Final[dict[str, str]] = {
     "h": "h",
     "k": "k",
     "mu": "mu",
+    "s": "s",
+    "entropy": "s",
 }
 
 _TEMP_UNIT_MAP: Final[dict[str, str]] = {
@@ -60,7 +62,7 @@ def validate_prop_key(key: str) -> str:
     """规范化物性 key；非法值 raise InvalidInputError。"""
     raw = str(key).strip().lower()
     if raw not in _PROP_KEY_MAP:
-        raise InvalidInputError(f"无效物性参数 '{key}'，可选值: rho/cp/h/k/mu")
+        raise InvalidInputError(f"无效物性参数 '{key}'，可选值: rho/cp/h/k/mu/s（别名 entropy）")
     return _PROP_KEY_MAP[raw]
 
 

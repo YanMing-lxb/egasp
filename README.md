@@ -10,7 +10,7 @@
 ## 特性
 
 - **双数据源**：默认 `EGW-TP5 0.1.15`；`EGASP(dataset="sr1")` 或 `compile_mixture(..., "sr1")` 切换到 `EGW-SR1 0.1.4`。两者使用同一套运行时数组名、形状、dtype 和按名取物性接口；`nu/alpha/Pr` 不入包，按需由 `rho/mu/cp/k` 现算。
-- **按名取物性**：固定浓度表 `property_names` 明确为 `rho/mu/cp/k/h`，禁止位置索引。
+- **按名取物性**：固定浓度表 `property_names` 明确为 `rho/mu/cp/k/h/s`，禁止位置索引。
 - **双温度单位**：摄氏度 / 开尔文；`prop()` 在入口做单位换算。
 - **质量分级**：每个节点带 `supported/limited/extrapolated/no_data/not_applicable`，不做隐式区间推断。
 - **明确异常体系**：超范围、NaN/Inf、相态无效等输入抛出明确异常或返回 NaN，核心库不调用 `sys.exit`。

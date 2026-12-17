@@ -45,7 +45,7 @@ class EGASP:
         """按指定属性名查询；conc 为体积分数（0–1）。
 
         temp_unit="C"（默认，摄氏度）/ "K"（开尔文）指定 temp 的单位。
-        单位: mu 返回 Pa·s。超范围 raise PropertyOutOfRangeError；
+        单位: mu 返回 Pa·s，h 返回 J/kg，s 返回 J/(kg·K)。超范围 raise PropertyOutOfRangeError；
         NaN/Inf raise InvalidInputError。表外/相态无效格返回 NaN。
         """
         egp_key = validate_prop_key(egp_key)
@@ -74,10 +74,22 @@ class EGASP:
         query_type: str = "volume",
         query_value: float = 0.5,
         temp_unit: str = "C",
-    ) -> tuple[float | None, float | None, float | None, float | None, float, float, float, float, float]:
-        """一次性返回 (mass, volume, freezing, boiling, rho, cp, k, mu, h)。
+    ) -> tuple[
+        float | None,
+        float | None,
+        float | None,
+        float | None,
+        float,
+        float,
+        float,
+        float,
+        float,
+        float,
+    ]:
+        """一次性返回 (mass, volume, freezing, boiling, rho, cp, k, mu, h, s)。
 
         ``temp_unit`` 为 "C"（默认）/ "K"，决定温度输入以及冰点/沸点的输出单位。
+        h 的单位为 J/kg，s 的单位为 J/(kg·K)。
         """
         query_type = normalize_query_type(query_type)
         temp_unit = normalize_temp_unit(temp_unit)
@@ -104,6 +116,7 @@ class EGASP:
             float(values["k"]),
             float(values["mu"]),
             float(values["h"]),
+            float(values["s"]),
         )
 
     # -- fb_props ----------------------------------------------------------

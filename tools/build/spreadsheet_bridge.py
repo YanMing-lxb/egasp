@@ -214,6 +214,7 @@ def build_cli(compiler: str, output: Path) -> None:
         "k": 0.3849307978678482,
         "mu": 0.0034544592237238047,
         "h": -187512.959,
+        "s": -289.31883,
     }
     for name, target in expected_values.items():
         actual = record.get(name)

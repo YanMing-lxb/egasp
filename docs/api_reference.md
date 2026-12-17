@@ -9,13 +9,13 @@
 | `EGW-TP5`（默认） | `EGASP()`、`compile_tp5_mixture()`、`compile_mixture(..., "tp5")` | 21 × 176 网格，0–100 vol%，-50–125 °C |
 | `EGW-SR1` | `EGASP(dataset="sr1")`、`compile_mixture(..., "sr1")` | 同一套 21 × 176 数组；源表只覆盖 10–90 vol%、-35–125 °C，表外为 NaN；10/90 vol% 端点有 1e-3 vol% 吸附 |
 
-两个数据源使用相同的 `property_names = ("rho", "mu", "cp", "k", "h")`、数组形状、dtype、相态/质量编码和按名取物性接口。默认始终是 `tp5`。表格加载项 `EGASP.xlam` 固定使用 EGW-TP5，SR-1 仅通过 Python / CLI 的 `dataset="sr1"` 选择。
+两个数据源使用相同的 `property_names = ("rho", "mu", "cp", "k", "h", "s")`、数组形状、dtype、相态/质量编码和按名取物性接口。默认始终是 `tp5`。表格加载项 `EGASP.xlam` 固定使用 EGW-TP5，SR-1 仅通过 Python / CLI 的 `dataset="sr1"` 选择。
 
 ## 选择入口
 
 | 需要计算什么 | 使用 |
 |---|---|
-| 固定体积浓度下的密度、黏度、比热容、导热系数、焓 | `compile_mixture(vol_pct, dataset="tp5")` 后按 `property_names` 取 |
+| 固定体积浓度下的密度、黏度、比热容、导热系数、焓、熵值 | `compile_mixture(vol_pct, dataset="tp5")` 后按 `property_names` 取 |
 | 给定温度与质量分数或体积分数，一次查询全部结果 | `EGASP().props(query_temp, query_type, query_value)` |
 | 只查冰点、沸点，或换算质量分数与体积分数 | `fb_props(query, query_type, dataset="tp5")` |
 | 批量读取原始运行时数组、质量分级、相态 | `TP5Runtime()` 或 `SR1Runtime()` |
@@ -43,9 +43,9 @@ rho_arr = tp5.rho(temps)  # 一维数组
 | 成员 | 输入与返回 |
 |---|---|
 | `dataset` | `"tp5"` 或 `"sr1"` |
-| `property_names` | `("rho", "mu", "cp", "k", "h")` |
-| `evaluate(T)` | 标量返回 `(5,)`，一维数组返回 `(5, N)`；顺序按 `property_names`；温度超出 -50–125 °C 抛 `PropertyOutOfRangeError`，NaN/Inf 抛 `InvalidInputError` |
-| `rho(T)`、`mu(T)`、`cp(T)`、`k(T)`、`h(T)` | 标量返回 `float`，数组返回同长度数组 |
+| `property_names` | `("rho", "mu", "cp", "k", "h", "s")` |
+| `evaluate(T)` | 标量返回 `(6,)`，一维数组返回 `(6, N)`；顺序按 `property_names`；温度超出 -50–125 °C 抛 `PropertyOutOfRangeError`，NaN/Inf 抛 `InvalidInputError` |
+| `rho(T)`、`mu(T)`、`cp(T)`、`k(T)`、`h(T)`、`s(T)` | 标量返回 `float`，数组返回同长度数组 |
 | `property(name)` | 返回该物性的 `(176,)` 表，副本 |
 | `quality`、`phase` | 每个温度节点的质量分级与相态代码 |
 
@@ -58,20 +58,21 @@ rho_arr = tp5.rho(temps)  # 一维数组
 | `cp` | 比热容 | J/(kg·K) |
 | `k` | 导热系数 | W/(m·K) |
 | `h` | 总表焓，以环境基准 T0=25 °C 的离线绝对基准 h0 为起点（叠显热积分与离线校正） | J/kg |
+| `s` | 总表熵值，以环境基准 T0=25 °C 的离线绝对基准 s0 为起点 | J/(kg·K) |
 
 ## 全量查询
 
 ```python
 from egasp import EGASP, props, fb_props
 
-mass, volume, freezing, boiling, rho, cp, k, mu, h = props(25.0, "volume", 0.5)
+mass, volume, freezing, boiling, rho, cp, k, mu, h, s = props(25.0, "volume", 0.5)
 mass, volume, freezing, boiling = fb_props(0.5, "volume")
 
 eg_sr1 = EGASP(dataset="sr1")
 sr1_result = eg_sr1.props(25.0, "volume", 0.5)
 ```
 
-`props()` 的返回顺序固定为 `(mass, volume, freezing, boiling, rho, cp, k, mu, h)`；`temp_unit="K"` 时温度输入与冻/沸点输出都用开尔文。`fb_props()` 只做浓度换算与冻/沸点查询，不检查温度；SR-1 在 96–100 vol% 无相界数据，冻/沸点返回 `None`。
+`props()` 的返回顺序固定为 `(mass, volume, freezing, boiling, rho, cp, k, mu, h, s)`；`EGASP.prop()` 的物性代码除 `rho`/`cp`/`h`/`k`/`mu`/`s` 外也接受别名 `entropy`；`temp_unit="K"` 时温度输入与冻/沸点输出都用开尔文。`fb_props()` 只做浓度换算与冻/沸点查询，不检查温度；SR-1 在 96–100 vol% 无相界数据，冻/沸点返回 `None`。
 
 ## 原始运行时表
 
@@ -80,7 +81,7 @@ from egasp.data.egw_tp5 import TP5Runtime
 from egasp.data.egw_sr1 import SR1Runtime
 
 rt = TP5Runtime()
-rt.at(50.0, 25.0)  # 五物性 dict；浓度可为 0–100 任意值
+rt.at(50.0, 25.0)  # 六物性 dict（含 s）；浓度可为 0–100 任意值
 rt.quality(0.0, 1.0, "rho")
 rt.phase_limits(65.0)  # (freezing_c, boiling_c)
 
