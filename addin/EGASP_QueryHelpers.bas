@@ -60,6 +60,7 @@ Public Function EGASP_CanonicalProperty(ByVal text As String) As String
         Case "h", "enthalpy": EGASP_CanonicalProperty = "h"
         Case "k", "thermal_conductivity": EGASP_CanonicalProperty = "k"
         Case "mu", "viscosity": EGASP_CanonicalProperty = "mu"
+        Case "s", "entropy": EGASP_CanonicalProperty = "s"
         Case "tf", "freezing", "freezing_point": EGASP_CanonicalProperty = "tf"
         Case "tb", "boiling", "boiling_point": EGASP_CanonicalProperty = "tb"
         Case "mf", "wm", "mass", "mass_fraction", "mass_concentration": EGASP_CanonicalProperty = "mf"
@@ -201,7 +202,7 @@ Public Function EGASP_BuildFormula(ByVal hOut As String, ByVal basis As String, 
         Case "mf", "vf"
             EGASP_BuildFormula = "=EGASP(""" & code & """," & basisText & "," & concText & ")"
         Case Else
-            ' The five thermal properties cannot be evaluated without a temperature.
+            ' The six thermal properties cannot be evaluated without a temperature.
             If tempText = "" Then Exit Function
             If unitText = "K" Then
                 EGASP_BuildFormula = "=EGASP(""" & code & """," & basisText & "," & concText & "," & tempText & ",""K"")"
@@ -221,6 +222,7 @@ Public Function EGASP_BuildFormulaWithSystem(ByVal hOut As String, ByVal basis A
     Dim unitText As String
     Dim system As String
     Dim native As String
+    Dim tempIsF As Boolean
     code = EGASP_CanonicalProperty(hOut)
     If code = "" Then Exit Function
     basisText = CleanArg(basis)
@@ -242,11 +244,18 @@ Public Function EGASP_BuildFormulaWithSystem(ByVal hOut As String, ByVal basis A
     system = UCase$(Trim$(unitSystem))
     If system = "" Then system = "SI"
     unitText = UCase$(CleanArg(unit))
+    tempIsF = (unitText = "F")
     If unitText <> "K" Then unitText = "C"
-    If system = "SI_K" Or system = "STARCCM" Then unitText = "K"
-    tempText = CleanArg(temp)
+    If system = "SI_K" Or system = "STARCCM" Then
+        unitText = "K"
+        tempIsF = False
+    End If
     If system = "IP" Then
         unitText = "C"
+        tempIsF = True
+    End If
+    tempText = CleanArg(temp)
+    If system = "IP" Then
         If tempText <> "" Then
             If EGASP_NormalizeNumber(tempText) <> "" Then
                 tempText = EGASP_NormalizeNumber(tempText)
@@ -263,7 +272,11 @@ Public Function EGASP_BuildFormulaWithSystem(ByVal hOut As String, ByVal basis A
                 Exit Function
             End If
         End If
-        tempArg = tempText
+        If tempIsF And tempText <> "" Then
+            tempArg = "(" & tempText & "-32)*5/9"
+        Else
+            tempArg = tempText
+        End If
     End If
     Select Case code
         Case "tf", "tb"
@@ -285,19 +298,22 @@ Public Function EGASP_BuildFormulaWithSystem(ByVal hOut As String, ByVal basis A
     Select Case system
         Case "ENG"
             Select Case code
-                Case "cp", "h": native = native & "/1000"
+                Case "cp", "h", "s": native = native & "/1000"
                 Case "mu": native = native & "*1000"
             End Select
         Case "IP"
             Select Case code
                 Case "rho": native = native & "*0.0624279606"
                 Case "cp": native = native & "/4186.8"
+                Case "s": native = native & "/4186.8"
                 Case "h": native = native & "/2326"
                 Case "k": native = native & "*0.5777893165"
                 Case "mu": native = native & "*1000"
-                Case "tf", "tb": native = native & "*9/5+32"
             End Select
     End Select
+    If (code = "tf" Or code = "tb") And tempIsF Then
+        native = native & "*9/5+32"
+    End If
     EGASP_BuildFormulaWithSystem = native
 End Function
 
@@ -352,6 +368,7 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
     Dim tempInner As String
     Dim wrapper As String
     Dim detectedSystem As String
+    Dim tempInF As Boolean
     wrappers = Array("*9/5+32", "*0.0624279606", "*0.5777893165", "/4186.8", "/2326", "*1000", "/1000")
     hOut = ""
     basis = ""
@@ -388,7 +405,7 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
         tempInner = Mid$(temp, 2, Len(temp) - 6)
         If Right$(tempInner, 3) = "-32" Then
             temp = Left$(tempInner, Len(tempInner) - 3)
-            detectedSystem = "IP"
+            tempInF = True
         End If
     End If
     If UBound(parts) >= 4 Then
@@ -400,10 +417,17 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
             Case "*9/5+32", "*0.0624279606", "*0.5777893165", "/4186.8", "/2326"
                 detectedSystem = "IP"
             Case "*1000", "/1000"
-                If detectedSystem <> "IP" Then detectedSystem = "ENG"
+                If detectedSystem <> "IP" Then
+                    If wrapper = "*1000" And tempInF Then
+                        detectedSystem = "IP"
+                    Else
+                        detectedSystem = "ENG"
+                    End If
+                End If
         End Select
     End If
     If hOut = "" Or conc = "" Then Exit Function
+    If tempInF And UBound(parts) < 4 And detectedSystem <> "IP" Then unit = "F"
     unitSystem = detectedSystem
     EGASP_ParseFormula = True
 End Function
@@ -1016,6 +1040,8 @@ Public Function EGASP_QueryPanelSelfTest() As String
     report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & SelfTestResultLine()
     frmEGASPQuery.SetInputsForTest "h", "vf", "0.5", "25", "C"
     report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & SelfTestResultLine()
+    frmEGASPQuery.SetInputsForTest "s", "vf", "0.5", "25", "C"
+    report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & SelfTestResultLine()
     frmEGASPQuery.SetInputsForTest "rho", "vf", "0.5", "", "C"
     report = report & vbLf & frmEGASPQuery.BuildFormulaFromInputs() & vbLf & SelfTestResultLine()
 
@@ -1047,6 +1073,7 @@ Public Function EGASP_QueryPanelSelfTest() As String
     report = report & vbLf & EGASP_BuildFormula("density", "volume", "50%", "25", "C")
     report = report & vbLf & EGASP_BuildFormula("rho", "vf", "0.5", "", "C")
     report = report & vbLf & EGASP_ParseFormulaReport("=EGASP(""enthalpy"",,0.5,25)")
+    report = report & vbLf & EGASP_ParseFormulaReport("=EGASP(""s"",""vf"",0.5,25)")
     report = report & vbLf & EGASP_ParseFormulaReport("=EGASP(""rho"",""vf"",0.5,(77-32)*5/9)*0.0624279606")
     report = report & vbLf & EGASP_ParseFormulaReport("=EGASP(""cp"",""vf"",0.5,25)/1000")
 

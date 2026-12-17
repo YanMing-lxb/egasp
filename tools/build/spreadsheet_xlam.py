@@ -36,104 +36,98 @@ DCTERMS_NS = "http://purl.org/dc/terms/"
 
 HELPERS_MODULE = "EGASP_QueryHelpers"
 FORM_NAME = "frmEGASPQuery"
-FORM_WIDTH = 540
-FORM_HEIGHT = 375
+FORM_WIDTH = 480
+FORM_HEIGHT = 520
 # 窗体 VB_Base 的两个固定 GUID：pyopenvba 默认用 uuid4 生成，会破坏整包
 # 字节可复现性；这里钉死为常量，保证同一源码重复构建产物一致。
 FORM_BASE_GUID = "{5B9D6A82-8F91-11CE-9DE3-00AA004BB851}"
 FORM_INSTANCE_GUID = "{7C3F1A20-2B4D-4E6A-9C11-88A1B2C3D4E5}"
 
+# 性质卡片按 2 列 × 5 行排列，每行一对语义相关物性：
+# 密度/比热、导热系数/粘度、比焓/熵、冰点/沸点、体积分数/质量分数。
+PROPERTY_CODES = ("rho", "cp", "k", "mu", "h", "s", "tf", "tb", "vf", "mf")
 
 # (kind, name, container, left, top, width, height, caption-or-value)
-FORM_CONTROLS = (
-    ("Frame", "fraBanner", None, 0, 0, 540, 44, None),
+_GROUP_HEAD_CONTROLS = (
+    ("Frame", "fraBanner", None, 0, 0, 480, 44, None),
     ("Image", "imgLogo", "fraBanner", 10, 3, 32, 32, None),
-    ("Label", "lblBrand", "fraBanner", 50, 10, 256, 18, ""),
-    ("Label", "lblUnitSys", "fraBanner", 314, 11, 48, 16, ""),
-    ("ComboBox", "cboUnitSys", "fraBanner", 368, 9, 114, 20, None),
-    ("CommandButton", "btnLang", "fraBanner", 490, 9, 42, 20, "EN"),
-    ("Label", "lblHeaderLine", None, 0, 43, 540, 1, ""),
-    ("Frame", "fraGroup", None, 4, 50, 284, 160, None),
+    ("Label", "lblBrand", "fraBanner", 50, 10, 196, 18, ""),
+    ("Label", "lblUnitSys", "fraBanner", 254, 11, 48, 16, ""),
+    ("ComboBox", "cboUnitSys", "fraBanner", 308, 9, 114, 20, None),
+    ("CommandButton", "btnLang", "fraBanner", 430, 9, 42, 20, "EN"),
+    ("Label", "lblHeaderLine", None, 0, 43, 480, 1, ""),
+    ("Frame", "fraGroup", None, 4, 50, 250, 260, None),
     ("Label", "lblGroupTitle", "fraGroup", 6, 4, 100, 14, ""),
-    ("Label", "lblGroupHint", "fraGroup", 164, 5, 112, 14, ""),
+    ("Label", "lblGroupHint", "fraGroup", 130, 5, 112, 14, ""),
     ("Label", "lblGroup", "fraGroup", 6, 23, 28, 16, ""),
-    ("ComboBox", "cboGroup", "fraGroup", 36, 20, 78, 20, None),
-    ("CommandButton", "btnSaveGroup", "fraGroup", 117, 20, 52, 20, ""),
-    ("CommandButton", "btnDeleteGroup", "fraGroup", 171, 20, 40, 20, ""),
-    ("CommandButton", "btnSelectAll", "fraGroup", 213, 20, 30, 20, ""),
-    ("CommandButton", "btnReset", "fraGroup", 245, 20, 32, 20, ""),
-    ("Frame", "fraProp0", "fraGroup", 4, 42, 88, 34, None),
-    ("CheckBox", "chkProp0", "fraProp0", 1, 9, 14, 14, ""),
-    ("Label", "lblPropName0", "fraProp0", 15, 1, 67, 14, "rho"),
-    ("Label", "lblPropCode0", "fraProp0", 15, 15, 67, 13, "rho"),
-    ("Frame", "fraProp1", "fraGroup", 95, 42, 88, 34, None),
-    ("CheckBox", "chkProp1", "fraProp1", 1, 9, 14, 14, ""),
-    ("Label", "lblPropName1", "fraProp1", 15, 1, 67, 14, "cp"),
-    ("Label", "lblPropCode1", "fraProp1", 15, 15, 67, 13, "cp"),
-    ("Frame", "fraProp2", "fraGroup", 186, 42, 88, 34, None),
-    ("CheckBox", "chkProp2", "fraProp2", 1, 9, 14, 14, ""),
-    ("Label", "lblPropName2", "fraProp2", 15, 1, 67, 14, "h"),
-    ("Label", "lblPropCode2", "fraProp2", 15, 15, 67, 13, "h"),
-    ("Frame", "fraProp3", "fraGroup", 4, 80, 88, 34, None),
-    ("CheckBox", "chkProp3", "fraProp3", 1, 9, 14, 14, ""),
-    ("Label", "lblPropName3", "fraProp3", 15, 1, 67, 14, "k"),
-    ("Label", "lblPropCode3", "fraProp3", 15, 15, 67, 13, "k"),
-    ("Frame", "fraProp4", "fraGroup", 95, 80, 88, 34, None),
-    ("CheckBox", "chkProp4", "fraProp4", 1, 9, 14, 14, ""),
-    ("Label", "lblPropName4", "fraProp4", 15, 1, 67, 14, "mu"),
-    ("Label", "lblPropCode4", "fraProp4", 15, 15, 67, 13, "mu"),
-    ("Frame", "fraProp5", "fraGroup", 186, 80, 88, 34, None),
-    ("CheckBox", "chkProp5", "fraProp5", 1, 9, 14, 14, ""),
-    ("Label", "lblPropName5", "fraProp5", 15, 1, 67, 14, "tf"),
-    ("Label", "lblPropCode5", "fraProp5", 15, 15, 67, 13, "tf"),
-    ("Frame", "fraProp6", "fraGroup", 4, 118, 88, 34, None),
-    ("CheckBox", "chkProp6", "fraProp6", 1, 9, 14, 14, ""),
-    ("Label", "lblPropName6", "fraProp6", 15, 1, 67, 14, "tb"),
-    ("Label", "lblPropCode6", "fraProp6", 15, 15, 67, 13, "tb"),
-    ("Frame", "fraProp7", "fraGroup", 95, 118, 88, 34, None),
-    ("CheckBox", "chkProp7", "fraProp7", 1, 9, 14, 14, ""),
-    ("Label", "lblPropName7", "fraProp7", 15, 1, 67, 14, "mf"),
-    ("Label", "lblPropCode7", "fraProp7", 15, 15, 67, 13, "mf"),
-    ("Frame", "fraProp8", "fraGroup", 186, 118, 88, 34, None),
-    ("CheckBox", "chkProp8", "fraProp8", 1, 9, 14, 14, ""),
-    ("Label", "lblPropName8", "fraProp8", 15, 1, 67, 14, "vf"),
-    ("Label", "lblPropCode8", "fraProp8", 15, 15, 67, 13, "vf"),
-    ("Frame", "fraInput", None, 292, 50, 233, 160, None),
-    ("Label", "lblInputTitle", "fraInput", 6, 4, 200, 14, ""),
-    ("Label", "lblBasis", "fraInput", 6, 23, 48, 16, ""),
-    ("ComboBox", "cboBasis", "fraInput", 56, 20, 95, 20, None),
-    ("CheckBox", "chkCellBasis", "fraInput", 157, 20, 68, 20, ""),
-    ("TextBox", "txtBasis", "fraInput", 56, 44, 127, 20, ""),
-    ("CommandButton", "btnPickBasis", "fraInput", 187, 44, 38, 20, ""),
-    ("Label", "lblConc", "fraInput", 6, 47, 48, 16, ""),
-    ("TextBox", "txtConc", "fraInput", 56, 44, 127, 20, "0.5"),
-    ("CommandButton", "btnPickConc", "fraInput", 187, 44, 38, 20, ""),
-    ("Label", "lblTemp", "fraInput", 6, 69, 48, 16, ""),
-    ("TextBox", "txtTemp", "fraInput", 56, 66, 81, 20, "25"),
-    ("ComboBox", "cboUnit", "fraInput", 141, 66, 42, 20, None),
-    ("CommandButton", "btnPickTemp", "fraInput", 187, 66, 38, 20, ""),
-    ("Label", "lblTarget", "fraInput", 6, 91, 48, 16, ""),
-    ("TextBox", "txtTarget", "fraInput", 56, 88, 127, 20, ""),
-    ("CommandButton", "btnPickTarget", "fraInput", 187, 88, 38, 20, ""),
-    ("CheckBox", "chkAbsolute", "fraInput", 56, 110, 169, 18, ""),
-    ("Frame", "fraPreview", None, 4, 214, 532, 111, None),
-    ("Label", "lblPreviewTitle", "fraPreview", 8, 3, 70, 14, ""),
-    ("Label", "lblPreviewName", "fraPreview", 80, 3, 106, 14, ""),
-    ("Label", "lblResultValue", "fraPreview", 8, 19, 110, 28, ""),
-    ("Label", "lblResultUnit", "fraPreview", 122, 27, 64, 16, ""),
-    ("Label", "lblDivider", "fraPreview", 192, 18, 1, 57, ""),
-    ("Label", "lblFormulaTitle", "fraPreview", 200, 3, 324, 14, ""),
-    ("TextBox", "txtPreview", "fraPreview", 200, 18, 324, 57, ""),
-    ("Label", "lblBatchSep", "fraPreview", 8, 79, 516, 1, ""),
-    ("Label", "lblLayout", "fraPreview", 8, 86, 50, 14, ""),
-    ("ComboBox", "cboLayout", "fraPreview", 62, 83, 110, 20, None),
-    ("CheckBox", "chkIncludeHeader", "fraPreview", 178, 83, 88, 20, ""),
-    ("Label", "lblBatchHint", "fraPreview", 274, 86, 250, 14, ""),
-    ("Frame", "fraFooter", None, 0, 329, 540, 44, None),
-    ("CheckBox", "chkKeepOpen", "fraFooter", 8, 13, 274, 18, ""),
-    ("CommandButton", "btnClose", "fraFooter", 290, 10, 58, 24, ""),
-    ("CommandButton", "btnInsertValue", "fraFooter", 353, 10, 86, 24, ""),
-    ("CommandButton", "btnInsert", "fraFooter", 444, 10, 88, 24, ""),
+    ("ComboBox", "cboGroup", "fraGroup", 36, 20, 82, 20, None),
+    ("CommandButton", "btnSaveGroup", "fraGroup", 121, 20, 40, 20, ""),
+    ("CommandButton", "btnDeleteGroup", "fraGroup", 163, 20, 28, 20, ""),
+    ("CommandButton", "btnSelectAll", "fraGroup", 193, 20, 24, 20, ""),
+    ("CommandButton", "btnReset", "fraGroup", 219, 20, 24, 20, ""),
+)
+
+
+def _property_card_controls() -> tuple[tuple[object, ...], ...]:
+    controls: list[tuple[object, ...]] = []
+    card_width = (250 - 8 - 4) // 2
+    for index, code in enumerate(PROPERTY_CODES):
+        column = index % 2
+        row = index // 2
+        left = 4 + column * (card_width + 4)
+        top = 54 + row * 40
+        controls.extend(
+            [
+                ("Label", f"lblPropCard{index}", "fraGroup", left, top, card_width, 32, ""),
+                ("CheckBox", f"chkProp{index}", "fraGroup", left + 3, top + 9, 14, 14, ""),
+                ("Label", f"lblPropName{index}", "fraGroup", left + 20, top + 1, card_width - 24, 14, code),
+                ("Label", f"lblPropCode{index}", "fraGroup", left + 20, top + 16, card_width - 24, 13, code),
+            ]
+        )
+    return tuple(controls)
+
+
+FORM_CONTROLS = (
+    _GROUP_HEAD_CONTROLS
+    + _property_card_controls()
+    + (
+        ("Frame", "fraInput", None, 258, 50, 206, 260, None),
+        ("Label", "lblInputTitle", "fraInput", 6, 4, 200, 14, ""),
+        ("Label", "lblBasis", "fraInput", 6, 23, 46, 16, ""),
+        ("ComboBox", "cboBasis", "fraInput", 52, 20, 72, 20, None),
+        ("CheckBox", "chkCellBasis", "fraInput", 130, 20, 68, 20, ""),
+        ("TextBox", "txtBasis", "fraInput", 52, 60, 104, 20, ""),
+        ("CommandButton", "btnPickBasis", "fraInput", 160, 60, 38, 20, ""),
+        ("Label", "lblConc", "fraInput", 6, 67, 46, 16, ""),
+        ("TextBox", "txtConc", "fraInput", 52, 63, 104, 20, "0.5"),
+        ("CommandButton", "btnPickConc", "fraInput", 160, 63, 38, 20, ""),
+        ("Label", "lblTemp", "fraInput", 6, 119, 46, 16, ""),
+        ("TextBox", "txtTemp", "fraInput", 52, 115, 58, 20, "25"),
+        ("ComboBox", "cboUnit", "fraInput", 114, 115, 42, 20, None),
+        ("CommandButton", "btnPickTemp", "fraInput", 160, 115, 38, 20, ""),
+        ("Label", "lblTarget", "fraInput", 6, 171, 46, 16, ""),
+        ("TextBox", "txtTarget", "fraInput", 52, 167, 104, 20, ""),
+        ("CommandButton", "btnPickTarget", "fraInput", 160, 167, 38, 20, ""),
+        ("CheckBox", "chkAbsolute", "fraInput", 52, 219, 146, 18, ""),
+        ("Frame", "fraPreview", None, 4, 314, 472, 129, None),
+        ("Label", "lblPreviewTitle", "fraPreview", 8, 3, 70, 14, ""),
+        ("Label", "lblPreviewName", "fraPreview", 80, 3, 104, 14, ""),
+        ("Label", "lblResultValue", "fraPreview", 8, 42, 110, 28, ""),
+        ("Label", "lblResultUnit", "fraPreview", 122, 50, 62, 16, ""),
+        ("Label", "lblDivider", "fraPreview", 190, 18, 1, 75, ""),
+        ("Label", "lblFormulaTitle", "fraPreview", 198, 3, 266, 14, ""),
+        ("TextBox", "txtPreview", "fraPreview", 198, 18, 266, 75, ""),
+        ("Label", "lblBatchSep", "fraPreview", 8, 97, 456, 1, ""),
+        ("Label", "lblLayout", "fraPreview", 8, 104, 50, 14, ""),
+        ("ComboBox", "cboLayout", "fraPreview", 62, 101, 110, 20, None),
+        ("CheckBox", "chkIncludeHeader", "fraPreview", 178, 101, 88, 20, ""),
+        ("Label", "lblBatchHint", "fraPreview", 274, 104, 190, 14, ""),
+        ("Frame", "fraFooter", None, 0, 447, 480, 44, None),
+        ("CheckBox", "chkKeepOpen", "fraFooter", 8, 13, 214, 18, ""),
+        ("CommandButton", "btnClose", "fraFooter", 230, 10, 58, 24, ""),
+        ("CommandButton", "btnInsertValue", "fraFooter", 293, 10, 86, 24, ""),
+        ("CommandButton", "btnInsert", "fraFooter", 384, 10, 88, 24, ""),
+    )
 )
 
 FORM_CONTROL_NAMES = tuple(control[1] for control in FORM_CONTROLS)
@@ -213,6 +207,188 @@ def embedded_picture(bmp: bytes) -> bytes:
     return STD_PICTURE_GUID + struct.pack("<II", PICTURE_PREAMBLE, len(bmp)) + bmp
 
 
+def _ole_color(red: int, green: int, blue: int) -> int:
+    """VBA RGB() 的 OLE_COLOR 整数表示。"""
+    return red | (green << 8) | (blue << 16)
+
+
+WINDOW_BG = _ole_color(245, 246, 248)
+WHITE = _ole_color(255, 255, 255)
+TEXT = _ole_color(17, 24, 31)
+MUTED = _ole_color(52, 61, 71)
+BORDER = _ole_color(200, 209, 218)
+RESULT = _ole_color(11, 59, 66)
+PRIMARY = _ole_color(23, 107, 102)
+BODY_FONT = "Segoe UI"
+BOLD_LABELS = frozenset({"lblBrand", "lblGroupTitle", "lblInputTitle", "lblPreviewTitle", "lblResultValue"})
+SEPARATOR_LABELS = frozenset({"lblHeaderLine", "lblDivider", "lblBatchSep"})
+MUTED_LABELS = frozenset(
+    {
+        "lblUnitSys",
+        "lblGroupHint",
+        "lblLayout",
+        "lblPreviewName",
+        "lblFormulaTitle",
+        "lblBatchHint",
+        "lblResultUnit",
+    }
+)
+
+
+def _style_design_control(control, kind: str, name: str) -> None:
+    """把静态配色、边框与字体烘焙到控件设计属性，运行时不再逐控件重写。"""
+    if kind == "Frame":
+        control.set_property("Caption", "")
+        control.set_property("BackColor", WHITE)
+        control.set_property("SpecialEffect", 0)
+        if name == "fraBanner":
+            control.set_property("BorderStyle", 0)
+        else:
+            control.set_property("BorderStyle", 1)
+            control.set_property("BorderColor", BORDER)
+        return
+    if kind == "Image":
+        control.set_property("BackColor", WHITE)
+        control.set_property("BorderStyle", 0)
+        control.set_property("PictureSizeMode", 3)
+        control.set_property("SpecialEffect", 0)
+        return
+    if kind == "Label":
+        if name.startswith("lblPropCard"):
+            control.set_property("BackColor", WHITE)
+            control.set_property("BorderStyle", 1)
+            control.set_property("BorderColor", BORDER)
+            control.set_property("SpecialEffect", 0)
+            control.set_font(BODY_FONT, 9)
+            return
+        if name in SEPARATOR_LABELS:
+            control.set_property("BackColor", BORDER)
+            control.set_property("BorderStyle", 0)
+            control.set_property("SpecialEffect", 0)
+            return
+        if name.startswith("lblPropName"):
+            control.set_property("ForeColor", TEXT)
+            control.set_property("SpecialEffect", 0)
+            control.set_font(BODY_FONT, 9, bold=True)
+            return
+        if name in BOLD_LABELS:
+            size, bold = (20 if name == "lblResultValue" else 10.5 if name == "lblBrand" else 9.5), True
+        elif name in MUTED_LABELS:
+            size, bold = (9.5 if name == "lblResultUnit" else 8.5), False
+        elif name.startswith("lblPropCode"):
+            size, bold = 8.5, False
+        else:
+            size, bold = 9, False
+        control.set_property(
+            "ForeColor",
+            RESULT
+            if name == "lblResultValue"
+            else MUTED
+            if name in MUTED_LABELS or name.startswith("lblPropCode")
+            else TEXT,
+        )
+        control.set_property("SpecialEffect", 0)
+        control.set_font(BODY_FONT, size, bold=bold)
+        return
+    if kind == "CommandButton":
+        if name == "btnInsert":
+            back, fore, size, bold = PRIMARY, WHITE, 9, True
+        elif name in ("btnLang", "btnClose"):
+            back, fore, size, bold = WHITE, MUTED, 9, False
+        else:
+            back, fore, size, bold = WHITE, TEXT, 9, False
+        control.set_property("BackColor", back)
+        control.set_property("ForeColor", fore)
+        control.set_font(BODY_FONT, size, bold=bold)
+        return
+    if kind == "CheckBox":
+        control.set_property("ForeColor", TEXT)
+        control.set_font(BODY_FONT, 9)
+        return
+    if kind in ("TextBox", "ComboBox"):
+        control.set_property("BackColor", WHITE)
+        control.set_property("ForeColor", TEXT)
+        control.set_property("BorderStyle", 1)
+        control.set_property("BorderColor", BORDER)
+        control.set_property("SpecialEffect", 0)
+        if name == "txtPreview":
+            control.set_font("Consolas", 9)
+        else:
+            control.set_font(BODY_FONT, 9)
+        return
+
+
+def _apply_design_tab_order(form) -> None:
+    """把键盘 Tab 顺序写进设计时属性，避免打开窗体时逐个写 TabIndex。"""
+    order = {
+        "fraBanner": 0,
+        "fraGroup": 1,
+        "fraInput": 2,
+        "fraPreview": 3,
+        "fraFooter": 4,
+        "lblHeaderLine": 5,
+        "cboUnitSys": 0,
+        "btnLang": 1,
+        "lblBrand": 2,
+        "lblUnitSys": 3,
+        "imgLogo": 4,
+        "cboGroup": 0,
+        "btnSaveGroup": 1,
+        "btnDeleteGroup": 2,
+        "btnSelectAll": 3,
+        "btnReset": 4,
+        "cboBasis": 0,
+        "chkCellBasis": 1,
+        "txtBasis": 2,
+        "btnPickBasis": 3,
+        "txtConc": 4,
+        "btnPickConc": 5,
+        "txtTemp": 6,
+        "cboUnit": 7,
+        "btnPickTemp": 8,
+        "txtTarget": 9,
+        "btnPickTarget": 10,
+        "chkAbsolute": 11,
+        "lblInputTitle": 12,
+        "lblBasis": 13,
+        "lblConc": 14,
+        "lblTemp": 15,
+        "lblTarget": 16,
+        "cboLayout": 0,
+        "chkIncludeHeader": 1,
+        "txtPreview": 2,
+        "lblPreviewTitle": 3,
+        "lblPreviewName": 4,
+        "lblResultValue": 5,
+        "lblResultUnit": 6,
+        "lblDivider": 7,
+        "lblFormulaTitle": 8,
+        "lblBatchSep": 9,
+        "lblLayout": 10,
+        "lblBatchHint": 11,
+        "chkKeepOpen": 0,
+        "btnClose": 1,
+        "btnInsertValue": 2,
+        "btnInsert": 3,
+    }
+    for index in range(10):
+        order[f"lblPropCard{index}"] = 5 + index
+        order[f"chkProp{index}"] = 15 + index
+        order[f"lblPropName{index}"] = 25 + index
+        order[f"lblPropCode{index}"] = 35 + index
+    order["lblGroupTitle"] = 45
+    order["lblGroupHint"] = 46
+    order["lblGroup"] = 47
+    control_by_name = {control.name: control for control in form.walk()}
+    for level in form._levels:
+        for site in level.stream.sites:
+            tab_index = order.get(site.name)
+            if tab_index is None:
+                continue
+            site.values["TabIndex"] = tab_index
+            control_by_name[site.name].tab_index = tab_index
+
+
 def add_query_form(workbook) -> None:
     """Build the designer surface and install the ASCII code-behind."""
     import pyopenvba.forms as forms
@@ -227,6 +403,7 @@ def add_query_form(workbook) -> None:
 
     forms._guid = _fixed_form_guid
     form = workbook.add_form(FORM_NAME, caption="", width=FORM_WIDTH, height=FORM_HEIGHT)
+    form.set_property("BackColor", WINDOW_BG)
     picture = embedded_picture(LOGO_SOURCE.read_bytes())
     for kind, name, container, left, top, width, height, text in FORM_CONTROLS:
         control = form.add_control(kind, name, container=container, left=left, top=top, width=width, height=height)
@@ -242,10 +419,10 @@ def add_query_form(workbook) -> None:
             # Design-time frames must not carry a caption; the runtime theme
             # owns every visible string so a stale "EGASP" never flashes.
             control.set_property("Caption", "")
-            continue
-        if text is None:
-            continue
-        control.set_property("Caption" if kind in CAPTIONED_KINDS else "Value", text)
+        elif text is not None:
+            control.set_property("Caption" if kind in CAPTIONED_KINDS else "Value", text)
+        _style_design_control(control, kind, name)
+    _apply_design_tab_order(form)
     workbook.set_module(FORM_NAME, (ADDIN_SOURCE / "frmEGASPQuery.bas").read_text(encoding="ascii"))
 
 

@@ -156,6 +156,7 @@
             <tr><td><code>rho</code></td><td>密度</td><td>kg/m³</td><td class="aliases"><code>density</code></td></tr>
             <tr><td><code>cp</code></td><td>比热容</td><td>J/(kg·K)</td><td class="aliases"><code>specific_heat</code></td></tr>
             <tr><td><code>h</code></td><td>焓</td><td>J/kg</td><td class="aliases"><code>enthalpy</code></td></tr>
+            <tr><td><code>s</code></td><td>熵值</td><td>J/(kg·K)</td><td class="aliases"><code>entropy</code></td></tr>
             <tr><td><code>k</code></td><td>导热系数</td><td>W/(m·K)</td><td class="aliases"><code>thermal_conductivity</code></td></tr>
             <tr><td><code>mu</code></td><td>动力黏度</td><td>Pa·s</td><td class="aliases"><code>viscosity</code></td></tr>
             <tr><td><code>tf</code></td><td>冰点</td><td>°C / K</td><td class="aliases"><code>freezing</code>、<code>freezing_point</code></td></tr>
@@ -164,7 +165,7 @@
             <tr><td><code>vf</code></td><td>体积分数</td><td>0–1</td><td class="aliases"><code>vol</code>、<code>phi</code>、<code>volume</code>、<code>volume_fraction</code>、<code>volume_concentration</code></td></tr>
           </tbody>
         </table></div>
-        <p>焓以环境基准 25 °C 为参考起点（离线绝对基准 h0）。分数结果可直接参与下一条公式，也可用单元格百分比格式显示。</p>
+        <p>焓与熵值均以环境基准 25 °C 为参考起点（离线绝对基准 h0 / s0）。分数结果可直接参与下一条公式，也可用单元格百分比格式显示。</p>
       </section>
       <section id="zh-patterns" class="content">
         <h2>常用公式</h2>
@@ -178,21 +179,21 @@
       </section>
       <section id="zh-panel" class="content">
         <h2>可视化查询面板</h2>
-        <p>在功能区点击 <strong>EGASP → 插入公式</strong> 打开面板。面板可拖动边框调整大小（最小 740×500），关闭时记住宽高并在下次打开时恢复。白色一行页头左侧是原色 Logo（已内嵌在 <code>EGASP.xlam</code> 中，无需额外图片文件）与「乙二醇水溶液」，右侧依次为 <strong>单位制</strong> 下拉和 <strong>EN / 中文</strong> 切换；浅灰背景上左右双栏白色卡片（「物性与分组」与「工况与写入位置」）与跨栏「实时预览」卡片组成主体，卡片描边 <code>#DCE2E8</code>、选中物性浅青 <code>#E8F3F1</code>、主按钮 <code>#176B66</code>。生成的公式与手写完全一致。</p>
+        <p>在功能区点击 <strong>EGASP → 插入公式</strong> 打开面板。面板可拖动边框调整大小（最小 480×520），关闭时记住宽高并在下次打开时恢复。白色一行页头左侧是原色 Logo（已内嵌在 <code>EGASP.xlam</code> 中，无需额外图片文件）与「乙二醇水溶液」，右侧依次为 <strong>单位制</strong> 下拉和 <strong>EN / 中文</strong> 切换；浅灰背景上左右双栏白色卡片（「物性与分组」与「工况与写入位置」）与跨栏「实时预览」卡片组成主体，卡片描边 <code>#C8D1DA</code>、选中物性浅青 <code>#E8F3F1</code>、主按钮 <code>#176B66</code>。生成的公式与手写完全一致。</p>
         <div class="table-wrap"><table>
           <thead><tr><th scope="col">区域</th><th scope="col">用法</th></tr></thead>
           <tbody>
-            <tr><td>物性与分组</td><td>9 项物性以 3×3 卡片排列，选中项高亮为浅青底色。内置 <strong>全部物性</strong>、<strong>热物性 5 项</strong>、<strong>相变与浓度</strong>、<strong>单物性</strong>；也可勾选任意组合后 <strong>保存为组</strong> 创建自定义组。组名支持中文，同名覆盖，重启 Excel/WPS 后保留；<strong>删除组</strong> 只删除自定义组。</td></tr>
+            <tr><td>物性与分组</td><td>10 项物性以 2×5 卡片成对排列（密度/比热容、导热系数/粘度、比焓/熵、冰点/沸点、体积分数/质量分数），选中项高亮为浅青底色。内置物性组按 <strong>单物性</strong>、<strong>热物性 6 项</strong>、<strong>相变与浓度 4 项</strong>、<strong>全部物性 10 项</strong> 排列；也可勾选任意组合后 <strong>保存为组</strong> 创建自定义组。组名支持中文，同名覆盖，重启 Excel/WPS 后保留；<strong>删除组</strong> 只删除自定义组。</td></tr>
             <tr><td>浓度基准</td><td>下拉选择 <code>vf · 体积分数</code> / <code>mf · 质量分数</code>；勾选「单元格引用」后在下方展开输入框与拾取按钮，例如 <code>$B$1</code>。</td></tr>
             <tr><td>浓度值</td><td>输入 <code>0.5</code>、<code>50%</code> 或单元格引用。百分比会在公式里规范为小数。</td></tr>
             <tr><td>温度</td><td>输入数值或单元格引用，右侧直接选择 <code>°C</code> / <code>K</code> / <code>°F</code> 单位；切换单位制时数值自动换算（25 °C ↔ 298.15 K ↔ 77 °F），引用保持不变。</td></tr>
-            <tr><td>目标与预览</td><td>目标默认为当前活动单元格；单物性结果分三层显示——数值 24 pt、单位 11 pt、公式 10 pt，批量模式显示项数与逐项结果，并启用排列与表头选项。</td></tr>
+            <tr><td>目标与预览</td><td>目标默认为当前活动单元格；单物性结果分三层显示——数值 20 pt（加粗）、单位 9.5 pt、公式 9 pt，批量模式显示项数与逐项结果，并启用排列与表头选项。</td></tr>
           </tbody>
         </table></div>
-        <p>页头的 <strong>单位制</strong> 下拉提供 5 种系统，生成的公式始终兼容 <code>EGASP(hOut,basis,conc,temp,unit)</code> 接口：<code>SI (°C)</code>、<code>SI (K)</code>、<code>STAR-CCM+ (默认)</code> 使用 SI 单位（后两者温度传 <code>"K"</code>）；<code>工程常用 (kJ, mPa·s)</code> 将 <code>cp</code>、<code>h</code> 结果 <code>/1000</code>、<code>mu</code> 结果 <code>*1000</code>；<code>英制 (IP)</code> 将温度写成 <code>(&lt;temp&gt;-32)*5/9</code>、密度 <code>*0.0624279606</code>、<code>cp</code> <code>/4186.8</code>、<code>h</code> <code>/2326</code>、<code>k</code> <code>*0.5777893165</code>、<code>mu</code> <code>*1000</code>、<code>tf</code>/<code>tb</code> <code>*9/5+32</code>。物性卡片、预览和批量表头同步显示当前单位；<code>mf</code>/<code>vf</code> 始终无量纲。例如英制密度为 <code>=EGASP("rho","vf",0.5,(77-32)*5/9)*0.0624279606</code>。</p>
+        <p>页头的 <strong>单位制</strong> 下拉提供 5 种系统，生成的公式始终兼容 <code>EGASP(hOut,basis,conc,temp,unit)</code> 接口：<code>SI (°C)</code>、<code>SI (K)</code>、<code>STAR-CCM+ (默认)</code> 使用 SI 单位（后两者温度传 <code>"K"</code>）；<code>工程常用 (kJ, mPa·s)</code> 将 <code>cp</code>、<code>h</code>、<code>s</code> 结果 <code>/1000</code>、<code>mu</code> 结果 <code>*1000</code>；<code>英制 (IP)</code> 将温度写成 <code>(&lt;temp&gt;-32)*5/9</code>、密度 <code>*0.0624279606</code>、<code>cp</code> <code>/4186.8</code>、<code>s</code> <code>/4186.8</code>、<code>h</code> <code>/2326</code>、<code>k</code> <code>*0.5777893165</code>、<code>mu</code> <code>*1000</code>、<code>tf</code>/<code>tb</code> <code>*9/5+32</code>。物性卡片、预览和批量表头同步显示当前单位；<code>mf</code>/<code>vf</code> 始终无量纲。例如英制密度为 <code>=EGASP("rho","vf",0.5,(77-32)*5/9)*0.0624279606</code>。</p>
         <p><strong>拾取</strong> 按钮会先隐藏面板，再调用 <code>Application.InputBox(..., Type:=8)</code> 选择区域，不使用 <code>RefEdit</code>，因此 Excel x64 和 WPS x64 都能使用。勾选「绝对引用 $A$1」可让拾取结果写成 <code>$A$1</code> 形式。</p>
         <p><strong>批量写入</strong>：纵向（默认）加表头时写 3 列「物性名 / 数值 / 单位」，不加表头时只写一列；横向加表头时第 1 行写「物性名 (单位)」、第 2 行写公式或数值，不加表头时只写一行。<strong>插入公式</strong> 写入公式，<strong>仅插入数值</strong> 写入结果；数值模式下越界项写 <code>#NUM!</code> / <code>#N/A</code> 后继续，不会中断整组。</p>
-        <p class="note">任一热物性会启用温度；全部为 <code>tf</code> / <code>tb</code> / <code>mf</code> / <code>vf</code> 时禁用温度；仅 <code>mf</code> / <code>vf</code> 时禁用单位，并在单勾且浓度基准相同时自动换到另一基准。面板实时预览，异常时在面板内提示 <code>#NUM!</code>、<code>#VALUE!</code> 或 <code>#N/A</code>。</p>
+        <p class="note">任一热物性会启用温度；全部为 <code>tf</code> / <code>tb</code> / <code>mf</code> / <code>vf</code> 时禁用温度；仅 <code>mf</code> / <code>vf</code> 时禁用单位，<code>SI (K)</code>、<code>STAR-CCM+</code> 与英制 (IP) 会锁定温度单位（K、K、°F）。单勾 <code>mf</code> 或 <code>vf</code> 且浓度基准与其相同时自动换到另一基准。面板实时预览，参数不完整或异常时在面板内提示 <code>#NUM!</code>、<code>#VALUE!</code> 或 <code>#N/A</code>。</p>
       </section>
       <section id="zh-errors" class="content">
         <h2>错误与范围</h2>
@@ -205,7 +206,7 @@
             <tr><td><code>#N/A</code></td><td>数据表中缺少该工况的值。</td></tr>
           </tbody>
         </table></div>
-        <p class="note">五项基础物性的温度节点覆盖 −50 至 125 °C（223.15 至 398.15 K）。密度、比热容、焓、导热系数和黏度使用体积分数 0% 至 100% 的表，实际可用温区随物性和浓度变化。冰点、沸点和浓度换算的表覆盖 0% 至 100%。</p>
+        <p class="note">六项基础物性的温度节点覆盖 −50 至 125 °C（223.15 至 398.15 K）。密度、比热容、焓、熵值、导热系数和黏度使用体积分数 0% 至 100% 的表，实际可用温区随物性和浓度变化。冰点、沸点和浓度换算的表覆盖 0% 至 100%。</p>
       </section>
     </article>
     <article id="en" class="wrap language" lang="en" aria-labelledby="en-title">
@@ -251,6 +252,7 @@
             <tr><td><code>rho</code></td><td>Density</td><td>kg/m³</td><td class="aliases"><code>density</code></td></tr>
             <tr><td><code>cp</code></td><td>Specific heat</td><td>J/(kg·K)</td><td class="aliases"><code>specific_heat</code></td></tr>
             <tr><td><code>h</code></td><td>Enthalpy</td><td>J/kg</td><td class="aliases"><code>enthalpy</code></td></tr>
+            <tr><td><code>s</code></td><td>Entropy</td><td>J/(kg·K)</td><td class="aliases"><code>entropy</code></td></tr>
             <tr><td><code>k</code></td><td>Thermal conductivity</td><td>W/(m·K)</td><td class="aliases"><code>thermal_conductivity</code></td></tr>
             <tr><td><code>mu</code></td><td>Dynamic viscosity</td><td>Pa·s</td><td class="aliases"><code>viscosity</code></td></tr>
             <tr><td><code>tf</code></td><td>Freezing point</td><td>°C / K</td><td class="aliases"><code>freezing</code>, <code>freezing_point</code></td></tr>
@@ -259,7 +261,7 @@
             <tr><td><code>vf</code></td><td>Volume fraction</td><td>0–1</td><td class="aliases"><code>vol</code>, <code>phi</code>, <code>volume</code>, <code>volume_fraction</code>, <code>volume_concentration</code></td></tr>
           </tbody>
         </table></div>
-        <p>Enthalpy is referenced to the 25 °C ambient baseline (offline absolute baseline h0). Pass a fraction directly to another formula or format its cell as a percentage.</p>
+        <p>Enthalpy and entropy are referenced to the 25 °C ambient baseline (offline absolute baselines h0 / s0). Pass a fraction directly to another formula or format its cell as a percentage.</p>
       </section>
       <section id="en-patterns" class="content">
         <h2>Common formulas</h2>
@@ -273,21 +275,21 @@
       </section>
       <section id="en-panel" class="content">
         <h2>Visual formula panel</h2>
-        <p>Click <strong>EGASP → Insert formula</strong> on the ribbon. Drag the panel border to resize it (minimum 740×500); its size is remembered and restored next time. A single white header row shows the original logo and “Ethylene glycol solution” on the left, with the <strong>unit system</strong> list and <strong>EN / 中文</strong> toggle on the right; on the light-grey workspace, two white cards (properties &amp; groups, conditions &amp; target) sit above a full-width live preview card, with <code>#DCE2E8</code> borders, <code>#E8F3F1</code> selected cards, and a <code>#176B66</code> primary button. The generated formula matches what you would type by hand.</p>
+        <p>Click <strong>EGASP → Insert formula</strong> on the ribbon. Drag the panel border to resize it (minimum 480×520); its size is remembered and restored next time. A single white header row shows the original logo and “Ethylene glycol solution” on the left, with the <strong>Units</strong> list and <strong>中文</strong> language toggle on the right; on the light-grey workspace, two white cards (properties &amp; groups, conditions &amp; target) sit above a full-width live preview card, with <code>#C8D1DA</code> borders, <code>#E8F3F1</code> selected cards, and a <code>#176B66</code> primary button. The generated formula matches what you would type by hand.</p>
         <div class="table-wrap"><table>
           <thead><tr><th scope="col">Area</th><th scope="col">How to use it</th></tr></thead>
           <tbody>
-            <tr><td>Properties &amp; groups</td><td>Nine property cards form a 3×3 grid and highlight in soft teal when checked. Built-in groups are <strong>All properties</strong>, <strong>Thermal 5</strong>, <strong>Phase &amp; conc.</strong>, and <strong>Single</strong>. Tick any combination and choose <strong>Save</strong> to create a custom group; names may be Chinese, saving the same name overwrites, groups survive an Excel/WPS restart, and <strong>Delete</strong> removes only custom groups.</td></tr>
-            <tr><td>Concentration basis</td><td>Choose <code>vf · Volume fraction</code> or <code>mf · Mass fraction</code>, or tick <em>Cell reference</em> to expand a cell-reference input and Pick button below (e.g. <code>$B$1</code>).</td></tr>
+            <tr><td>Properties &amp; groups</td><td>Ten property cards form a 2×5 grid paired by meaning (density/specific heat, thermal conductivity/viscosity, enthalpy/entropy, freezing/boiling point, volume/mass fraction) and highlight in soft teal when checked. Built-in groups are ordered as <strong>Single property</strong>, <strong>Thermal 6</strong>, <strong>Phase &amp; conc. 4</strong>, and <strong>All 10</strong>. Tick any combination and choose <strong>Save</strong> to create a custom group; names may be Chinese, saving the same name overwrites, groups survive an Excel/WPS restart, and <strong>Delete</strong> removes only custom groups.</td></tr>
+            <tr><td>Concentration basis</td><td>Choose <code>vf · Volume fraction</code> or <code>mf · Mass fraction</code>, or tick <em>Cell ref</em> to expand a cell-reference input and Pick button below (e.g. <code>$B$1</code>).</td></tr>
             <tr><td>Concentration</td><td>Enter <code>0.5</code>, <code>50%</code>, or a cell reference. Percentages become decimals in the formula.</td></tr>
             <tr><td>Temperature</td><td>Enter a number or a cell reference and choose <code>°C</code>, <code>K</code>, or <code>°F</code> right beside it; switching unit systems converts the number (25 °C ↔ 298.15 K ↔ 77 °F) while references stay unchanged.</td></tr>
-            <tr><td>Target and preview</td><td>The target defaults to the active cell. Single mode splits the result into three tiers — a 24 pt value, an 11 pt unit, and a 10 pt formula; two or more properties switch to scrollable batch details and enable layout and header options.</td></tr>
+            <tr><td>Target and preview</td><td>The target defaults to the active cell. Single mode splits the result into three tiers — a 20 pt bold value, a 9.5 pt unit, and a 9 pt formula; two or more properties switch to scrollable batch details and enable layout and header options.</td></tr>
           </tbody>
         </table></div>
-        <p>The header <strong>unit system</strong> list offers five systems, and every generated formula stays compatible with the <code>EGASP(hOut,basis,conc,temp,unit)</code> interface: <code>SI (°C)</code>, <code>SI (K)</code>, and <code>STAR-CCM+ (Default)</code> use SI units (the latter two pass <code>"K"</code>); <code>Engineering (kJ, mPa·s)</code> divides <code>cp</code>/<code>h</code> by 1000 and multiplies <code>mu</code> by 1000; <code>Imperial (IP)</code> writes temperature as <code>(&lt;temp&gt;-32)*5/9</code>, density <code>*0.0624279606</code>, <code>cp</code> <code>/4186.8</code>, <code>h</code> <code>/2326</code>, <code>k</code> <code>*0.5777893165</code>, <code>mu</code> <code>*1000</code>, and <code>tf</code>/<code>tb</code> <code>*9/5+32</code>. Cards, previews, and batch headers follow the active system; <code>mf</code>/<code>vf</code> stay dimensionless. For example, imperial density is <code>=EGASP("rho","vf",0.5,(77-32)*5/9)*0.0624279606</code>.</p>
-        <p>The <strong>Pick</strong> buttons hide the panel and call <code>Application.InputBox(..., Type:=8)</code> instead of <code>RefEdit</code>, so they work in both Excel x64 and WPS x64. Tick <em>Absolute refs $A$1</em> to make picked addresses absolute.</p>
+        <p>The header <strong>Units</strong> list offers five systems, and every generated formula stays compatible with the <code>EGASP(hOut,basis,conc,temp,unit)</code> interface: <code>SI (°C)</code>, <code>SI (K)</code>, and <code>STAR-CCM+ (Default)</code> use SI units (the latter two pass <code>"K"</code>); <code>Engineering (kJ, mPa·s)</code> divides <code>cp</code>/<code>h</code>/<code>s</code> by 1000 and multiplies <code>mu</code> by 1000; <code>Imperial (IP)</code> writes temperature as <code>(&lt;temp&gt;-32)*5/9</code>, density <code>*0.0624279606</code>, <code>cp</code> <code>/4186.8</code>, <code>s</code> <code>/4186.8</code>, <code>h</code> <code>/2326</code>, <code>k</code> <code>*0.5777893165</code>, <code>mu</code> <code>*1000</code>, and <code>tf</code>/<code>tb</code> <code>*9/5+32</code>. Cards, previews, and batch headers follow the active system; <code>mf</code>/<code>vf</code> stay dimensionless. For example, imperial density is <code>=EGASP("rho","vf",0.5,(77-32)*5/9)*0.0624279606</code>.</p>
+        <p>The <strong>Pick</strong> buttons hide the panel and call <code>Application.InputBox(..., Type:=8)</code> instead of <code>RefEdit</code>, so they work in both Excel x64 and WPS x64. Tick <em>Absolute $A$1</em> to make picked addresses absolute.</p>
         <p><strong>Batch write</strong>: vertical (default) with headers writes three columns — Property, Value, Unit — and one row per property; without headers it writes one column. Horizontal with headers writes names and units in row 1 and formulas/values in row 2; without headers it writes one row. <strong>Insert formula</strong> writes formulas and <strong>Insert values</strong> writes results. In value mode an out-of-range item is written as <code>#NUM!</code> or <code>#N/A</code> and the rest of the group still completes.</p>
-        <p class="note">Any thermal property enables temperature; a selection made only of <code>tf</code>, <code>tb</code>, <code>mf</code>, and <code>vf</code> disables it; <code>mf</code>/<code>vf</code> alone also disable the unit, and a single <code>mf</code> or <code>vf</code> switches the basis automatically when it matches. The panel previews live and reports <code>#NUM!</code>, <code>#VALUE!</code>, or <code>#N/A</code> inline.</p>
+        <p class="note">Any thermal property enables temperature; a selection made only of <code>tf</code>, <code>tb</code>, <code>mf</code>, and <code>vf</code> disables it; <code>mf</code>/<code>vf</code> alone also disable the unit, and <code>SI (K)</code>, <code>STAR-CCM+</code>, and <code>Imperial (IP)</code> lock the temperature unit (K, K, °F). A single <code>mf</code> or <code>vf</code> switches the basis automatically when it matches. The panel previews live and reports incomplete inputs or errors such as <code>#NUM!</code>, <code>#VALUE!</code>, or <code>#N/A</code> inline.</p>
       </section>
       <section id="en-errors" class="content">
         <h2>Errors and limits</h2>
@@ -300,7 +302,7 @@
             <tr><td><code>#N/A</code></td><td>The data table has no value for the requested conditions.</td></tr>
           </tbody>
         </table></div>
-        <p class="note">The five base properties span −50 to 125 °C (223.15 to 398.15 K). Density, specific heat, enthalpy, thermal conductivity, and viscosity use a 0% to 100% volume fraction table, with narrower temperature ranges for some properties and concentrations. Freezing point, boiling point, and concentration conversions use a 0% to 100% table.</p>
+        <p class="note">The six base properties span −50 to 125 °C (223.15 to 398.15 K). Density, specific heat, enthalpy, entropy, thermal conductivity, and viscosity use a 0% to 100% volume fraction table, with narrower temperature ranges for some properties and concentrations. Freezing point, boiling point, and concentration conversions use a 0% to 100% table.</p>
       </section>
     </article>
   </main>

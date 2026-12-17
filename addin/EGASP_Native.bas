@@ -8,7 +8,7 @@ Private Declare PtrSafe Function egasp_abi_version Lib "egasp_bridge.dll" () As 
 Private Declare PtrSafe Function egasp_query Lib "egasp_bridge.dll" (ByVal prop As Long, ByVal basis As Long, ByVal fraction As Double, ByVal temperature As Double, ByVal unit As Long, ByRef result As Double) As Long
 
 Private Const LOAD_FLAGS As Long = &H900
-Private Const BRIDGE_ABI As Long = 2
+Private Const BRIDGE_ABI As Long = 3
 Private Const HELP_FILE As String = "EGASP-Spreadsheet-Help.html"
 Private Const FALLBACK_HELP_DIR As String = "\Programs\EGASP\"
 Private mReady As Boolean
@@ -94,6 +94,7 @@ Public Function EGASP(ByVal hOut As String, Optional ByVal basis As Variant, Opt
         Case "h", "enthalpy": prop = 3
         Case "k", "thermal_conductivity": prop = 4
         Case "mu", "viscosity": prop = 5
+        Case "s", "entropy": prop = 10
         Case "tf", "freezing", "freezing_point": prop = 6
         Case "tb", "boiling", "boiling_point": prop = 7
         Case "mf", "wm", "mass", "mass_fraction", "mass_concentration": prop = 8
@@ -179,13 +180,15 @@ Public Sub EGASP_OpenQueryPanel(ByVal control As Object)
         Exit Sub
     End If
     Load frmEGASPQuery
+    frmEGASPQuery.PrepareForOpen
     Do
         frmEGASPQuery.Show
         If frmEGASPQuery.CloseRequested Then Exit Do
         If Not frmEGASPQuery.HasPendingPick Then Exit Do
         frmEGASPQuery.ExecutePendingPick
     Loop
-    Unload frmEGASPQuery
+    ' Keep the panel loaded so the next open only resets its state and
+    ' skips UserForm_Initialize, theme setup and registry parsing.
     Exit Sub
 Failed:
     On Error Resume Next

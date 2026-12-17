@@ -224,8 +224,9 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert all(ord(character) < 128 for character in code)
         # Every card row shares the computed column lefts, and the layout audit
         # filters by the MSForms Parent reference instead of the VB6 Container.
-        assert 'fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Left = 4 + column * (cardWidth + cardGap)' in code
-        assert 'fraGroup.Controls("fraProp" & CStr(row * 3 + column)).Top = 42 + row * 38' in code
+        assert "Set card = PropCard(row * 2 + column)" in code
+        assert "card.Left = 4 + column * (cardWidth + cardGap)" in code
+        assert "card.Top = 54 + row * 40" in code
         assert "ctrl.Parent Is parent" in code
         # Font weight is written explicitly: MSForms keeps Weight 700 when
         # Font.Bold is cleared through automation.
@@ -238,8 +239,8 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert "RGB(32, 38, 46)" not in code and "RGB(83, 94, 107)" not in code
         assert "RGB(18, 69, 77)" not in code and "RGB(220, 226, 232)" not in code
 
-        assert xlam.FORM_WIDTH == 540
-        assert xlam.FORM_HEIGHT == 375
+        assert xlam.FORM_WIDTH == 480
+        assert xlam.FORM_HEIGHT == 520
         # The logo is embedded in the .xlam; no external BMP is shipped beside it.
         assert not (tmp_path / "egasp-logo.bmp").exists()
         data = (ADDIN / "egasp-logo.bmp").read_bytes()
@@ -284,10 +285,16 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
             "btnSelectAll",
             "btnReset",
         } <= controls
-        assert {f"fraProp{index}" for index in range(9)} <= controls
-        assert {f"chkProp{index}" for index in range(9)} <= controls
-        assert {f"lblPropName{index}" for index in range(9)} <= controls
-        assert {f"lblPropCode{index}" for index in range(9)} <= controls
+        assert {f"lblPropCard{index}" for index in range(10)} <= controls
+        assert {f"fraProp{index}" for index in range(10)}.isdisjoint(controls)
+        assert {f"chkProp{index}" for index in range(10)} <= controls
+        assert {f"lblPropName{index}" for index in range(10)} <= controls
+        assert {f"lblPropCode{index}" for index in range(10)} <= controls
+        for index in range(10):
+            assert form.control(f"lblPropCard{index}").kind == "MSForms.Label"
+            assert form.control(f"lblPropCard{index}").get("Caption") in (None, "")
+        assert "lblPropName9" in controls and "chkProp9" in controls
+        assert len(xlam.FORM_CONTROLS) == 92
         assert {
             "cboOut",
             "txtFormula",
@@ -302,15 +309,21 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         # The basis row keeps a 6 pt gap while the "Cell ref" checkbox gets
         # enough room for its Chinese and English captions.
         rows = {row[1]: row for row in xlam.FORM_CONTROLS}
+        property_order = [rows[f"lblPropName{index}"][7] for index in range(10)]
+        assert property_order == ["rho", "cp", "k", "mu", "h", "s", "tf", "tb", "vf", "mf"]
+        # 2 列 × 5 行，每行语义成对排列
+        assert rows["lblPropCard0"][3:7] == (4, 54, 119, 32)
+        assert rows["lblPropCard1"][3:7] == (127, 54, 119, 32)
+        assert rows["lblPropCard9"][3:7] == (127, 214, 119, 32)
         basis, cell = rows["cboBasis"], rows["chkCellBasis"]
-        assert basis[3:7] == (56, 20, 95, 20)
-        assert cell[3:7] == (157, 20, 68, 20)
+        assert basis[3:7] == (52, 20, 72, 20)
+        assert cell[3:7] == (130, 20, 68, 20)
         assert cell[3] - (basis[3] + basis[5]) == 6
 
         def himetric(points):
             return round(points * 2540 / 72)
 
-        assert form.control("cboBasis").get("Size").width == himetric(95)
+        assert form.control("cboBasis").get("Size").width == himetric(72)
         assert form.control("cboBasis").get("Size").height == himetric(20)
         assert form.control("chkCellBasis").get("Size").width == himetric(68)
         assert form.control("chkCellBasis").get("Size").height == himetric(20)
@@ -322,5 +335,19 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert header.split("=", 1)[1].strip() == '""'
         for name in ("fraBanner", "fraGroup", "fraInput", "fraPreview", "fraFooter", "lblBrand"):
             assert form.control(name).get("Caption") in (None, "")
-        for index in range(9):
-            assert form.control(f"fraProp{index}").get("Caption") in (None, "")
+
+        # Static styling and tab order are baked into the designer instead of
+        # being rewritten control by control every time the panel opens.
+        assert form.get("BackColor") == xlam.WINDOW_BG
+        assert form.control("fraGroup").get("BackColor") == xlam.WHITE
+        assert form.control("fraGroup").get("BorderColor") == xlam.BORDER
+        assert form.control("txtConc").get("BorderColor") == xlam.BORDER
+        assert form.control("btnInsert").get("BackColor") == xlam.PRIMARY
+        assert form.control("lblResultValue").get("ForeColor") == xlam.RESULT
+        assert form.control("cboBasis").tab_index == 0
+        assert form.control("chkCellBasis").tab_index == 1
+        assert form.control("lblPropCard0").tab_index == 5
+        assert form.control("chkProp0").tab_index == 15
+        assert form.control("lblPropCard9").tab_index == 14
+        assert form.control("chkProp9").tab_index == 24
+        assert form.control("btnInsert").tab_index == 3
