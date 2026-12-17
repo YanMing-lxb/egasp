@@ -68,7 +68,9 @@ def test_reference_density_and_temperature_precision():
     assert value != _value(0.5, "rho", 25)
 
 
-@pytest.mark.parametrize(("prop", "fraction", "temp"), [(1, 0.0, 101.0), (5, 0.0, 101.0), (2, 0.0, 102.0), (10, 0.0, 101.0)])
+@pytest.mark.parametrize(
+    ("prop", "fraction", "temp"), [(1, 0.0, 101.0), (5, 0.0, 101.0), (2, 0.0, 102.0), (10, 0.0, 101.0)]
+)
 def test_phase_invalid_cell_returns_not_available(prop, fraction, temp):
     """相态无效格不能以 SUCCESS + NaN 穿透到 Excel/VBA，必须映射为 #N/A。"""
     assert evaluate_property(prop, 1, fraction, temp, 1) == (NOT_AVAILABLE, None)

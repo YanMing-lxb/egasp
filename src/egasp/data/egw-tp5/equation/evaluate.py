@@ -214,11 +214,7 @@ def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
         a, b = T0_C, t_c
     else:
         a, b = t_c, T0_C
-    inner = [
-        float(k)
-        for k in range(math.floor(a) + 1, math.floor(b) + 1)
-        if a < k < b
-    ]
+    inner = [float(k) for k in range(math.floor(a) + 1, math.floor(b) + 1) if a < k < b]
     nodes = [a, *inner, b]
     cp_nodes = [evaluate(model["properties"]["cp"], w, t) for t in nodes]
     dh = 0.0
@@ -227,10 +223,7 @@ def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
         t_prev, t_cur = nodes[i - 1], nodes[i]
         dt = t_cur - t_prev
         dh += 0.5 * (cp_nodes[i - 1] + cp_nodes[i]) * dt
-        ds += 0.5 * (
-            cp_nodes[i - 1] / (t_prev + 273.15)
-            + cp_nodes[i] / (t_cur + 273.15)
-        ) * dt
+        ds += 0.5 * (cp_nodes[i - 1] / (t_prev + 273.15) + cp_nodes[i] / (t_cur + 273.15)) * dt
     if t_c > T0_C:
         return dh, ds
     return -dh, -ds
