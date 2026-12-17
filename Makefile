@@ -13,7 +13,7 @@
 .DEFAULT_GOAL := help
 
 # 这些目标是命令，始终执行。
-.PHONY: help build icon whl inswhl clean release-build actions dryrun upload data-check
+.PHONY: help build icon whl inswhl clean release-build actions dryrun upload data-check preview
 
 # Windows 下使用 cmd 作为 shell（确保 echo 等内置命令可用）
 ifeq ($(OS),Windows_NT)
@@ -35,6 +35,7 @@ help:
 	@echo   actions     检查 CI 引用的 action 是否有新版本（ARGS=--apply 可更新）
 	@echo   upload      打版本标签并推送至远程仓库
 	@echo   data-check  检查数据包分发口径（ARGS=--public 时遇到 private_use_only 直接失败）
+	@echo   preview     生成并打开查询面板离线交互预览（ARGS=--no-open 只生成不打开）
 	@echo   help        显示本帮助信息
 
 # ------------------------------------------------------------------------------
@@ -60,6 +61,12 @@ inswhl:
 # 检查数据分发口径；公开构建用 ARGS=--public 拦截 private_use_only 数据
 data-check:
 	@uv run --locked python ./tools/build/check_data_policy.py $(ARGS)
+
+# 生成并打开查询面板离线交互预览，无需启动 Excel/WPS 或安装插件
+#   make preview                 生成 build/preview/query-panel-preview.html 并打开浏览器
+#   make preview ARGS=--no-open  只生成文件，不打开浏览器
+preview:
+	@uv run --no-sync python ./tools/build/preview_query_panel.py $(ARGS)
 
 # ------------------------------------------------------------------------------
 # 清理相关目标

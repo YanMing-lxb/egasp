@@ -1,0 +1,72 @@
+"""离线查询面板预览：内嵌运行时数据、单文件输出与 Makefile 入口约束。"""
+
+import json
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+
+spec = spec_from_file_location(
+    "preview_query_panel",
+    Path(__file__).resolve().parents[2] / "tools/build/preview_query_panel.py",
+)
+preview = module_from_spec(spec)
+spec.loader.exec_module(preview)
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_preview_data_contains_entropy_and_grid():
+    data = preview.build_preview_data()
+    assert data["version"]
+    assert len(data["vol"]) == 21
+    assert len(data["T"]) == 176
+    assert set(data["properties"]) == {"rho", "cp", "h", "k", "mu", "s"}
+    assert set(data["valid"]) == set(data["properties"])
+    assert len(data["properties"]["s"]) == 21
+    assert len(data["properties"]["s"][0]) == 176
+    # 50 vol%、25 °C 下的比熵（SR-1 / EGW-TP5 标定值）
+    assert data["properties"]["s"][10][75] == -289.31883
+
+
+def test_preview_build_writes_self_contained_html(tmp_path):
+    output = tmp_path / "nested" / "query-panel-preview.html"
+    result = preview.build_preview(output, open_browser=False)
+    assert result == output.resolve()
+    html = output.read_text(encoding="utf-8")
+    assert "__DATA__" not in html
+    assert "熵值" in html
+    assert "EGASP" in html
+    assert "480×520" in html
+    assert 'const CODES = ["rho", "cp", "k", "mu", "h", "s", "tf", "tb", "vf", "mf"];' in html
+    # 内置物性组按“单物性 → 热物性 → 相变与浓度 → 全部”排序
+    group_keys = ['key: "single"', 'key: "thermal"', 'key: "phase"', 'key: "all"']
+    positions = [html.index(key) for key in group_keys]
+    assert positions == sorted(positions)
+    assert "egasp-logo.bmp" in html
+    assert (output.parent / "egasp-logo.bmp").is_file()
+    # 页面不依赖任何外部 URL 或远程脚本，file:// 离线可用
+    assert "<script src" not in html
+    assert "<link" not in html
+    assert "http://" not in html
+    assert "https://" not in html
+
+
+def test_preview_embeds_data_as_valid_json(tmp_path, capsys):
+    output = tmp_path / "preview.html"
+    assert preview.main(["--no-open", "--output", str(output)]) == 0
+    printed = capsys.readouterr().out
+    assert "查询面板预览" in printed
+    html = output.read_text(encoding="utf-8")
+    prefix = "<script>\nconst DATA = "
+    data_start = html.index(prefix) + len(prefix)
+    data_end = html.index(";\nconst VERSION", data_start)
+    payload = json.loads(html[data_start:data_end])
+    assert payload["properties"]["rho"][10][75] == 1064.7333959645464
+
+
+def test_makefile_exposes_preview_target():
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    phony = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
+    assert "preview" in phony.split()
+    assert "\npreview:\n" in makefile
+    assert "tools/build/preview_query_panel.py" in makefile
+    assert "make preview" in makefile
