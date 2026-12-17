@@ -190,11 +190,16 @@ try {
             }
         }
     }
-    $pythonRuntime = @(Get-ChildItem -LiteralPath (Join-Path $root 'addin') -Filter 'python*.dll' -File -ErrorAction SilentlyContinue | Select-Object -First 1)
-    if ($pythonRuntime.Count -ne 1 -or $pythonRuntime[0].Name -notmatch '^python(\d)(\d+)\.dll$') {
+    $pythonRuntime = @(Get-ChildItem -LiteralPath (Join-Path $root 'addin') -Filter 'python*.dll' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^python(\d)(\d+)\.dll$' })
+    if ($pythonRuntime.Count -ne 1) {
         throw 'Could not identify the installed Python runtime DLL.'
     }
-    $pythonTag = $Matches[1] + $Matches[2]
+    $runtimeMatch = [regex]::Match($pythonRuntime[0].Name, '^python(\d)(\d+)\.dll$')
+    if (-not $runtimeMatch.Success) {
+        throw 'Could not identify the installed Python runtime DLL.'
+    }
+    $pythonTag = $runtimeMatch.Groups[1].Value + $runtimeMatch.Groups[2].Value
     $cache = Join-Path $root "addin\packages\egasp\__pycache__\version.cpython-$pythonTag.opt-2.pyc"
     $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($cache))
     Set-Content -LiteralPath $cache -Value 'bytecode cache fixture'

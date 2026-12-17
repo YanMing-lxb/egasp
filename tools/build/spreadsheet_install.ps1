@@ -360,7 +360,9 @@ if ($installing) {
             throw "Incomplete installation payload: $name"
         }
     }
-    if (@(Get-ChildItem -LiteralPath $Payload -Filter 'python*.dll' -File | Select-Object -First 1).Count -ne 1) {
+    $runtimeDlls = @(Get-ChildItem -LiteralPath $Payload -Filter 'python*.dll' -File |
+        Where-Object { $_.Name -match '^python(\d)(\d+)\.dll$' })
+    if ($runtimeDlls.Count -ne 1) {
         throw 'Incomplete installation payload: private Python runtime DLL'
     }
     $Payload = (Get-Item -LiteralPath $Payload).FullName
