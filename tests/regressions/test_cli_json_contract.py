@@ -17,7 +17,7 @@ def test_json_success_is_pure_stdout(capsys: pytest.CaptureFixture[str]) -> None
     assert payload["query"]["unit"] == "C"
     record = payload["results"][0]
     assert set(record) == {"mass", "volume", "freezing", "boiling", "rho", "cp", "h", "k", "mu", "s"}
-    assert record["s"] == -289.31883
+    assert record["s"] == -289.319091100697
     assert payload["units"]["s"] == "J/kg·K"
     assert captured.err == ""
 

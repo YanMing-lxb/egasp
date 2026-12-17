@@ -19,9 +19,11 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 def test_extracts_current_version_section() -> None:
     body = extract("v0.3.4", CHANGELOG)
     assert body.startswith("## v0.3.4")
-    assert "derived" in body
+    assert "内嵌连续系数模型" in body
+    assert "全链路支持比熵" in body
     assert "TP5 0.1.15" in body
     assert "SR-1 0.1.4" in body
+    assert "## 未发布" not in CHANGELOG.read_text(encoding="utf-8")
     assert "## v0.3.3" not in body
 
 

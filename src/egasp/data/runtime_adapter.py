@@ -1,30 +1,29 @@
-"""固定浓度运行时数据包的共享适配层。
+"""EGW-TP5 / EGW-SR1 内嵌系数模型的共享适配层。
 
-TP5 与 SR-1 的数组契约相同（21 × 5 × 176 的 ``values`` 加独立的 ``s`` 数组；
-对外统一按 ``property_names`` 六项取名），差异只在包名、版本标签和元数据；
-索引、插值、质量/相态查询都收敛到这里。
+具体数据源子类只配置内嵌模型模块与标签；浓度换算、输入校验、相界查询
+与批量求值统一收敛到这里。模型以质量分数与温度为原生坐标，适配层对外
+暴露 0–100 vol% 体积百分数入口。
 """
 
 from __future__ import annotations
 
-import json
-import os
-from pathlib import Path
+import math
+from types import ModuleType
+from typing import Any, ClassVar, Final
 
 import numpy as np
 
 from egasp.data import _runtime_core as core
 from egasp.exceptions import InvalidInputError, RuntimeDataError
-from egasp.validate import check_finite
+from egasp.validate import TEMP_MAX, TEMP_MIN, check_finite
 
-_RAW_PROPERTIES = ("rho", "mu", "cp", "k", "h")
-_EXPOSED_PROPERTIES = _RAW_PROPERTIES + ("s",)
-_THERMO_COLUMNS = {"h": 0, "s": 1}
+PROPERTY_NAMES: Final[tuple[str, ...]] = ("rho", "mu", "cp", "k", "h", "s")
 
-# 环境基准参考温度（与 metadata/model 的 h_reference_c / s_reference_c 对齐）。
+# 环境基准参考温度（与模型 metadata 的 h_reference_c / s_reference_c 对齐）。
 _T0_C = 25.0
-# T0 节点 h/s 与离线绝对基准 h0/s0 的残差判定阈值（J/kg, J/(kg·K)）。
 _REF_TOL = 1.0
+_VOL_MIN = 0.0
+_VOL_MAX = 100.0
 
 
 def _finite_metadata_number(value: object, name: str, label: str) -> float:
@@ -32,7 +31,7 @@ def _finite_metadata_number(value: object, name: str, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{label} metadata.{name} must be a finite number")
     number = float(value)
-    if not np.isfinite(number):
+    if not math.isfinite(number):
         raise ValueError(f"{label} metadata.{name} must be a finite number")
     return number
 
@@ -48,297 +47,166 @@ def _fraction_array(value: float | np.ndarray, *, name: str, upper: float) -> np
 
 
 class RuntimeAdapter:
-    """固定浓度运行时表的只读视图，由具体数据源子类配置包路径。
+    """内嵌系数模型的只读适配层，由具体数据源子类绑定模型模块。
 
     异常口径（适配层）：NaN/Inf 输入抛 ``InvalidInputError``；有限值越界抛
     裸 ``ValueError``。上层 ``EGASP`` / CLI 入口把越界归一为
     ``PropertyOutOfRangeError``，两层不要混作同一类型捕获。
     """
 
-    _ENV_VAR: str = ""
-    _PACKAGE_NAME: str = ""
-    _LABEL: str = ""
-    _RUNTIME_NPZ: str = ""
-    _METADATA: str = ""
+    _MODEL_MODULE: ClassVar[ModuleType | None] = None
+    _LABEL: ClassVar[str] = ""
+    _DEFAULT_COMPOSITION: ClassVar[tuple[float, float] | None] = None
 
-    @staticmethod
-    def _require_shape(name: str, array: np.ndarray, expected: tuple[int, ...]) -> None:
-        if array.shape != expected:
-            raise ValueError(f"{name} shape mismatch: {array.shape} != {expected}")
-
-    def __init__(self, package: str | Path | None = None) -> None:
-        default = Path(__file__).resolve().with_name(self._PACKAGE_NAME)
-        root = Path(os.environ.get(self._ENV_VAR, package or default))
-        runtime = root / "tables" / "runtime"
-        if not runtime.exists():
-            raise RuntimeDataError(f"{self._LABEL} runtime package not found: {root}")
-        self.package = root
+    def __init__(self) -> None:
+        if self._MODEL_MODULE is None or not self._LABEL:
+            raise RuntimeDataError("RuntimeAdapter 子类未绑定内嵌模型模块")
         try:
-            self._init_payload(runtime, root)
+            model = self._MODEL_MODULE._load_embedded()  # noqa: SLF001 - 同包内嵌模型入口
+            self._init_model(model)
         except RuntimeDataError:
             raise
-        except (FileNotFoundError, OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise RuntimeDataError(f"{self._LABEL} 数据包损坏或契约不符: {exc}") from exc
+        except Exception as exc:
+            raise RuntimeDataError(f"{self._LABEL} 内嵌模型损坏或契约不符: {exc}") from exc
 
-    def _init_payload(self, runtime: Path, root: Path) -> None:
-        """读取并校验运行时数据包；构造期裸异常由 ``__init__`` 收口为 RuntimeDataError。"""
-        self.metadata = json.loads((runtime / self._METADATA).read_text(encoding="utf-8"))
-        model = json.loads((root / "equation" / "model.json").read_text(encoding="utf-8"))
-        with np.load(runtime / self._RUNTIME_NPZ) as data:
-            self.vol_pct = np.array(data["vol_pct"], dtype=np.float64)
-            self.mass_pct = np.array(data["mass_pct"], dtype=np.float64)
-            self.T_C = np.array(data["T_C"], dtype=np.float64)
-            self._raw_property_names = tuple(str(x) for x in data["property_names"])
-            self._values = np.array(data["values"], dtype=np.float64)
-            self._s = np.array(data["s"], dtype=np.float64)
-            self._phase = np.array(data["phase_status"], dtype=np.int8)
-            self._valid = np.array(data["property_valid"], dtype=bool)
-            self._quality = np.array(data["quality_class"], dtype=np.int8)
-            self._thermo_valid = np.array(data["thermo_valid"], dtype=bool)
-            self._thermo_quality = np.array(data["thermo_quality_class"], dtype=np.int8)
-            self._baseline_h0 = np.array(data["baseline_h0"], dtype=np.float64)
-            self._baseline_s0 = np.array(data["baseline_s0"], dtype=np.float64)
-        surface = model.get("phase_surface", {})
+    def _init_model(self, model: dict[str, Any]) -> None:
+        if not isinstance(model, dict):
+            raise ValueError("embedded model must be a dict")
+        self._model = model
+        self.metadata = model
+        self.property_names = PROPERTY_NAMES
+        self.model_version = str(model.get("version", ""))
+        if not self.model_version:
+            raise ValueError("metadata.version must be a non-empty string")
+        dataset = model.get("dataset")
+        if not isinstance(dataset, dict) or not str(dataset.get("id", "")):
+            raise ValueError("metadata.dataset.id must be a non-empty string")
+
+        properties = model.get("properties")
+        if not isinstance(properties, dict):
+            raise ValueError("metadata.properties must be a mapping")
+        missing = [name for name in self.property_names if name not in properties]
+        if missing:
+            raise ValueError(f"metadata.properties missing {missing}")
+
+        surface = model.get("phase_surface")
+        if not isinstance(surface, dict):
+            raise ValueError("metadata.phase_surface must be a mapping")
         try:
-            self.freezing_c = np.asarray(surface["freezing_c"], dtype=np.float64)
-            self.boiling_c = np.asarray(surface["boiling_c"], dtype=np.float64)
+            self.vol_pct = np.asarray(surface["vol_pct"], dtype=np.float64)
+            self.mass_pct = np.asarray(surface["mass_pct"], dtype=np.float64)
+            self.freezing_c = self._surface_values(surface["freezing_c"])
+            self.boiling_c = self._surface_values(surface["boiling_c"])
         except (KeyError, TypeError) as exc:
-            raise ValueError("model.phase_surface missing freezing_c/boiling_c") from exc
-        if len(self.freezing_c) != len(self.vol_pct) or len(self.boiling_c) != len(self.vol_pct):
-            raise ValueError("model.phase_surface length mismatch")
-        if len(self.vol_pct) < 2 or len(self.T_C) < 2:
-            raise ValueError("runtime grids require at least two nodes")
-        if self._raw_property_names != _RAW_PROPERTIES:
-            raise ValueError(f"property_names mismatch: {self._raw_property_names} != {_RAW_PROPERTIES}")
-        self.property_names = _EXPOSED_PROPERTIES
+            raise ValueError("metadata.phase_surface missing vol_pct/mass_pct/freezing_c/boiling_c") from exc
         n_vol = len(self.vol_pct)
-        n_t = len(self.T_C)
-        self._require_shape("vol_pct", self.vol_pct, (n_vol,))
-        self._require_shape("mass_pct", self.mass_pct, (n_vol,))
-        self._require_shape("T_C", self.T_C, (n_t,))
-        self._require_shape("freezing_c", self.freezing_c, (n_vol,))
-        self._require_shape("boiling_c", self.boiling_c, (n_vol,))
+        if n_vol < 2:
+            raise ValueError("phase_surface requires at least two anchors")
+        for name, arr in (
+            ("mass_pct", self.mass_pct),
+            ("freezing_c", self.freezing_c),
+            ("boiling_c", self.boiling_c),
+        ):
+            if arr.shape != (n_vol,):
+                raise ValueError(f"phase_surface.{name} shape mismatch")
         if not np.all(np.isfinite(self.vol_pct)) or not np.all(np.isfinite(self.mass_pct)):
-            raise ValueError("concentration grids must be finite")
-        if not np.all(np.isfinite(self.T_C)) or not np.all(np.diff(self.T_C) > 0):
-            raise ValueError("T_C must be finite and strictly increasing")
+            raise ValueError("phase_surface concentration anchors must be finite")
         if not np.all(np.diff(self.vol_pct) > 0):
-            raise ValueError("vol_pct must be strictly increasing")
-        self._require_shape("values", self._values, (n_vol, len(self._raw_property_names), n_t))
-        self._require_shape("s", self._s, (n_vol, n_t))
-        self._require_shape("phase_status", self._phase, (n_vol, n_t))
-        self._require_shape("property_valid", self._valid, (n_vol, n_t, 4))
-        self._require_shape("quality_class", self._quality, (n_vol, n_t, 4))
-        self._require_shape("thermo_valid", self._thermo_valid, (n_vol, n_t, 2))
-        self._require_shape("thermo_quality_class", self._thermo_quality, (n_vol, n_t, 2))
-        self._index = {name: i for i, name in enumerate(self._raw_property_names)}
-        legend = self.metadata.get("quality_class_legend")
-        if not isinstance(legend, dict) or not legend:
-            raise ValueError("metadata.quality_class_legend must be a non-empty mapping")
-        try:
-            self._quality_name = {int(code): str(name) for name, code in legend.items()}
-        except (TypeError, ValueError) as exc:
-            raise ValueError("metadata.quality_class_legend codes must be integers") from exc
-        if len(set(self._quality_name)) != len(legend):
-            raise ValueError("metadata.quality_class_legend contains duplicate codes")
-        phase_legend = self.metadata.get("phase_status_legend")
-        if not isinstance(phase_legend, dict) or not {"0", "1"} <= set(phase_legend):
-            raise ValueError("metadata.phase_status_legend must define '0' and '1'")
-        if not np.all(np.isin(self._phase, (0, 1))):
-            raise ValueError("phase_status values must be 0 or 1")
-        valid_codes = tuple(self._quality_name)
-        if not np.all(np.isin(self._quality, valid_codes)) or not np.all(np.isin(self._thermo_quality, valid_codes)):
-            raise ValueError("quality_class values must be defined in metadata.quality_class_legend")
-        self._require_shape("baseline_h0", self._baseline_h0, (n_vol,))
-        self._require_shape("baseline_s0", self._baseline_s0, (n_vol,))
-        if not np.all(np.isfinite(self._baseline_h0)) or not np.all(np.isfinite(self._baseline_s0)):
-            raise ValueError("baseline_h0/baseline_s0 must be finite")
-        composition = self.metadata.get("composition", {})
-        if not isinstance(composition, dict):
-            raise ValueError("metadata.composition must be a mapping")
-        try:
-            self.rho_w20 = float(composition["rho_w20_c"])
-            self.rho_eg20 = float(composition["rho_eg20_c"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError("metadata.composition missing rho_w20_c/rho_eg20_c") from exc
-        if not np.isfinite(self.rho_w20) or not np.isfinite(self.rho_eg20) or min(self.rho_w20, self.rho_eg20) <= 0:
-            raise ValueError("metadata.composition densities must be finite and positive")
-        reference_c = _finite_metadata_number(self.metadata.get("h_reference_c"), "h_reference_c", self._LABEL)
-        reference_s = _finite_metadata_number(self.metadata.get("s_reference_c"), "s_reference_c", self._LABEL)
-        if abs(reference_c - _T0_C) > _REF_TOL:
+            raise ValueError("phase_surface.vol_pct must be strictly increasing")
+
+        self.rho_w20, self.rho_eg20 = self._composition(model)
+        reference_h = _finite_metadata_number(model.get("h_reference_c"), "h_reference_c", self._LABEL)
+        reference_s = _finite_metadata_number(model.get("s_reference_c"), "s_reference_c", self._LABEL)
+        if abs(reference_h - _T0_C) > _REF_TOL:
             raise ValueError(f"{self._LABEL} requires h_reference_c = {_T0_C}")
         if abs(reference_s - _T0_C) > _REF_TOL:
             raise ValueError(f"{self._LABEL} requires s_reference_c = {_T0_C}")
-        j0 = int(np.argmin(np.abs(self.T_C - _T0_C)))
-        h_ref_dev = float(np.nanmax(np.abs(self._values[:, self._index["h"], j0] - self._baseline_h0)))
-        s_ref_dev = float(np.nanmax(np.abs(self._s[:, j0] - self._baseline_s0)))
-        if not np.isfinite(h_ref_dev) or h_ref_dev > _REF_TOL:
-            raise ValueError(f"{self._LABEL} h(T0) does not match offline baseline h0 (dev={h_ref_dev:.3e})")
-        if not np.isfinite(s_ref_dev) or s_ref_dev > _REF_TOL:
-            raise ValueError(f"{self._LABEL} s(T0) does not match offline baseline s0 (dev={s_ref_dev:.3e})")
+
+    @staticmethod
+    def _surface_values(values: Any) -> np.ndarray:
+        """phase_surface 数组允许 null 锚点，统一转成 NaN 的 float64 数组。"""
+        return np.asarray([np.nan if v is None else float(v) for v in values], dtype=np.float64)
+
+    def _composition(self, model: dict[str, Any]) -> tuple[float, float]:
+        composition = model.get("composition")
+        if isinstance(composition, dict):
+            rho_w = _finite_metadata_number(composition.get("rho_w20_c"), "composition.rho_w20_c", self._LABEL)
+            rho_eg = _finite_metadata_number(composition.get("rho_eg20_c"), "composition.rho_eg20_c", self._LABEL)
+        elif self._DEFAULT_COMPOSITION is not None:
+            rho_w, rho_eg = (float(x) for x in self._DEFAULT_COMPOSITION)
+        else:
+            raise ValueError("metadata.composition missing rho_w20_c/rho_eg20_c")
+        if min(rho_w, rho_eg) <= 0.0:
+            raise ValueError("composition densities must be positive")
+        return rho_w, rho_eg
 
     # -- 浓度换算 ---------------------------------------------------------
     def mass_fraction(self, vol_pct: float | np.ndarray) -> float | np.ndarray:
         """体积分数（0–100 vol%）→ 质量分数（0–1）。"""
-        phi = _fraction_array(vol_pct, name="体积分数", upper=100.0) / 100.0
+        phi = _fraction_array(vol_pct, name="体积分数", upper=_VOL_MAX) / 100.0
         mass = core.mass_fraction(phi, self.rho_w20, self.rho_eg20)
-        return float(mass) if mass.ndim == 0 else mass
+        return float(mass) if np.ndim(mass) == 0 else mass
 
     def volume_fraction(self, mass: float | np.ndarray) -> float | np.ndarray:
         """质量分数（0–1）→ 体积分数（0–100 vol%）。"""
         m = _fraction_array(mass, name="质量分数", upper=1.0)
         volume = core.volume_fraction(m, self.rho_w20, self.rho_eg20)
-        return float(volume) if volume.ndim == 0 else volume
+        return float(volume) if np.ndim(volume) == 0 else volume
 
-    # -- 表取值 -----------------------------------------------------------
-    def _vol_bracket(self, vol_pct: float) -> tuple[int, int, float]:
-        """返回相邻节点 (i0, i1) 与线性权重 f；允许 0–100 任意体积分数。
+    # -- 输入校验 ---------------------------------------------------------
+    def _require_property(self, name: str) -> None:
+        if name not in self.property_names:
+            raise KeyError(f"unknown property {name!r}; expected one of {self.property_names}")
 
-        体积分数落在节点 1e-3 vol% 内时吸附到该节点，避免质量↔体积往返的
-        ulp 误差把 95/90 vol% 插值到相邻空列（全 NaN）。
-        """
-        value = float(vol_pct)
-        if not np.isfinite(value):
-            raise InvalidInputError(f"体积分数必须是有限数值，得到 {vol_pct!r}")
-        if value < self.vol_pct[0] or value > self.vol_pct[-1]:
-            raise ValueError(f"vol_pct {value} outside [{self.vol_pct[0]}, {self.vol_pct[-1]}]")
-        return core.vol_bracket(self.vol_pct, value)
-
-    def phase_limits(self, vol_pct: float) -> tuple[float, float]:
-        """任意体积分数的物理冻点 / 沸点（线性插值相界锚点）。"""
+    @staticmethod
+    def _validate_vol(vol_pct: float) -> float:
         value = float(check_finite(vol_pct, param="体积分数"))
-        if value < self.vol_pct[0] or value > self.vol_pct[-1]:
-            raise ValueError(f"vol_pct {value} outside [{self.vol_pct[0]}, {self.vol_pct[-1]}]")
+        if value < _VOL_MIN or value > _VOL_MAX:
+            raise ValueError(f"vol_pct {value} outside [{_VOL_MIN}, {_VOL_MAX}]")
+        return value
+
+    @staticmethod
+    def _validate_temp(value: float) -> float:
+        temp = float(check_finite(value, param="温度"))
+        if temp < TEMP_MIN or temp > TEMP_MAX:
+            raise ValueError(f"T {temp} outside [{TEMP_MIN}, {TEMP_MAX}]")
+        return temp
+
+    # -- 相界与求值 -------------------------------------------------------
+    def phase_limits(self, vol_pct: float) -> tuple[float, float]:
+        """任意体积分数的物理冻点 / 沸点（线性插值相界锚点，缺测锚点返回 NaN）。"""
+        value = self._validate_vol(vol_pct)
         return (
             float(np.interp(value, self.vol_pct, self.freezing_c)),
             float(np.interp(value, self.vol_pct, self.boiling_c)),
         )
 
-    def _t_index(self, T: float) -> int:
-        value = float(check_finite(T, param="温度"))
-        if value < self.T_C[0] or value > self.T_C[-1]:
-            raise ValueError(f"T {value} outside [{self.T_C[0]}, {self.T_C[-1]}]")
-        return int(np.argmin(np.abs(self.T_C - value)))
-
-    def _require_property(self, name: str) -> None:
-        if name not in _EXPOSED_PROPERTIES:
-            raise KeyError(f"unknown property {name!r}; expected one of {self.property_names}")
-
-    def _surface(self, name: str) -> np.ndarray:
-        """返回指定物性的 (n_vol, n_t) 原始表面；熵存放在独立的 ``s`` 数组。"""
-        self._require_property(name)
-        if name == "s":
-            return self._s
-        return self._values[:, self._index[name], :]
-
-    def property(self, name: str) -> np.ndarray:
-        """返回 (21, 176) 的指定物性数组，按 property_names（含 ``s``）取名。"""
-        return self._surface(name).copy()
-
-    def _prop_valid(self, name: str) -> np.ndarray:
-        """返回 (n_vol, n_t) 物性有效布尔；h/s 走 thermo 有效列，其余走 property_valid。"""
-        self._require_property(name)
-        thermo_column = _THERMO_COLUMNS.get(name)
-        if thermo_column is not None:
-            return self._thermo_valid[:, :, thermo_column]
-        return self._valid[:, :, self._index[name]]
-
-    def _prop_quality(self, name: str) -> np.ndarray:
-        """返回 (n_vol, n_t) 物性分级代码；h/s 走 thermo 分级列，其余走 quality_class。"""
-        self._require_property(name)
-        thermo_column = _THERMO_COLUMNS.get(name)
-        if thermo_column is not None:
-            return self._thermo_quality[:, :, thermo_column]
-        return self._quality[:, :, self._index[name]]
-
-    def _node_valid(self, name: str, i0: int, i1: int, j: int) -> bool:
-        """相邻两浓度列在节点 j 处都有效时才保守判为有效。"""
-        valid = self._prop_valid(name)
-        return bool(valid[i0, j] and valid[i1, j])
+    def phase(self, vol_pct: float, T: float) -> str:
+        """返回 single_phase / phase_invalid。"""
+        temp = self._validate_temp(T)
+        freezing, boiling = self.phase_limits(vol_pct)
+        if not (math.isfinite(freezing) and math.isfinite(boiling)):
+            return "phase_invalid"
+        if temp < freezing - 1e-9 or temp > boiling + 1e-9:
+            return "phase_invalid"
+        return "single_phase"
 
     def at(self, vol_pct: float, T: float) -> dict[str, float]:
-        """任意体积分数的六物性；先跨浓度线性插值，再在 1 °C 网格内插值。
+        """任意体积分数的六物性；相态无效或覆盖外返回 NaN。"""
+        values = self.at_many(vol_pct, np.array([T], dtype=np.float64))
+        return {name: float(values[name][0]) for name in self.property_names}
 
-        相态无效或物性无效格返回 NaN，不依赖源表数值是否填了哨兵值。
-        """
-        temp = float(check_finite(T, param="温度"))
-        if temp < self.T_C[0] or temp > self.T_C[-1]:
-            raise ValueError(f"T {temp} outside [{self.T_C[0]}, {self.T_C[-1]}]")
-        i0, i1, f = self._vol_bracket(vol_pct)
-        j = int(np.argmin(np.abs(self.T_C - temp)))
-        phase_ok = bool(self._phase[i0, j] == 0 and self._phase[i1, j] == 0)
-        out = {}
-        for name in self.property_names:
-            surface = self._surface(name)
-            y = (1.0 - f) * surface[i0, :] + f * surface[i1, :]
-            value = float(np.interp(temp, self.T_C, y))
-            out[name] = value if (phase_ok and self._node_valid(name, i0, i1, j)) else float("nan")
-        return out
-
-    def at_many(self, vol_pct: float, T: np.ndarray) -> dict[str, np.ndarray]:
-        """任意体积分数、批量温度的六物性；返回 dict[str, ndarray]。
-
-        无效温度节点按相邻两浓度列保守掩码置 NaN。
-        """
-        i0, i1, f = self._vol_bracket(vol_pct)
-        t = np.asarray(T, dtype=np.float64)
-        if t.ndim > 1:
+    def at_many(self, vol_pct: float, T: np.ndarray | float) -> dict[str, np.ndarray]:
+        """任意体积分数、批量温度的六物性；返回 dict[str, ndarray]。"""
+        volume = self._validate_vol(vol_pct)
+        temp = np.asarray(T, dtype=np.float64)
+        if temp.ndim > 1:
             raise InvalidInputError("温度必须是一维数组")
-        t = np.atleast_1d(t)
-        if not np.all(np.isfinite(t)):
+        temp = np.atleast_1d(temp)
+        if not np.all(np.isfinite(temp)):
             raise InvalidInputError("温度数组中包含 NaN/Inf")
-        if t.size and (t.min() < self.T_C[0] or t.max() > self.T_C[-1]):
-            raise ValueError(f"T outside [{self.T_C[0]}, {self.T_C[-1]}]")
-        phase_ok = (self._phase[i0, :] == 0) & (self._phase[i1, :] == 0)
-        j = np.clip(np.argmin(np.abs(self.T_C[None, :] - t[:, None]), axis=1), 0, len(self.T_C) - 1)
-        out = {}
-        for name in self.property_names:
-            surface = self._surface(name)
-            y = (1.0 - f) * surface[i0, :] + f * surface[i1, :]
-            raw = np.interp(t, self.T_C, y)
-            valid = self._prop_valid(name)
-            node_ok = (valid[i0, :] & valid[i1, :]) & phase_ok
-            out[name] = np.where(node_ok[j], raw, np.nan)
-        return out
-
-    def quality(self, vol_pct: float, T: float, prop: str) -> str:
-        """返回指定物性在最近温度节点的质量分级名称；跨浓度取较差档。"""
-        self._require_property(prop)
-        i0, i1, _f = self._vol_bracket(vol_pct)
-        j = self._t_index(T)
-        thermo_column = _THERMO_COLUMNS.get(prop)
-        if thermo_column is not None:
-            code = max(
-                int(self._thermo_quality[i0, j, thermo_column]),
-                int(self._thermo_quality[i1, j, thermo_column]),
-            )
-        else:
-            column = self._index[prop]
-            code = max(int(self._quality[i0, j, column]), int(self._quality[i1, j, column]))
-        return self._quality_name.get(code, "unknown")
-
-    def phase(self, vol_pct: float, T: float) -> str:
-        """返回 single_phase / phase_invalid；跨浓度时任一节点 invalid 即 invalid。"""
-        i0, i1, _f = self._vol_bracket(vol_pct)
-        j = self._t_index(T)
-        code = max(int(self._phase[i0, j]), int(self._phase[i1, j]))
-        legend = self.metadata.get("phase_status_legend", {"0": "single_phase", "1": "phase_invalid"})
-        return str(legend.get(str(code), "unknown"))
-
-    def quality_envelope(self, prop: str, max_class: str = "limited") -> np.ndarray:
-        """现算每浓度满足 quality <= max_class 的温度包络，返回 (21,2) 的 min/max °C。
-
-        不落盘；``max_class`` 可取 supported/limited/extrapolated。
-        """
-        self._require_property(prop)
-        limit = self.metadata.get("quality_class_legend", {}).get(max_class)
-        if limit is None:
-            raise KeyError(f"unknown quality class {max_class!r}")
-        thermo_column = _THERMO_COLUMNS.get(prop)
-        if thermo_column is not None:
-            quality = self._thermo_quality[:, :, thermo_column]
-            valid = self._thermo_valid[:, :, thermo_column]
-        else:
-            quality = self._quality[:, :, self._index[prop]]
-            valid = self._valid[:, :, self._index[prop]]
-        return core.quality_envelope(self.vol_pct, self.T_C, quality, valid, int(limit))
+        if temp.size and (temp.min() < TEMP_MIN or temp.max() > TEMP_MAX):
+            raise ValueError(f"T outside [{TEMP_MIN}, {TEMP_MAX}]")
+        mass = float(self.mass_fraction(volume))
+        values = self._MODEL_MODULE.evaluate_all_many(mass, temp)
+        return {name: np.asarray(values[name], dtype=np.float64) for name in self.property_names}

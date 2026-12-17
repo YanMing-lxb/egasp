@@ -31,7 +31,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import UTC, datetime, timedelta
 
 GITHUB_API = "https://api.github.com"
 FALLBACK_SLUG = "YanMing-lxb/egasp"
@@ -91,8 +90,11 @@ def api(method: str, path: str, token: str, payload: dict | None = None) -> dict
         raise SystemExit(f"无法访问 GitHub API：{exc.reason}") from exc
 
 
-def parse_ts(value: str) -> datetime:
-    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+def list_workflow_runs(slug: str, workflow: str, ref: str, token: str) -> list[dict]:
+    """列出指定分支上最近的 workflow_dispatch 运行。"""
+    encoded_ref = urllib.parse.quote(ref, safe="")
+    path = f"/repos/{slug}/actions/workflows/{workflow}/runs?event=workflow_dispatch&branch={encoded_ref}&per_page=20"
+    return api("GET", path, token).get("workflow_runs", [])
 
 
 def wait_for_run(
@@ -100,7 +102,7 @@ def wait_for_run(
     workflow: str,
     ref: str,
     token: str,
-    since: datetime,
+    known_run_ids: set[int],
     interval: int,
     attempts: int = 20,
     expected_sha: str = "",
@@ -108,11 +110,9 @@ def wait_for_run(
     """等刚触发的那次 workflow_dispatch 出现在 runs 列表里。"""
     if not expected_sha:
         raise ValueError("wait_for_run 需要非空的 expected_sha，避免命中历史运行")
-    encoded_ref = urllib.parse.quote(ref, safe="")
-    path = f"/repos/{slug}/actions/workflows/{workflow}/runs?event=workflow_dispatch&branch={encoded_ref}&per_page=10"
     for _ in range(attempts):
-        for run in api("GET", path, token).get("workflow_runs", []):
-            if parse_ts(run["created_at"]) <= since:
+        for run in list_workflow_runs(slug, workflow, ref, token):
+            if run["id"] in known_run_ids:
                 continue
             if run.get("head_sha") != expected_sha:
                 continue
@@ -157,18 +157,21 @@ def main() -> int:
 
     token = resolve_token()
 
-    # workflow_dispatch 跑的是远端代码，本地未推送的改动不会生效
+    # workflow_dispatch 跑的是远端代码；本地未提交/未推送的改动不会生效。
+    if git("status", "--porcelain"):
+        raise SystemExit("工作区存在未提交改动，dry_run 验证的是远端提交；请先提交并推送后再运行")
     local = git("rev-parse", "HEAD")
-    remote = git("rev-parse", f"origin/{ref}")
+    remote_line = git("ls-remote", "origin", f"refs/heads/{ref}")
+    remote = remote_line.split()[0] if remote_line else ""
     if not remote:
-        print(f"[!] 没有 origin/{ref}：请确认分支已推送到远端")
-    elif local and local != remote:
-        print(f"[!] 本地 {ref} 与 origin/{ref} 不一致：CI 跑的是远端代码，请先 push")
-    expected_sha = remote or local
-    if not expected_sha:
-        raise SystemExit("无法确定目标提交 SHA，已取消跟踪")
+        raise SystemExit(f"无法读取 origin/{ref}：请确认分支已推送到远端")
+    if local != remote:
+        raise SystemExit(f"本地 HEAD ({local or '未知'}) 与 origin/{ref} ({remote}) 不一致，请先 push 或同步后再运行")
+    expected_sha = remote
 
-    since = datetime.now(UTC).replace(microsecond=0) - timedelta(seconds=1)
+    known_run_ids = (
+        set() if args.no_watch else {run["id"] for run in list_workflow_runs(slug, args.workflow, ref, token)}
+    )
     print(f"[>] 触发 {slug} 的 {args.workflow}（ref={ref}，dry_run=true，只构建不发布）")
     inputs = {"dry_run": "true", "spreadsheet": str(args.spreadsheet).lower()}
     api("POST", f"/repos/{slug}/actions/workflows/{args.workflow}/dispatches", token, {"ref": ref, "inputs": inputs})
@@ -177,7 +180,9 @@ def main() -> int:
         print(f"已触发，未跟踪结果：https://github.com/{slug}/actions/workflows/{args.workflow}")
         return 0
 
-    run = wait_for_run(slug, args.workflow, ref, token, since, interval=args.interval, expected_sha=expected_sha)
+    run = wait_for_run(
+        slug, args.workflow, ref, token, known_run_ids, interval=args.interval, expected_sha=expected_sha
+    )
     print(f"运行地址: {run['html_url']}")
 
     print("等待构建与安装验收结束…")

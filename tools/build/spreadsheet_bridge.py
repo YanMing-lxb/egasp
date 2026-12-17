@@ -18,6 +18,10 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from cffi import FFI
 from packaging.markers import Marker
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from shared.payload import PACKAGE_IGNORE_PATTERNS  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 # 运行时 Python 版本统一取自仓库根的 .python-version（与 CI、uv 构建环境一致）。
 PYTHON_VERSION = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
@@ -286,7 +290,7 @@ def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
     shutil.copytree(
         ROOT / "src/egasp",
         packages / "egasp",
-        ignore=shutil.ignore_patterns("__pycache__", "egasp-icon.svg", "egasp-icon.png", "egasp.ico", "*.po", "*.pot"),
+        ignore=shutil.ignore_patterns(*PACKAGE_IGNORE_PATTERNS),
     )
     shutil.copy2(ROOT / "LICENSE", output / "EGASP-LICENSE.txt")
     copy_distribution(importlib.metadata.distribution("cffi"), packages)
@@ -349,8 +353,8 @@ def build_cli(compiler: str, output: Path) -> None:
         "cp": 3368.830673953867,
         "k": 0.3849307978678482,
         "mu": 0.0034544592237238047,
-        "h": -187512.959,
-        "s": -289.31883,
+        "h": -187512.9588412971,
+        "s": -289.3190911006973,
     }
     for name, target in expected_values.items():
         actual = record.get(name)

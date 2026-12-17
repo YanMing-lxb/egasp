@@ -66,15 +66,9 @@ include = ["egasp*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-# 分发包收录应用图标；数据包目录随包分发，翻译链不在当前版本。
+# 运行期只使用内嵌系数模块；历史数据包保留在源码树供回归/溯源，不打入分发包。
 "egasp" = [
     "data/egasp.ico",
-    "data/egw-tp5/*",
-    "data/egw-tp5/equation/*",
-    "data/egw-tp5/tables/runtime/*",
-    "data/egw-sr1/*",
-    "data/egw-sr1/equation/*",
-    "data/egw-sr1/tables/runtime/*",
 ]
 
 [dependency-groups]

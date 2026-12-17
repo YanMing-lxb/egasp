@@ -1,4 +1,4 @@
-"""0.1.15 TP5 适配层：按名取物性、h 零点、纯水与相态。"""
+"""EGW-TP5 内嵌系数模型适配层：按名取物性、h/s 参考点、纯水与相态。"""
 
 from __future__ import annotations
 
@@ -6,19 +6,20 @@ import numpy as np
 import pytest
 
 from egasp.compiled import compile_tp5_mixture
+from egasp.data import _egw_tp5
 from egasp.data.egw_tp5 import TP5Runtime
 
 
 def test_metadata_and_names():
     rt = TP5Runtime()
-    assert rt.metadata["schema"] == "runtime_table/4"
     assert rt.metadata["version"] == "0.1.15"
+    assert rt.metadata["dataset"]["id"] == "egw.tp5"
     assert rt.metadata["h_reference_c"] == 25.0
     assert rt.property_names == ("rho", "mu", "cp", "k", "h", "s")
-    assert rt.property("mu").shape == (21, 176)
-    assert rt.property("s").shape == (21, 176)
-    assert rt.at(50.0, 25.0)["s"] == pytest.approx(-289.31883)
-    assert rt.quality(50.0, 25.0, "s") == "limited"
+    assert rt.vol_pct.shape == (21,)
+    assert len(rt.freezing_c) == len(rt.vol_pct)
+    assert rt.at(50.0, 25.0)["s"] == pytest.approx(-289.3190911006973)
+    assert rt.at(50.0, 25.0)["h"] == pytest.approx(-187512.9588412971)
 
 
 def test_mass_volume_roundtrip():
@@ -42,36 +43,32 @@ def test_pure_water_window():
 
 
 def test_65_70_freezing_and_high_vol_boiling():
-    import json
-
     rt = TP5Runtime()
-    phase = json.loads((rt.package / "equation" / "model.json").read_text(encoding="utf-8"))["phase_surface"]
-    assert phase["freezing_c"][13] < -40
-    assert phase["freezing_c"][14] < -40
-    assert phase["boiling_c"][17] > 125
-    assert phase["boiling_c"][20] > 190
+    assert rt.freezing_c[13] < -40
+    assert rt.freezing_c[14] < -40
+    assert rt.boiling_c[17] > 125
+    assert rt.boiling_c[20] > 190
 
 
-def test_quality_envelope_and_classes():
+def test_adapter_agrees_with_embedded_evaluator():
     rt = TP5Runtime()
-    env = rt.quality_envelope("rho", "limited")
-    assert env.shape == (21, 2)
-    assert np.isfinite(env[0]).all()
-    assert rt.quality(0.0, 1.0, "rho") == "extrapolated"
+    model = _egw_tp5._load_embedded()  # noqa: SLF001 - 同包内嵌模型
+    for vol, temp in ((10.0, 25.0), (50.0, 25.0), (90.0, 80.0)):
+        w = rt.mass_fraction(vol)
+        at = rt.at(vol, temp)
+        for name in rt.property_names:
+            expected = _egw_tp5.evaluate(name, w, temp)
+            assert at[name] == pytest.approx(expected, rel=1e-13, abs=1e-13)
+    assert model["h_reference_c"] == 25.0
+    assert model["phase_surface"]["vol_pct"][10] == 50.0
 
 
 def test_high_vol_endpoints_are_not_poisoned_by_nan_neighbours():
-    """95 vol% 等精确节点不能被相邻 100 vol% 空行乘成 NaN。"""
+    """高浓度端点在连续模型下保持有限物性。"""
     rt = TP5Runtime()
     for vol, temp in ((95.0, -15.0), (90.0, -25.0), (85.0, -30.0), (80.0, -40.0)):
         at = rt.at(vol, temp)
-        assert np.isfinite([at[name] for name in ("rho", "mu", "cp", "k")]).all(), (vol, temp, at)
-        idx = int(np.argmin(np.abs(rt.vol_pct - vol)))
-        j = int(np.argmin(np.abs(rt.T_C - temp)))
-        k = rt.property_names.index("rho")
-        assert at["rho"] == rt._values[idx, k, j]
-        assert np.isfinite(at["h"]) == bool(rt._thermo_valid[idx, j, 0])
-        assert rt.quality(vol, temp, "rho") != "not_applicable"
+        assert np.isfinite(list(at.values())).all(), (vol, temp, at)
         assert rt.phase(vol, temp) == "single_phase"
 
 
@@ -85,17 +82,13 @@ def test_95_vol_compiled_mixture_matches_adapter():
     assert np.isfinite(list(values.values())).all()
 
 
-def test_exact_nodes_never_return_nan_when_direct_row_is_valid():
-    """扫描全部精确节点：直接行有限而 at() 返回 NaN 的格数必须为 0。"""
+def test_at_many_matches_scalar_at_on_arbitrary_volume():
     rt = TP5Runtime()
-    wrong = 0
-    for i, vol in enumerate(rt.vol_pct):
-        for j, temp in enumerate(rt.T_C):
-            if not np.isfinite(rt._values[i, :, j]).all():
-                continue
-            if not np.isfinite(list(rt.at(float(vol), float(temp)).values())).all():
-                wrong += 1
-    assert wrong == 0
+    temps = np.array([-20.0, 0.0, 25.5, 80.0])
+    values = rt.at_many(33.3, temps)
+    for name in rt.property_names:
+        scalar = np.array([rt.at(33.3, float(temp))[name] for temp in temps])
+        np.testing.assert_allclose(values[name], scalar, rtol=1e-12, atol=1e-10, equal_nan=True)
 
 
 def test_temperature_bounds_raise():

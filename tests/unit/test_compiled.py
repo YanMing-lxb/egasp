@@ -1,4 +1,4 @@
-"""TP5 编译表与 EGASP 公共入口的回归测试。"""
+"""TP5 固定浓度视图与 EGASP 公共入口的回归测试。"""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from egasp.compiled import (
     compile_tp5_mixture,
     get_runtime,
 )
+from egasp.data.egw_tp5 import TP5Runtime
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 
 
@@ -25,13 +26,11 @@ def cm50() -> CompiledMixture:
     return compile_tp5_mixture(50.0)
 
 
-def test_names_shape_and_readonly(cm50: CompiledMixture) -> None:
+def test_names_and_shape(cm50: CompiledMixture) -> None:
     assert cm50.property_names == ("rho", "mu", "cp", "k", "h", "s")
-    assert cm50.table.shape == (6, 176)
-    assert not cm50.table.flags.writeable
-    assert cm50.quality.shape == (6, 176)
-    assert not cm50.quality.flags.writeable
-    assert cm50.valid.shape == (6, 176)
+    assert cm50.dataset == "tp5"
+    assert cm50.vol_pct == 50.0
+    assert cm50.evaluate(25.0).shape == (6,)
 
 
 def test_lru_cache_identity() -> None:
@@ -55,10 +54,9 @@ def test_evaluate_shapes(cm50: CompiledMixture) -> None:
     assert values["rho"] == pytest.approx(1064.7333959645464)
     assert values["mu"] == pytest.approx(0.0034544592237238047)
     assert values["cp"] > 3000
-    # 总表 h 为 T0=25 °C 离线绝对基准 h0（非 0 °C 显热增量）。
-    assert np.isfinite(values["h"])
-    assert values["h"] == pytest.approx(-187512.959)
-    assert values["s"] == pytest.approx(-289.31883)
+    # 总表 h/s 以 25 °C 环境参考态叠加离线绝对基准 h0/s0（非置零）。
+    assert values["h"] == pytest.approx(-187512.9588412971)
+    assert values["s"] == pytest.approx(-289.3190911006973)
 
 
 @pytest.mark.parametrize("prop", ["rho", "mu", "cp", "k", "h", "s"])
@@ -70,12 +68,13 @@ def test_single_property_methods(cm50: CompiledMixture, prop: str) -> None:
     assert np.isfinite(array).all()
 
 
-def test_arbitrary_volume_interpolates_between_nodes() -> None:
+def test_arbitrary_volume_matches_runtime_at() -> None:
+    runtime = TP5Runtime()
     cm = compile_tp5_mixture(33.0)
-    table = dict(zip(cm.property_names, cm.evaluate(25.0), strict=False))
-    lo = dict(zip(compile_tp5_mixture(30.0).property_names, compile_tp5_mixture(30.0).evaluate(25.0), strict=False))
-    hi = dict(zip(compile_tp5_mixture(35.0).property_names, compile_tp5_mixture(35.0).evaluate(25.0), strict=False))
-    assert table["rho"] == pytest.approx((1.0 - 0.6) * lo["rho"] + 0.6 * hi["rho"])
+    values = dict(zip(cm.property_names, cm.evaluate(25.0), strict=False))
+    at = runtime.at(33.0, 25.0)
+    for name in cm.property_names:
+        assert values[name] == pytest.approx(at[name], rel=1e-13, abs=1e-13)
 
 
 def test_volume_range_rejected() -> None:
@@ -98,8 +97,8 @@ def test_pure_water_window() -> None:
     water = compile_tp5_mixture(0.0)
     values = dict(zip(water.property_names, water.evaluate(1.0), strict=False))
     assert values["rho"] == pytest.approx(999.3518, abs=0.01)
-    assert water.phase[np.argmin(np.abs(water.T_C - 1.0))] == 0
-    assert water.phase[np.argmin(np.abs(water.T_C - 101.0))] == 1
+    assert np.isfinite(water.evaluate(1.0)).all()
+    assert np.isnan(water.evaluate(101.0)).all()
 
 
 def test_egasp_prop_array_and_kelvin(eg: EGASP) -> None:
@@ -126,12 +125,12 @@ def test_egasp_props_tuple(eg: EGASP) -> None:
             3368.830673953867,
             0.3849307978678482,
             0.0034544592237238047,
-            -187512.959,
-            -289.31883,
+            -187512.9588412971,
+            -289.3190911006973,
         )
     )
-    assert eg.prop(25.0, 0.5, "s") == pytest.approx(-289.31883)
-    assert eg.prop(25.0, 0.5, "entropy") == pytest.approx(-289.31883)
+    assert eg.prop(25.0, 0.5, "s") == pytest.approx(-289.3190911006973)
+    assert eg.prop(25.0, 0.5, "entropy") == pytest.approx(-289.3190911006973)
 
 
 def test_phase_invalid_returns_nan() -> None:

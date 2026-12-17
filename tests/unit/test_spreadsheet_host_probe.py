@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+import re
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
@@ -11,6 +13,8 @@ from egasp import spreadsheet_bridge
 
 ROOT = Path(__file__).resolve().parents[2]
 PROBE = ROOT / "tools" / "build" / "spreadsheet_host_probe.py"
+C_PROBE = ROOT / "tools" / "build" / "spreadsheet_probe.c"
+BRIDGE_BUILD = ROOT / "tools" / "build" / "spreadsheet_bridge.py"
 
 # 公式文本 → (prop, basis, fraction, temperature, unit)
 CASES = {
@@ -53,3 +57,47 @@ def test_probe_enthalpy_uses_zero_celsius_reference() -> None:
     h_value = formulas['=EGASP("enthalpy",,0.5,25)']
     assert h_value == spreadsheet_bridge.evaluate_property(3, 1, 0.5, 25.0, 1)[1]
     assert h_value != 82891.89194087601
+
+
+def test_c_probe_golden_values_match_bridge() -> None:
+    source = C_PROBE.read_text(encoding="utf-8")
+
+    density = spreadsheet_bridge.evaluate_property(1, 1, 0.5, 298.15, 2)[1]
+    density_literals = re.findall(r"fabs\(value - ([\d.]+)\) > 1e-10", source)
+    assert len(density_literals) == 2
+    for literal in density_literals:
+        assert float(literal) == pytest.approx(density, rel=1e-12, abs=1e-12)
+
+    mass = spreadsheet_bridge.evaluate_property(8, 1, 0.5, 25.0, 1)[1]
+    mass_match = re.search(r"fabs\(value - ([\d.]+)\) > 1e-12", source)
+    assert mass_match
+    assert float(mass_match.group(1)) == pytest.approx(mass, rel=1e-12, abs=1e-12)
+
+    entropy = spreadsheet_bridge.evaluate_property(10, 1, 0.5, 25.0, 1)[1]
+    entropy_match = re.search(r"fabs\(value \+ ([\d.]+)\) > 1e-9", source)
+    assert entropy_match
+    assert -float(entropy_match.group(1)) == pytest.approx(entropy, rel=1e-12, abs=1e-12)
+
+
+def test_cli_self_check_golden_values_match_bridge() -> None:
+    spec = spec_from_file_location("spreadsheet_bridge_build", BRIDGE_BUILD)
+    assert spec is not None and spec.loader is not None
+    build = module_from_spec(spec)
+    spec.loader.exec_module(build)
+    source = inspect.getsource(build.build_cli)
+    block = re.search(r"expected_values = \{(.*?)\}", source, re.S)
+    assert block
+    literals = {name: float(value) for name, value in re.findall(r'"(\w+)":\s*([-\d.]+)', block.group(1))}
+    cases = {
+        "rho": (1, 1, 0.5, 25.0, 1),
+        "cp": (2, 1, 0.5, 25.0, 1),
+        "k": (4, 1, 0.5, 25.0, 1),
+        "mu": (5, 1, 0.5, 25.0, 1),
+        "h": (3, 1, 0.5, 25.0, 1),
+        "s": (10, 1, 0.5, 25.0, 1),
+    }
+    assert set(literals) == set(cases)
+    for name, args in cases.items():
+        actual = spreadsheet_bridge.evaluate_property(*args)[1]
+        # egasp.exe JSON 输出保留 12 位小数。
+        assert literals[name] == pytest.approx(actual, rel=1e-11, abs=1e-11), name

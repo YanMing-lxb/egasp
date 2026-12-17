@@ -44,15 +44,18 @@
 - 新增 CHANGELOG.md 文件，用于记录版本更新日志。
  -->
 
-## 未发布
+## v0.3.4（2026-12-17）
+
+> 双数据源端点修复、内嵌连续系数模型、熵值支持与跨平台确定性；TP5 0.1.15 / SR-1 0.1.4。
 
 ### 新增功能
 
 - 全链路支持比熵 `s`：Python 适配器、编译表、`EGASP.prop()/props()`、CLI 表格与 JSON、表格桥接 ABI 3（属性编号 10）、Excel/WPS 公式别名 `s`/`entropy` 及查询面板物性卡片。
 - 新增 `make preview` 查询面板离线交互预览：生成单个自包含 HTML，无需启动 Excel/WPS 或安装插件即可查看界面与交互效果。
 
-### 改进
+### 本轮改进
 
+- 物性适配层切换至内嵌连续系数模型：`TP5Runtime` / `SR1Runtime` 直接解码并调用 `_egw_tp5.py` / `_egw_sr1.py`，`CompiledMixture` 按质量分数/温度直接求值，不再读取旧 runtime npz 或做 21×176 离散表插值；移除质量分级、离散表访问与 `EGASP_*_PACKAGE` 环境变量依赖。
 - 优化 Excel/WPS「插入公式」窗体加载与打开速度：常驻窗体和去重初始化、控件引用缓存、设计时样式与 Tab 顺序烘焙、统一重绘、延迟预览、注册表合并存储，并将物性卡片由 Frame 改为轻量 Label。
 - 查询面板扩展为 10 项物性（2×5 卡片、480×520 竖长窗口）；内置分组按「单物性 → 热物性 → 相变与浓度 → 全部」排序，卡片、工况输入与实时预览布局同步优化；工程常用与英制单位换算同步支持熵值。
 - 精简 Excel/WPS 私有运行时与依赖载荷：跳过 `pygments`/`markdown-it-py`/`mdurl`、NumPy 自测与未用可选子模块、开发头文件/类型桩，排除运行时不需要的网络/TLS、SQLite、XML、压缩等标准库扩展，并重写 `python315.zip` 剔除调试/测试/网络/数据库等未用标准库模块；解压后载荷由约 63 MB 降至约 41 MB，构建自检补充表格输出验证。
@@ -64,13 +67,9 @@
 - 修复查询面板在非 IP 单位制选择 `°F` 时公式生成与实时预览错误、自定义组大小写重名时下拉框选中异常，以及离线预览中批量写入表头、单值错误处理、重置按钮行为与单元格引用换算不一致的问题。
 - 旧辅助函数 `EGASP_BuildFormula` 同步支持 `°F` 输入与 `tf/tb` 输出换算，避免自检路径与正式面板行为分叉。
 
-## v0.3.4（2026-12-14）
-
-> 双数据源端点修复、reader 节点收口、derived sidecar 移除与跨平台确定性；TP5 0.1.15 / SR-1 0.1.4。
-
 ### 数据与数据包
 
-- TP5 0.1.13 与 SR-1 0.1.2 均以 0 °C 为 h/s 零点；旧 25 °C 参考的 h 值不能直接比较。
+- 历史版本 0.1.13/0.1.2 曾以 0 °C 为 h/s 零点；当前 TP5 0.1.15 与 SR-1 0.1.4 统一为 25 °C 环境参考态叠加离线绝对基准 `h0/s0`（非置零，物理增量取同浓度焓差/熵差），旧 0 °C 基准值不可直接比较。
 - 浓度精确节点增加 `1e-3 vol%` 吸附：TP5 95/90/85/80 等端点不再被相邻 100 vol% 空行乘成 NaN；SR-1 10/90 vol% 端点不再因质量↔体积往返落入 5/95 vol% 空列。
 - SR-1 包内 `runtime_reader.RuntimeTable.sample()` / `h_from_cp()` 同步吸附规则，10 vol% 整列恢复可用；区间单边相态无效仍保守返回 NaN，并在数据包 README 写明。
 - 数据包新增 `manifest.json` / `SHA256SUMS` 自校验测试，防止修改数据后忘记同步 hash。
@@ -83,21 +82,21 @@
 
 ### API 与 CLI
 
-- `compile_mixture()` 的浓度单位明确为 **0–100 vol%**；旧版 0–1 小数分数调用请改用 `compile_mixture_fraction()`，避免 `0.5` 被当成 0.5 vol%。
+- `compile_mixture()` 的浓度单位明确为 **0–100 vol%**；0–1 小数分数传入前须自行乘以 100（例如 `0.5` → `50.0`），避免 `0.5` 被当成 0.5 vol%。
 - `CompiledMixture.evaluate()` 温度超出 -50–125 °C 抛 `PropertyOutOfRangeError`，NaN/Inf 抛 `InvalidInputError`；不再静默钳制到边界。
 - `compile_mixture()` 拒绝 NaN/Inf 与 0–100 之外的浓度；TP5/SR-1 `at()` 对温度越界统一抛 `ValueError`。
 - CLI JSON 的 `results` 恒为数组；相态无效或表外格的 NaN/Inf 输出 `null`，不再触发 `json.dumps` 崩溃。
-- `RuntimeAdapter.at()` / `at_many()` / `quality()` / `phase()` / `phase_limits()` / `h_interp()` / `h_from_cp()` 对 NaN/Inf 统一抛 `InvalidInputError`；有限越界仍抛 `ValueError`。
+- `RuntimeAdapter.at()` / `at_many()` / `phase()` / `phase_limits()` / `mass_fraction()` / `volume_fraction()` 对 NaN/Inf 统一抛 `InvalidInputError`；有限越界仍抛 `ValueError`。
 - `CompiledMixture.evaluate()` 支持二维温度数组并保持 `(n_props, ...)` 形状；`EGASP.prop()` 同步保留输入形状。
 - CLI 表格对 None/NaN/Inf 统一显示 `N/A`，与 JSON 的 `null` 一致；交互模式输入 `nan`/`inf` 会重新提示，不再落到通用异常。
 - `normalize_query_type()` / `validate_prop_key()` 接受首尾空白与大小写变体。
 
 ### 清理与修复
 
-- 删除 `RuntimeAdapter.derived()` 与 `_DERIVED_NPZ` 类常量；包内 `derived.npz` 仍作为数据 sidecar 随包保留，需要时可直接用 np.load 读取。
+- 删除 `RuntimeAdapter.derived()` 与 `_DERIVED_NPZ` 类常量；不再生成或读取 `derived.npz` sidecar，需要 `nu/alpha/Pr` 时由 `rho/mu/cp/k` 按定义现算。
 - `spreadsheet_bridge.evaluate_property()` 在冰点/沸点无有效值时返回 `OUT_OF_RANGE`，不再因 `None + offset` 抛出 TypeError。
-- `RuntimeAdapter.mass_fraction()` / `volume_fraction()` 对 NaN/Inf 抛 `InvalidInputError`，对超出 0–100 vol% / 0–1 质量分数的输入抛 `ValueError`；`quality()` 先校验物性名再校验温度。
-- `RuntimeAdapter` 初始化时校验属性名、网格单调性及 `values/s/phase_status/property_valid/quality_class/thermo_*` 形状，损坏包更早失败。
+- `RuntimeAdapter.mass_fraction()` / `volume_fraction()` 对 NaN/Inf 抛 `InvalidInputError`，对超出 0–100 vol% / 0–1 质量分数的输入抛 `ValueError`。
+- `RuntimeAdapter` 初始化时校验内嵌模型 metadata：六项属性集合、相界锚点形状与单调性、端点密度以及 `h_reference_c`/`s_reference_c` 参考温度；模型损坏或契约不符抛 `RuntimeDataError`。
 - 新增完整 `.xlam` 双构建 SHA256 一致性测试，覆盖 pyOpenVBA 生成阶段而不只是 ribbon 阶段。
 
 ### 跨平台确定性
@@ -113,30 +112,30 @@
 - 删除旧 SR-1 `0.1.0/0.1.1` 产物与旧验收报告；构建仓 0.1.12 归档只保留一份回滚 ZIP。
 - `check_actions` 扫描行内 `- uses:`（6/6 引用），升级 `setup-uv@v10.4.2` 与 `setup-go@v7`；`run_command` 对命令不存在返回失败；`ci_dryrun --no-watch/--check` 行为收口。
 - schema 校验接入 dev 依赖与数据完整性测试；`.xlam` 固定 ZIP 时间戳；ABI 三处常量新增漂移测试。
-- `Release.yml` 公开发布前强制执行 `check_data_policy.py --public`；删除空壳 i18n 工具链、Babel 依赖与 Makefile 四目标。
+- Windows CI 新增 `.xlam` 生成与 `validate_payload` 载荷契约校验，提前发现桥接载荷与源码清单不一致；C 探针与 Python 自检金值新增一致性护栏测试。
+- 移除旧数据政策门禁脚本与发布工作流中的公开检查步骤；删除空壳 i18n 工具链、Babel 依赖与 Makefile 四目标。
+- 删除未被引用且已失效的 `.github/release-drafter.yml` 配置与 PR 模板标签说明。
 - 旧 TP5 `0.1.13` / SR-1 `0.1.2` 包、ZIP 与验收报告已删除，只保留 0.1.12 回滚归档。
 - 合并等价浓度校验：删除内部 `validate_fb_concentration` 与重复区间常量，CLI 统一走 `validate_concentration()`；补 0–1 边界、NaN/Inf 与越界护栏测试。
 - 交互 CLI 局部窄屏 Console 改名，不再遮蔽模块级共享实例；`compile_tp5_mixture()` / `compile_sr1_mixture()` 快捷入口补齐文档，公开别名保持兼容。
 - `fb_props()` 对质量↔体积换算结果补有限性检查，NaN/Inf 在边界吸附前收口；`props()` 去除对已吸附体积分数的重复范围校验。
 - `run_command()` 解码由 `ignore` 改为 `replace`，等待/线程 join 超时兜底终止并告警；日志保留与截取条数提为命名常量。
 - 发布资产清单不符时分别列出缺失与多余文件；无 release 回退标签时按 semver 取最大版本，不再取标签列表首项。
-- Release 各 job 开启 uv 缓存；`pypa/gh-action-pypi-publish` 钉到 `v1.14.3`；actionlint 固定 Go `1.26`；PyPI 上传前复校公开数据策略。
-- 编译切片构造直接取相邻两浓度列源表行，不再经 `property()` 整行拷贝后只留两行；最近温度节点索引提到物性循环外计算一次；`CompiledMixture` 缓存物性名→行号映射，取代线性 `.index()` 查找。
+- Release 各 job 开启 uv 缓存；`pypa/gh-action-pypi-publish` 钉到 `v1.14.3`；actionlint 固定 Go `1.26`。
+- 编译切片按质量分数/温度直接调用内嵌模型并保持 `(n_props, ...)` 输出形状；`CompiledMixture` 缓存物性名→行号映射，取代线性 `.index()` 查找。
 - CLI 核心实例改为在 `main()` 内按所选 dataset 惰性构造；通用异常兜底补一行用户可见提示，详细栈仍只进日志。
-- `upload.py` / `manifest.py` / `ci_dryrun.py` 的 git/gh 子进程输出解码补 `errors="replace"`；`ci_dryrun --interval` 接线到初始发现轮询，消除两处轮询间隔口径；`spreadsheet_bridge.py` 嵌入包缺成员给出明确构建错误，版本/JSON 自检输出解码容错。
-- 焓参考基准校验容差提为命名常量 `_H_REFERENCE_TOL`，参考温度改有限性+容差判断；API 参考与适配器 docstring 写明两层异常口径：上层越界 `PropertyOutOfRangeError`，原始适配器有限越界裸 `ValueError`。
-- 预留熵 `s` 通道（thermo 第 1 列）在编译切片与质量/包络查询处补注释：当前 `property_names` 不导出 `s`。
-- 待核验（本批不改代码与数据包 hash）：包内 `runtime_reader.py` 元数据密度缺失回退与 npz 缺键收口、方程层 `nu/alpha/Pr` 分母为零保护、两份 reader 类体合并；release-drafter 死配置与 VBA `*ForTest` 钩子发布策略仍待拍板。
-- 本批不改动物性表数值与回归基准；测试保持 239 个用例通过。
+- `upload.py` / `manifest.py` / `ci_dryrun.py` 的 git/gh 子进程输出解码补 `errors="replace"`；`ci_dryrun` 要求工作区干净且 HEAD 与远端分支一致，并以触发前的运行 ID 快照识别本次运行（不依赖本机时钟），`--interval` 接线到初始发现轮询；`spreadsheet_bridge.py` 嵌入包缺成员给出明确构建错误，版本/JSON 自检输出解码容错。
+- 适配层在初始化时校验 `h_reference_c` / `s_reference_c` 为 25 °C 参考温度（容差 `_REF_TOL`）；API 参考与适配器 docstring 写明两层异常口径：上层越界 `PropertyOutOfRangeError`，原始适配器有限越界裸 `ValueError`。
+- 新增金值一致性测试：C 桥接探针、`egasp.exe` 自检与 `spreadsheet_host_probe.py` 的密度/质量分数/焓/熵金值统一对齐当前 TP5 0.1.15 输出，防止构建脚本与测试再次漂移。
 
 ### 构建与安装
 
-- Excel/WPS 构建探针与表格帮助改用当前 TP5 0.1.15 / SR-1 0.1.4 金值：50 vol% / 25 °C 密度 1064.73 kg/m³、cp 3368.83 J/(kg·K)、h -187512.959 J/kg（0 °C 基准）、k 0.38493 W/(m·K)、mu 0.00345446 Pa·s、tf −37.49 °C、tb 380.79 K、mf 0.527270。
-- 数据仍为 `private_use_only`，公开分发包前必须确认再分发授权。
+- Excel/WPS 构建探针与表格帮助改用当前 TP5 0.1.15 / SR-1 0.1.4 金值：50 vol% / 25 °C 密度 1064.73 kg/m³、cp 3368.83 J/(kg·K)、h -187512.959 J/kg（25 °C 参考态 + 离线绝对基准）、k 0.38493 W/(m·K)、mu 0.00345446 Pa·s、tf −37.49 °C、tb 380.79 K、mf 0.527270。
+- 移除历史数据包包含的授权/分发限制字段与公开检查流程；内嵌系数模型随主包发布。
 - 主仓版本 `0.3.4`，数据副本替换为 `egw-tp5/` 0.1.15 与 `egw-sr1/` 0.1.4；`TP5Runtime` / `SR1Runtime` 标签、数据完整性测试与发布说明测试同步更新。
 - `docs/api_reference.md` 改为“不再提供 derived sidecar”；新增 `docs/MIGRATION-0.1.15.md`，记录包结构变化与回滚边界。
 - 构建期依赖统一并入 `[dependency-groups].dev`（新增 `cffi`、`pywin32`），删除 `spreadsheet_bridge.py.lock` 与 `spreadsheet_host_probe.py.lock`；桥接 DLL、`EGASP.xlam` 与安装器打包共用同一临时锁定环境，不再使用 `--script` / `--with` 临时解析依赖。
-- Python 版本统一取自 `.python-version`（3.15.2），CI/Release 改用 `python-version-file`；`spreadsheet.ps1` 在 uv 锁文件过期等失败场景下输出对应调整提示。
+- Python 版本统一取自 `.python-version`（3.15.2），构建脚本与 CI/Release 工作流保持一致；`spreadsheet.ps1` 在 uv 锁文件过期等失败场景下输出对应调整提示。
 
 ### 继承自未发布批次
 

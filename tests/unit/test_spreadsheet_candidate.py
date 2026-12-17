@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from shared.payload import PACKAGE_IGNORE_PATTERNS  # noqa: E402
+
 _SPEC = importlib.util.spec_from_file_location("spreadsheet_candidate", ROOT / "tools/build/spreadsheet_candidate.py")
 assert _SPEC.loader is not None
 candidate = importlib.util.module_from_spec(_SPEC)
@@ -21,13 +25,15 @@ def _payload_with_source(tmp_path: Path) -> tuple[Path, Path]:
     shutil.copytree(
         ROOT / "src" / "egasp",
         bundled,
-        ignore=shutil.ignore_patterns("__pycache__", "egasp-icon.svg", "egasp-icon.png", "egasp.ico", "*.po", "*.pot"),
+        ignore=shutil.ignore_patterns(*PACKAGE_IGNORE_PATTERNS),
     )
     return payload, bundled
 
 
 def test_matching_payload_passes(tmp_path) -> None:
-    payload, _ = _payload_with_source(tmp_path)
+    payload, bundled = _payload_with_source(tmp_path)
+    assert not (bundled / "data" / "egw-tp5").exists()
+    assert not (bundled / "data" / "egw-sr1").exists()
     candidate.validate_bridge_payload(payload)
 
 

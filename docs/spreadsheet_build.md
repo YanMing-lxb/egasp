@@ -23,7 +23,7 @@ VBA 和功能区 XML 位于 `addin/`，表格帮助来源于 `docs/EGASP-Spreads
 
 ```powershell
 $payload = 'dist/spreadsheet-build-替换为构建输出中的目录后缀'
-uv --no-config run --offline --locked --python 3.15.2 python tools/build/spreadsheet_host_probe.py --addin "$payload/EGASP.xlam" --output dist/spreadsheet-host-probe
+uv --no-config run --offline --locked python tools/build/spreadsheet_host_probe.py --addin "$payload/EGASP.xlam" --output dist/spreadsheet-host-probe
 ```
 
 安装测试使用没有现有 EGASP 安装的测试账户。按实际环境选择 `excel-only`、`wps-only`、`both` 或 `cli-only`。双宿主环境可额外验证任务选择矩阵和 Excel 启动项复用。

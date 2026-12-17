@@ -1,7 +1,6 @@
 # EGW-TP5 0.1.14 → 0.1.15 / SR-1 0.1.3 → 0.1.4 迁移说明（主仓 0.3.4）
 
-> 数据表数值未变；变化集中在包结构、derived sidecar、文本换行与 ZIP 元数据。
-> 0.1.14 / SR-1 0.1.3 是上一版；当前数据包为 EGW-TP5 0.1.15、EGW-SR1 0.1.4，主仓 0.3.4。
+> 本文保留 0.1.15 初始迁移时的历史说明。当前主仓运行期已改用内嵌连续系数模型；最终数据副本的 `h/s` 统一为 25 °C 环境参考态叠加离线绝对基准 `h0/s0`（非置零）。
 
 ## 1. derived sidecar 移除
 
@@ -37,8 +36,7 @@ manifest 的 `entrypoints` 只保留 `model/evaluator/metrics/runtime_npz/metada
 ## 3. 数值与接口不变
 
 - TP5 两个版本的 `values`、`s`、`dh_dT`、`ds_dT`、`phase_status`、`quality_class`、`property_valid`、`thermo_valid` 逐元素一致；SR-1 同样一致。
-- 运行时数组名、形状、dtype、按名读取接口、`h/s` 零点、相态与质量编码均未改动。
-- 因此 `TP5Runtime` / `SR1Runtime`、`EGASP.prop()/props()`、`compile_mixture()` 的计算结果不变；仅包内文件清单与版本字段变化。
+- 就 0.1.14→0.1.15 / 0.1.3→0.1.4 的包结构与版本迁移本身而言，运行时数组名、形状、dtype、按名读取接口、相态与质量编码未改动；当时 `h/s` 仍沿用 0 °C 零点，最终 0.3.4 发布前已统一为 25 °C 环境参考态叠加离线绝对基准 `h0/s0`，因此最终 `EGASP.prop()/props()` 的 `h/s` 数值与旧 0 °C 基准不同，需按新参考态比较或取同浓度差值。
 
 ## 4. 跨平台字节确定性
 

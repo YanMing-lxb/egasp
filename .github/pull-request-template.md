@@ -1,5 +1,3 @@
-<!-- 请在创建 PR 前于右侧 Labels 中选择其一：feature / fix / documentation，便于 release-drafter 自动归类。 -->
-
 **提出此拉取请求时，我确认了以下几点（请勾选）：**
 
 - [ ] 我已检查没有与此请求重复的拉取请求。

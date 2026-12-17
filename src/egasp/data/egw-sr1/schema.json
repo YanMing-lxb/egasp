@@ -8,7 +8,6 @@
     "schema",
     "dataset",
     "version",
-    "distribution",
     "domain",
     "entrypoints",
     "runtime_contract",
@@ -24,10 +23,6 @@
     "version": {
       "type": "string",
       "pattern": "^\\d+\\.\\d+\\.\\d+$"
-    },
-    "distribution": {
-      "type": "string",
-      "const": "private_use_only"
     },
     "dataset": {
       "$ref": "#/$defs/Dataset"

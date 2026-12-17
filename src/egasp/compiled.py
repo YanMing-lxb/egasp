@@ -1,22 +1,22 @@
-"""egasp 物性内核 — TP5 / SR-1 固定浓度表。
+"""egasp 物性内核 — TP5 / SR-1 固定浓度视图。
 
-两个数据源共享同一套运行时数组契约：``(浓度, 5, 温度)`` 的 ``values`` 加上
-独立的 ``(浓度, 温度)`` 熵表 ``s``；对外统一暴露六项 ``property_names``，
-调用方按名取值。默认数据源是 EGW-TP5。
+两个数据源共享同一套适配层契约：调用方按 ``property_names`` 六项物性名
+取值，求值直接委托内嵌系数模型；对外统一暴露六项 ``property_names``。
+默认数据源是 EGW-TP5。
 """
 
 from __future__ import annotations
 
-import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
-from pathlib import Path
 
 import numpy as np
 
 from egasp.data.egw_sr1 import SR1Runtime
 from egasp.data.egw_tp5 import TP5Runtime
+from egasp.data.runtime_adapter import RuntimeAdapter
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
+from egasp.validate import TEMP_MAX, TEMP_MIN
 
 DATASETS = ("tp5", "sr1")
 _DATASET_ALIASES = {
@@ -40,75 +40,48 @@ def normalize_dataset(dataset: str = "tp5") -> str:
 
 
 _RUNTIMES: dict[str, TP5Runtime | SR1Runtime] = {}
-_RUNTIME_PATHS: dict[str, Path] = {}
-
-
-def _runtime_path(dataset: str) -> Path:
-    """返回当前环境变量或默认包目录的绝对路径，用于缓存失效判断。"""
-    runtime_cls = TP5Runtime if dataset == "tp5" else SR1Runtime
-    configured = os.environ.get(runtime_cls._ENV_VAR)
-    if configured:
-        return Path(configured).resolve()
-    return (Path(__file__).resolve().parent / "data" / runtime_cls._PACKAGE_NAME).resolve()
 
 
 def clear_runtime_cache() -> None:
-    """清空运行时与编译切片缓存；切换 EGASP_*_PACKAGE 后调用。"""
+    """清空运行时与编译切片缓存。"""
     _RUNTIMES.clear()
-    _RUNTIME_PATHS.clear()
     _compile_cached.cache_clear()
 
 
 def get_runtime(dataset: str = "tp5") -> TP5Runtime | SR1Runtime:
-    """返回指定数据源的只读运行时；包路径变化时自动失效。"""
+    """返回指定数据源的只读运行时（单例缓存）。"""
     key = normalize_dataset(dataset)
-    path = _runtime_path(key)
-    if key not in _RUNTIMES or _RUNTIME_PATHS.get(key) != path:
-        _RUNTIMES[key] = TP5Runtime() if key == "tp5" else SR1Runtime()
-        _RUNTIME_PATHS[key] = path
-        _compile_cached.cache_clear()
-    return _RUNTIMES[key]
+    runtime = _RUNTIMES.get(key)
+    if runtime is None:
+        runtime = TP5Runtime() if key == "tp5" else SR1Runtime()
+        _RUNTIMES[key] = runtime
+    return runtime
 
 
 @dataclass(frozen=True)
 class CompiledMixture:
-    """固定体积分数的表；``table`` 顺序与 ``property_names`` 一致。"""
+    """固定体积分数的物性求值视图；结果顺序与 ``property_names`` 一致。"""
 
     dataset: str
     vol_pct: float
     property_names: tuple[str, ...]
-    T_C: np.ndarray
-    table: np.ndarray  # (N, 176)，按 property_names 排列（默认 6 项：rho/mu/cp/k/h/s）
-    quality: np.ndarray  # (N, 176) int8
-    phase: np.ndarray  # (176,) int8
-    valid: np.ndarray  # (N, 176) bool，相邻两浓度列保守有效掩码
-    _name_index: dict[str, int]  # property_names 到行号的缓存映射
+    _runtime: RuntimeAdapter = field(repr=False, compare=False)
 
     def evaluate(self, T: float | np.ndarray) -> np.ndarray:
         arr = np.asarray(T, dtype=np.float64)
         if not np.all(np.isfinite(arr)):
             raise InvalidInputError("温度必须是有限数值")
-        if arr.size and (arr.min() < self.T_C[0] or arr.max() > self.T_C[-1]):
+        if arr.size and (arr.min() < TEMP_MIN or arr.max() > TEMP_MAX):
             raise PropertyOutOfRangeError(
-                float(arr.min() if arr.min() < self.T_C[0] else arr.max()), self.T_C[0], self.T_C[-1], param="温度"
+                float(arr.min() if arr.min() < TEMP_MIN else arr.max()), TEMP_MIN, TEMP_MAX, param="温度"
             )
         shape = arr.shape
         flat = arr.reshape(-1)
-        out = np.empty((len(self.property_names), flat.size), dtype=np.float64)
-        phase_bad = self.phase == 1
-        # 最近温度节点只依赖温度数组，与物性无关，循环外计算一次。
-        j = np.clip(np.argmin(np.abs(self.T_C[None, :] - flat[:, None]), axis=1), 0, len(self.T_C) - 1)
-        for k in range(len(self.property_names)):
-            out[k] = np.interp(flat, self.T_C, self.table[k])
-            out[k][~self.valid[k][j] | phase_bad[j]] = np.nan
+        values = self._runtime.at_many(self.vol_pct, flat)
+        out = np.stack([values[name] for name in self.property_names], axis=0)
         if not shape:
             return out[:, 0]
         return out.reshape((len(self.property_names), *shape))
-
-    def property(self, name: str) -> np.ndarray:
-        if name not in self._name_index:
-            raise KeyError(name)
-        return self.table[self._name_index[name]].copy()
 
     def rho(self, T: float | np.ndarray) -> float | np.ndarray:
         return self._one("rho", T)
@@ -129,12 +102,12 @@ class CompiledMixture:
         return self._one("s", T)
 
     def _one(self, name: str, T: float | np.ndarray) -> float | np.ndarray:
-        values = dict(zip(self.property_names, self.evaluate(T), strict=False))[name]
+        values = dict(zip(self.property_names, self.evaluate(T), strict=True))[name]
         return float(values) if np.ndim(values) == 0 else values
 
 
 def compile_mixture(vol_pct: float, dataset: str = "tp5") -> CompiledMixture:
-    """按体积分数（0–100）构造固定浓度切片；默认 TP5。"""
+    """按体积分数（0–100）构造固定浓度视图；默认 TP5。"""
     value = float(vol_pct)
     if not np.isfinite(value):
         raise InvalidInputError(f"体积分数必须是有限数值，得到 {vol_pct!r}")
@@ -156,32 +129,9 @@ def compile_sr1_mixture(vol_pct: float) -> CompiledMixture:
 @lru_cache(maxsize=128)
 def _compile_cached(dataset: str, vol_pct: float) -> CompiledMixture:
     runtime = get_runtime(dataset)
-    i0, i1, f = runtime._vol_bracket(vol_pct)  # noqa: SLF001 - 同包适配层内部索引
-    names = runtime.property_names
-    # 直接取相邻两浓度列的源表行，避免 property() 整行拷贝后只留两行。
-    table = np.empty((len(names), len(runtime.T_C)), dtype=np.float64)
-    quality_rows = []
-    valid_rows = []
-    for k, name in enumerate(names):
-        surface = runtime._surface(name)  # noqa: SLF001
-        table[k] = (1.0 - f) * surface[i0, :] + f * surface[i1, :]
-        prop_quality = runtime._prop_quality(name)  # noqa: SLF001
-        prop_valid = runtime._prop_valid(name)  # noqa: SLF001
-        quality_rows.append(np.maximum(prop_quality[i0, :], prop_quality[i1, :]))
-        valid_rows.append(prop_valid[i0, :] & prop_valid[i1, :])
-    quality = np.stack(quality_rows, axis=0)
-    valid = np.stack(valid_rows, axis=0)
-    phase = np.maximum(runtime._phase[i0], runtime._phase[i1])  # noqa: SLF001
-    for arr in (table, quality, phase, valid):
-        arr.flags.writeable = False
     return CompiledMixture(
         dataset=dataset,
         vol_pct=float(vol_pct),
-        property_names=names,
-        T_C=runtime.T_C.copy(),
-        table=table,
-        quality=quality,
-        phase=phase,
-        valid=valid,
-        _name_index={name: i for i, name in enumerate(names)},
+        property_names=runtime.property_names,
+        _runtime=runtime,
     )

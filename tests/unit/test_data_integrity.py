@@ -27,7 +27,7 @@ def test_manifest_files_and_sha256sums(package_name: str, version: str) -> None:
     Draft202012Validator(schema).validate(manifest)
     assert manifest["version"] == version
     assert manifest["dataset"]["version"] == version
-    assert manifest["distribution"] == "private_use_only"
+    assert "distribution" not in manifest
     assert "derived_npz" not in manifest["entrypoints"]
     assert "aliases" not in manifest
 

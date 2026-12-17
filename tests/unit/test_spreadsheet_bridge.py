@@ -96,7 +96,7 @@ def test_property_ranges_and_invalid_property_number():
     assert evaluate_property(4, 1, 0.8, -30, 1) == (SUCCESS, _value(0.8, "k", -30))
     assert evaluate_property(6, 1, 0.5, 187.15, 2)[0] == OUT_OF_RANGE
     assert evaluate_property(10, 1, 0.5, 25, 1) == (SUCCESS, _value(0.5, "s", 25))
-    assert evaluate_property(10, 2, 0.5272704841435676, 25, 1)[1] == pytest.approx(-289.31883)
+    assert evaluate_property(10, 2, 0.5272704841435676, 25, 1)[1] == pytest.approx(-289.3190911006973)
     assert evaluate_property(11, 1, 0.5, 25, 1) == (INVALID_ARGUMENT, None)
     assert evaluate_property(1, 1, 0.5, 25, 0) == (INVALID_ARGUMENT, None)
 

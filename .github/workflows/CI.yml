@@ -65,6 +65,13 @@ jobs:
         if: runner.os == 'Windows'
         uses: ./.github/actions/build-spreadsheet
 
+      - name: Validate Windows spreadsheet payload contract
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          uv run --locked python tools/build/spreadsheet_xlam.py --output dist/spreadsheet-release/EGASP.xlam
+          uv run --locked python -c "import sys; from pathlib import Path; sys.path[:0] = ['tools', 'tools/build']; from shared.config import __version__; from spreadsheet_candidate import validate_payload; validate_payload(Path('dist/spreadsheet-release'), __version__)"
+
   workflow-lint:
     runs-on: ubuntu-latest
     steps:

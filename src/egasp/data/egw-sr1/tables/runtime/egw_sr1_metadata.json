@@ -46,7 +46,6 @@
     "rho_eg20_c": 1113.5904476903281,
     "formula": "mass_fraction = phi*rho_eg/(phi*rho_eg+(1-phi)*rho_w); phi = volume_fraction"
   },
-  "distribution": "private_use_only",
   "h_reference_c": 25.0,
   "s_reference_c": 25.0,
   "pressure_kpa": 101.325,

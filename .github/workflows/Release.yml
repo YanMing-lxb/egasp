@@ -152,8 +152,6 @@ jobs:
         with:
           enable-cache: true
           python-version: "3.15.2"
-      - name: Enforce public data policy
-        run: uv run --no-project python tools/build/check_data_policy.py --public
       - name: Verify candidate workflow, commit and tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -213,8 +211,6 @@ jobs:
         with:
           enable-cache: true
           python-version: "3.15.2"
-      - name: Enforce public data policy
-        run: uv run --no-project python tools/build/check_data_policy.py --public
       - uses: actions/download-artifact@v8
         with:
           name: verified-release

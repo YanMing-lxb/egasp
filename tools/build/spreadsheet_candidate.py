@@ -1,19 +1,22 @@
 """验证版本配套，构建表格安装包和 SHA-256。"""
 
 import argparse
-import fnmatch
 import hashlib
 import runpy
 import shutil
 import subprocess
+import sys
 import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZipFile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from shared.payload import is_ignored_package_path  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 DC_NS = "http://purl.org/dc/elements/1.1/"
-_IGNORED_NAMES = ("__pycache__", "egasp-icon.svg", "egasp-icon.png", "egasp.ico", "*.po", "*.pot")
 
 
 def _step(message: str) -> None:
@@ -25,15 +28,13 @@ def _ok(message: str) -> None:
 
 
 def _package_manifest(root: Path) -> dict[str, str]:
-    """返回忽略 __pycache__ / 静态资源后的 {相对路径: sha256} 清单。"""
+    """返回忽略缓存、静态资源与历史数据包目录后的 {相对路径: sha256} 清单。"""
     manifest: dict[str, str] = {}
     for path in sorted(root.rglob("*")):
         if not path.is_file() or path.suffix == ".pyc":
             continue
         relative = path.relative_to(root)
-        if any(part == "__pycache__" for part in relative.parts):
-            continue
-        if any(fnmatch.fnmatch(path.name, pattern) for pattern in _IGNORED_NAMES):
+        if is_ignored_package_path(relative):
             continue
         manifest[relative.as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
     return manifest

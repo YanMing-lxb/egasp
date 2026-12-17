@@ -23,8 +23,8 @@ def test_preview_data_contains_entropy_and_grid():
     assert set(data["valid"]) == set(data["properties"])
     assert len(data["properties"]["s"]) == 21
     assert len(data["properties"]["s"][0]) == 176
-    # 50 vol%、25 °C 下的比熵（SR-1 / EGW-TP5 标定值）
-    assert data["properties"]["s"][10][75] == -289.31883
+    # 50 vol%、25 °C 下的比熵（内嵌模型当前标定值）
+    assert data["properties"]["s"][10][75] == -289.3190911006973
 
 
 def test_preview_build_writes_self_contained_html(tmp_path):

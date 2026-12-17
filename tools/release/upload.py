@@ -9,13 +9,14 @@
 
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from shared.config import __version__  # noqa: E402
+from shared.config import ROOT_DIR, __version__  # noqa: E402
 from shared.utils import console, run_command  # noqa: E402
 
 
@@ -30,8 +31,74 @@ def _git(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _abort(message: str) -> None:
+    console.print(f"✗ {message}", style="error")
+    sys.exit(1)
+
+
+def _extract_release_notes(tag_name: str) -> str:
+    notes_path = ROOT_DIR / "tools" / "release" / "changelog_notes.py"
+    spec = importlib.util.spec_from_file_location("changelog_notes", notes_path)
+    if spec is None or spec.loader is None:
+        _abort(f"无法加载发布说明提取器: {notes_path}")
+        raise AssertionError("unreachable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    changelog = ROOT_DIR / "CHANGELOG.md"
+    if "## 未发布" in changelog.read_text(encoding="utf-8"):
+        _abort("CHANGELOG.md 仍存在“未发布”章节，请先合并到当前版本")
+    try:
+        body = module.extract(tag_name, changelog)
+    except ValueError as exc:
+        _abort(f"无法从 CHANGELOG.md 提取 {tag_name} 发布说明: {exc}")
+        raise AssertionError("unreachable") from exc
+    if not body.strip():
+        _abort(f"{tag_name} 发布说明为空")
+    return body
+
+
+def _preflight(tag_name: str) -> None:
+    status = _git("status", "--porcelain")
+    if status.returncode != 0:
+        _abort(f"检查工作区失败: {status.stderr.strip()}")
+    if status.stdout.strip():
+        _abort("工作区存在未提交改动，请先提交并推送后再打标签")
+
+    branch = _git("branch", "--show-current")
+    if branch.returncode != 0 or branch.stdout.strip() != "main":
+        _abort(f"发布标签只能从 main 分支创建，当前为 {branch.stdout.strip() or '未知'}")
+
+    head = _git("rev-parse", "HEAD")
+    if head.returncode != 0:
+        _abort(f"读取 HEAD 失败: {head.stderr.strip()}")
+    head_sha = head.stdout.strip()
+
+    remote = _git("ls-remote", "origin", "refs/heads/main", f"refs/tags/{tag_name}", f"refs/tags/{tag_name}^{{}}")
+    if remote.returncode != 0:
+        _abort(f"读取远端分支/标签失败: {remote.stderr.strip()}")
+    remote_main = None
+    remote_tag_shas: set[str] = set()
+    for line in remote.stdout.splitlines():
+        parts = line.split()
+        if len(parts) != 2:
+            continue
+        sha, ref = parts
+        if ref == "refs/heads/main":
+            remote_main = sha
+        elif ref in (f"refs/tags/{tag_name}", f"refs/tags/{tag_name}^{{}}"):
+            remote_tag_shas.add(sha)
+    if remote_main != head_sha:
+        _abort("本地 HEAD 与 origin/main 不一致，请先推送或同步 main 分支")
+    if remote_tag_shas and head_sha not in remote_tag_shas:
+        _abort(f"远端标签 {tag_name} 已存在且不指向当前 HEAD，拒绝覆盖")
+
+    _extract_release_notes(tag_name)
+
+
 def upload() -> None:
     tag_name = f"v{__version__}"
+
+    _preflight(tag_name)
 
     existing = _git("tag", "-l", tag_name)
     if existing.returncode != 0:

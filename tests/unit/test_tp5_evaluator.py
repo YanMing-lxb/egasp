@@ -1,26 +1,19 @@
-"""EGW-TP5 方程求值器的 dh/ds 积分区间回归。"""
+"""EGW-TP5 内嵌系数模型的 dh/ds 积分区间回归。"""
 
 from __future__ import annotations
 
-import importlib.util
 import math
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-_EVAL_PATH = ROOT / "src" / "egasp" / "data" / "egw-tp5" / "equation" / "evaluate.py"
-_SPEC = importlib.util.spec_from_file_location("egw_tp5_equation_evaluate", _EVAL_PATH)
-evaluator = importlib.util.module_from_spec(_SPEC)
-assert _SPEC.loader is not None
-_SPEC.loader.exec_module(evaluator)
+from egasp.data import _egw_tp5 as evaluator
 
-MODEL = evaluator.load_model()
+MODEL = evaluator._load_embedded()  # noqa: SLF001 - 同包内嵌模型
 CP = MODEL["properties"]["cp"]
 
 
 def _cp(w: float, t_c: float) -> float:
-    return float(evaluator.evaluate(CP, w, t_c))
+    return float(evaluator._evaluate_spec(CP, w, t_c))
 
 
 @pytest.mark.parametrize("w", [0.0, 0.3, 0.5, 0.9])
@@ -71,6 +64,6 @@ def test_reference_temperature_returns_zero():
 
 def test_checked_and_all_entries_agree_for_non_integer_temperature():
     w, t_c = 0.3, 20.5
-    values = evaluator.evaluate_all(w, t_c, model=MODEL)
-    assert evaluator.evaluate_checked("dh", w, t_c, model=MODEL) == pytest.approx(values["dh"], rel=1e-12)
-    assert evaluator.evaluate_checked("ds", w, t_c, model=MODEL) == pytest.approx(values["ds"], rel=1e-12)
+    values = evaluator.evaluate_all(w, t_c)
+    assert evaluator.evaluate_checked("dh", w, t_c) == pytest.approx(values["dh"], rel=1e-12)
+    assert evaluator.evaluate_checked("ds", w, t_c) == pytest.approx(values["ds"], rel=1e-12)

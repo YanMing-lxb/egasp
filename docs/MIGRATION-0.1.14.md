@@ -1,6 +1,6 @@
 # EGW-TP5 0.1.13 → 0.1.14 / SR-1 0.1.3 迁移说明（主仓）
 
-> 0.1.13 与 SR-1 0.1.2 是历史基线；当前数据包为 EGW-TP5 0.1.14、EGW-SR1 0.1.3，主仓 0.3.4。
+> 本文为 0.1.13 → 0.1.14 的历史迁移说明。0.1.13 与 SR-1 0.1.2 是历史基线；当前数据包为 EGW-TP5 0.1.15、EGW-SR1 0.1.4，`h/s` 已统一为 25 °C 环境参考态叠加离线绝对基准 `h0/s0`。
 
 ## 1. h/s 参考系
 
@@ -43,7 +43,7 @@ rt.quality(0.0, 1.0, "rho")  # extrapolated
 
 ## 6. 契约
 
-`property_dataset.manifest/3`、`runtime_table/4`、`private_use_only`。主仓数据副本为 `src/egasp/data/egw-tp5/`（0.1.14 白名单 11 文件）与 `src/egasp/data/egw-sr1/`（0.1.3 同构 11 文件）。
+`property_dataset.manifest/3`、`runtime_table/4`。主仓数据副本为 `src/egasp/data/egw-tp5/`（0.1.14 白名单 11 文件）与 `src/egasp/data/egw-sr1/`（0.1.3 同构 11 文件）。
 
 ## 7. SR-1
 
@@ -53,7 +53,7 @@ SR-1 0.1.3 在主仓适配层、包内 evaluator 与 `runtime_reader.RuntimeTabl
 
 ## 8. API 迁移
 
-- `compile_mixture(vol_pct, dataset="tp5")` 的 `vol_pct` 是 **0–100** 体积百分数；`compile_mixture(0.5)` 是 0.5 vol%，不是 50 vol%。旧版按 0–1 小数分数调用请改用 `compile_mixture_fraction(0.5)`。
+- `compile_mixture(vol_pct, dataset="tp5")` 的 `vol_pct` 是 **0–100** 体积百分数；`compile_mixture(0.5)` 是 0.5 vol%，不是 50 vol%。旧版按 0–1 小数分数调用需先乘以 100（如 `compile_mixture(50.0)`）；`compile_mixture_fraction()` 在当前版本已不再提供。
 - `CompiledMixture.evaluate(T)` 的温度超出 -50–125 °C 会抛 `PropertyOutOfRangeError`，NaN/Inf 抛 `InvalidInputError`；需要旧版静默钳制行为时，先自行裁剪温度并记录。
 - `CompiledMixture.evaluate()` 的返回顺序始终是 `property_names`（`rho, mu, cp, k, h`），不是旧版的 `rho, cp, h, k, mu`；按名取值的调用不受影响，按位置取值的调用必须改。
 - CLI `--format json` 的 `results` 恒为数组；单温度结果从对象改为单元素数组，脚本需读取 `results[0]`。NaN/Inf 统一输出 `null`。

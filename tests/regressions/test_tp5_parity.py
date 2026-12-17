@@ -1,4 +1,4 @@
-"""0.1.15 TP5 唯一路径：按名比较，禁止位置索引。"""
+"""EGW-TP5 内嵌系数模型适配路径：按名比较，禁止位置索引。"""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 
 from egasp.compiled import compile_tp5_mixture
 from egasp.core import EGASP
-from egasp.data import egw_tp5, runtime_adapter
+from egasp.data import _egw_tp5, runtime_adapter
 from egasp.data.egw_tp5 import TP5Runtime
 
 
@@ -41,14 +41,12 @@ def test_no_mu_cp_swap_at_overlap():
     assert new_by_name["rho"] > 1000
 
 
-def test_tp5_mixture_table_is_read_only_and_named():
+def test_tp5_mixture_property_names_and_pure_water():
     mixture = compile_tp5_mixture(0.0)
     assert mixture.property_names == ("rho", "mu", "cp", "k", "h", "s")
-    assert mixture.table.shape == (6, 176)
-    assert not mixture.table.flags.writeable
     at1 = dict(zip(mixture.property_names, mixture.evaluate(1.0), strict=False))
-    assert np.isfinite(list(at1.values())).all()
-    assert mixture.s(25.0) == pytest.approx(367.19964)
+    assert all(np.isfinite(value) for value in at1.values())
+    assert mixture.s(25.0) == pytest.approx(TP5Runtime().at(0.0, 25.0)["s"])
 
 
 def test_tp5_arbitrary_concentration_and_pure_water():
@@ -70,7 +68,9 @@ def test_default_entry_uses_tp5_only():
 
 
 def test_no_hardcoded_tp5_property_indices():
-    for module in (egw_tp5, runtime_adapter):
-        source = inspect.getsource(module)
-        assert not re.search(r"values\s*\[[^\]]*,\s*[0-4]\s*,", source), "adapter must index by name"
-    assert "self._index[" in inspect.getsource(runtime_adapter)
+    source = inspect.getsource(runtime_adapter)
+    assert not re.search(r"values\s*\[[^\]]*,\s*[0-4]\s*,", source), "adapter must not index property axis by number"
+    assert "PROPERTY_NAMES" in source
+    assert "evaluate_all_many" in source
+    assert TP5Runtime._MODEL_MODULE is _egw_tp5
+    assert TP5Runtime._LABEL == "EGW-TP5 0.1.15"

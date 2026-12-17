@@ -2,7 +2,7 @@
 
 预览页面不启动 Excel/WPS，也不需要安装 ``EGASP.xlam``；它按当前
 ``frmEGASPQuery`` 的布局与交互逻辑在浏览器中复刻可视化查询面板，
-并用 EGW-TP5 运行时数据实时计算预览结果，便于人工检查界面和交互。
+并用 EGW-TP5 内嵌系数模型实时计算预览结果，便于人工检查界面和交互。
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ import shutil
 import sys
 import webbrowser
 from pathlib import Path
+
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -31,21 +33,28 @@ def _number(value: float) -> float | None:
 
 
 def build_preview_data() -> dict[str, object]:
-    """从 EGW-TP5 提取交互预览所需的只读表数据。"""
+    """从 EGW-TP5 内嵌模型按预览网格现算只读表数据。"""
     runtime = TP5Runtime()
-    properties: dict[str, list[list[float | None]]] = {}
-    valid: dict[str, list[list[int]]] = {}
-    for name in runtime.property_names:
-        surface = runtime.property(name)
-        properties[name] = [[_number(v) for v in row] for row in surface]
-        mask = runtime._prop_valid(name)  # noqa: SLF001 - 预览脚本需要与运行时同一份有效掩码
-        valid[name] = [[1 if bool(v) else 0 for v in row] for row in mask]
-    phase = [[int(v) for v in row] for row in runtime._phase]  # noqa: SLF001
+    temperatures = np.arange(-50.0, 126.0, 1.0)
+    properties: dict[str, list[list[float | None]]] = {name: [] for name in runtime.property_names}
+    valid: dict[str, list[list[int]]] = {name: [] for name in runtime.property_names}
+    phase: list[list[int]] = []
+    for vol in runtime.vol_pct:
+        values = runtime.at_many(float(vol), temperatures)
+        for name in runtime.property_names:
+            row = values[name]
+            properties[name].append([_number(v) for v in row])
+            valid[name].append([1 if math.isfinite(float(v)) else 0 for v in row])
+        freezing, boiling = runtime.phase_limits(float(vol))
+        if not (math.isfinite(freezing) and math.isfinite(boiling)):
+            phase.append([1] * len(temperatures))
+        else:
+            phase.append([0 if freezing - 1e-9 <= float(t) <= boiling + 1e-9 else 1 for t in temperatures])
     version = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
     return {
         "version": str(version),
         "vol": [float(v) for v in runtime.vol_pct],
-        "T": [float(v) for v in runtime.T_C],
+        "T": [float(v) for v in temperatures],
         "phase": phase,
         "freezing": [_number(v) for v in runtime.freezing_c],
         "boiling": [_number(v) for v in runtime.boiling_c],
@@ -431,7 +440,7 @@ TEMPLATE = r"""<!doctype html>
 <body>
 <header class="devbar">
   <h1>EGASP 物性查询面板 · 交互预览</h1>
-  <div class="note">离线预览：不启动 Excel / WPS，不安装插件。数值由 EGW-TP5 运行时数据实时计算，仅用于人工检查面板布局与交互。</div>
+  <div class="note">离线预览：不启动 Excel / WPS，不安装插件。数值由 EGW-TP5 内嵌模型实时计算，仅用于人工检查面板布局与交互。</div>
   <div class="tools">
     <span>缩放</span>
     <button type="button" data-zoom="1">100%</button>

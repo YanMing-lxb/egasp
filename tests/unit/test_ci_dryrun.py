@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -16,10 +15,20 @@ _MODULE = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_MODULE)
 
 
+def _fake_git(*args: str, default: str = "") -> str:
+    if "status" in args:
+        return ""
+    if "ls-remote" in args:
+        return "sha refs/heads/main"
+    if "rev-parse" in args:
+        return "sha"
+    return "main"
+
+
 def _patch_common(monkeypatch, calls: list[tuple[str, str]]) -> None:
     monkeypatch.setattr(_MODULE, "resolve_token", lambda: "token")
     monkeypatch.setattr(_MODULE, "repo_slug", lambda: "owner/repo")
-    monkeypatch.setattr(_MODULE, "git", lambda *args, default="": "sha" if "rev-parse" in args else "main")
+    monkeypatch.setattr(_MODULE, "git", _fake_git)
     monkeypatch.setattr(
         _MODULE,
         "api",
@@ -48,7 +57,7 @@ def test_check_only_gets_workflow(monkeypatch, capsys) -> None:
     assert "前置检查通过" in capsys.readouterr().out
 
 
-def test_wait_for_run_ignores_same_second_or_wrong_sha(monkeypatch) -> None:
+def test_wait_for_run_ignores_known_or_wrong_sha(monkeypatch) -> None:
     runs = [
         {"id": 1, "created_at": "2026-01-01T12:00:00Z", "head_sha": "sha"},
         {"id": 2, "created_at": "2026-01-01T12:00:01Z", "head_sha": "other"},
@@ -56,9 +65,8 @@ def test_wait_for_run_ignores_same_second_or_wrong_sha(monkeypatch) -> None:
     ]
     monkeypatch.setattr(_MODULE, "api", lambda *args, **kwargs: {"workflow_runs": runs})
     monkeypatch.setattr(_MODULE.time, "sleep", lambda _seconds: None)
-    since = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
     run = _MODULE.wait_for_run(
-        "owner/repo", "Release.yml", "main", "token", since, interval=0, attempts=1, expected_sha="sha"
+        "owner/repo", "Release.yml", "main", "token", {1}, interval=0, attempts=1, expected_sha="sha"
     )
     assert run["id"] == 3
 
@@ -71,8 +79,35 @@ def test_wait_for_run_requires_expected_sha(monkeypatch) -> None:
             "Release.yml",
             "main",
             "token",
-            datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
+            set(),
             interval=0,
             attempts=1,
             expected_sha="",
         )
+
+
+def test_main_aborts_when_worktree_dirty(monkeypatch) -> None:
+    monkeypatch.setattr(_MODULE, "resolve_token", lambda: "token")
+    monkeypatch.setattr(_MODULE, "repo_slug", lambda: "owner/repo")
+    monkeypatch.setattr(_MODULE, "git", lambda *args, default="": " M README.md" if "status" in args else "sha")
+    monkeypatch.setattr(_MODULE, "api", lambda *args, **kwargs: pytest.fail("脏工作区不应触发 workflow"))
+    monkeypatch.setattr(sys, "argv", ["ci_dryrun.py", "--ref", "main"])
+    with pytest.raises(SystemExit, match="未提交改动"):
+        _MODULE.main()
+
+
+def test_main_aborts_when_head_not_pushed(monkeypatch) -> None:
+    def fake_git(*args: str, default: str = "") -> str:
+        if "status" in args:
+            return ""
+        if "ls-remote" in args:
+            return "remote-sha refs/heads/main"
+        return "local-sha"
+
+    monkeypatch.setattr(_MODULE, "resolve_token", lambda: "token")
+    monkeypatch.setattr(_MODULE, "repo_slug", lambda: "owner/repo")
+    monkeypatch.setattr(_MODULE, "git", fake_git)
+    monkeypatch.setattr(_MODULE, "api", lambda *args, **kwargs: pytest.fail("未推送提交不应触发 workflow"))
+    monkeypatch.setattr(sys, "argv", ["ci_dryrun.py", "--ref", "main"])
+    with pytest.raises(SystemExit, match="不一致"):
+        _MODULE.main()
