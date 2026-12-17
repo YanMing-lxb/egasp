@@ -35,10 +35,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Read Python version
+        id: python-version
+        shell: bash
+        run: echo "version=$(tr -d '[:space:]' < .python-version)" >> "$GITHUB_OUTPUT"
+
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          version-file: ".python-version"
+          python-version: ${{ steps.python-version.outputs.version }}
       - run: uv build --out-dir dist
       - uses: actions/upload-artifact@v7
         with:
@@ -56,10 +61,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Read Python version
+        id: python-version
+        shell: bash
+        run: echo "version=$(tr -d '[:space:]' < .python-version)" >> "$GITHUB_OUTPUT"
+
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          version-file: ".python-version"
+          python-version: ${{ steps.python-version.outputs.version }}
       - name: Prepare Inno Setup
         shell: pwsh
         run: |
@@ -97,10 +107,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Read Python version
+        id: python-version
+        shell: bash
+        run: echo "version=$(tr -d '[:space:]' < .python-version)" >> "$GITHUB_OUTPUT"
+
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          version-file: ".python-version"
+          python-version: ${{ steps.python-version.outputs.version }}
       - uses: actions/download-artifact@v8
         with:
           name: python-package-distributions
@@ -148,10 +163,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Read Python version
+        id: python-version
+        shell: bash
+        run: echo "version=$(tr -d '[:space:]' < .python-version)" >> "$GITHUB_OUTPUT"
+
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          version-file: ".python-version"
+          python-version: ${{ steps.python-version.outputs.version }}
       - name: Verify candidate workflow, commit and tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -207,10 +227,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Read Python version
+        id: python-version
+        shell: bash
+        run: echo "version=$(tr -d '[:space:]' < .python-version)" >> "$GITHUB_OUTPUT"
+
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          version-file: ".python-version"
+          python-version: ${{ steps.python-version.outputs.version }}
       - uses: actions/download-artifact@v8
         with:
           name: verified-release

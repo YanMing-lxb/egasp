@@ -33,11 +33,16 @@ jobs:
         if: runner.os == 'Windows'
         uses: ./.github/actions/set-utf8
 
+      - name: Read Python version
+        id: python-version
+        shell: bash
+        run: echo "version=$(tr -d '[:space:]' < .python-version)" >> "$GITHUB_OUTPUT"
+
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          version-file: ".python-version"
+          python-version: ${{ steps.python-version.outputs.version }}
 
       - name: Install dependencies
         run: uv sync --locked --dev
