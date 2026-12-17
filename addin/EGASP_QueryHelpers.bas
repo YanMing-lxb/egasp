@@ -163,7 +163,10 @@ Public Function EGASP_BuildFormula(ByVal hOut As String, ByVal basis As String, 
     Dim basisCode As String
     Dim concText As String
     Dim tempText As String
+    Dim tempArg As String
     Dim unitText As String
+    Dim tempIsF As Boolean
+    Dim native As String
     code = EGASP_CanonicalProperty(hOut)
     If code = "" Then Exit Function
     basisText = CleanArg(basis)
@@ -191,25 +194,35 @@ Public Function EGASP_BuildFormula(ByVal hOut As String, ByVal basis As String, 
         End If
     End If
     unitText = UCase$(CleanArg(unit))
+    tempIsF = (unitText = "F")
     If unitText <> "K" Then unitText = "C"
+    If tempIsF And tempText <> "" Then
+        tempArg = "(" & tempText & "-32)*5/9"
+    Else
+        tempArg = tempText
+    End If
     Select Case code
         Case "tf", "tb"
             If unitText = "K" Then
-                EGASP_BuildFormula = "=EGASP(""" & code & """," & basisText & "," & concText & ",,""K"")"
+                native = "=EGASP(""" & code & """," & basisText & "," & concText & ",,""K"")"
             Else
-                EGASP_BuildFormula = "=EGASP(""" & code & """," & basisText & "," & concText & ")"
+                native = "=EGASP(""" & code & """," & basisText & "," & concText & ")"
             End If
         Case "mf", "vf"
-            EGASP_BuildFormula = "=EGASP(""" & code & """," & basisText & "," & concText & ")"
+            native = "=EGASP(""" & code & """," & basisText & "," & concText & ")"
         Case Else
             ' The six thermal properties cannot be evaluated without a temperature.
-            If tempText = "" Then Exit Function
+            If tempArg = "" Then Exit Function
             If unitText = "K" Then
-                EGASP_BuildFormula = "=EGASP(""" & code & """," & basisText & "," & concText & "," & tempText & ",""K"")"
+                native = "=EGASP(""" & code & """," & basisText & "," & concText & "," & tempArg & ",""K"")"
             Else
-                EGASP_BuildFormula = "=EGASP(""" & code & """," & basisText & "," & concText & "," & tempText & ")"
+                native = "=EGASP(""" & code & """," & basisText & "," & concText & "," & tempArg & ")"
             End If
     End Select
+    If (code = "tf" Or code = "tb") And tempIsF Then
+        native = native & "*9/5+32"
+    End If
+    EGASP_BuildFormula = native
 End Function
 
 Public Function EGASP_BuildFormulaWithSystem(ByVal hOut As String, ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String, ByVal unitSystem As String) As String
