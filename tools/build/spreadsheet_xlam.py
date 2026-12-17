@@ -4,6 +4,7 @@ import argparse
 import runpy
 import shutil
 import struct
+import sys
 import xml.etree.ElementTree as ET
 from importlib.metadata import version as installed_version
 from pathlib import Path
@@ -12,6 +13,10 @@ from uuid import UUID
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from shared.python_runtime import PYTHON_DLL  # noqa: E402
+
 ADDIN_SOURCE = ROOT / "addin"
 HELP_SOURCE = ROOT / "docs/EGASP-Spreadsheet-Help.html"
 LOGO_SOURCE = ADDIN_SOURCE / "egasp-logo.bmp"
@@ -431,6 +436,8 @@ def check_query_panel(workbook) -> None:
     native = workbook.get_module("EGASP_Native")
     if "EGASP_OpenQueryPanel" not in native:
         raise ValueError("自检未通过：EGASP_Native 缺少 EGASP_OpenQueryPanel")
+    if "__EGASP_PYTHON_DLL__" in native or PYTHON_DLL not in native:
+        raise ValueError("自检未通过：EGASP_Native 的 Python 运行时 DLL 名未按 .python-version 注入")
     if "EGASP_BuildFormula" in native:
         raise ValueError("自检未通过：公式辅助函数未隔离到 EGASP_QueryHelpers")
     helpers = workbook.get_module(HELPERS_MODULE)
@@ -440,26 +447,23 @@ def check_query_panel(workbook) -> None:
         "EGASP_BuildFormula",
         "EGASP_ParseFormula",
         "EGASP_NormalizeNumber",
-        "EGASP_QueryPanelSelfTest",
-        "EGASP_BatchInsertForTest",
         "EGASP_GroupPersistSave",
         "EGASP_GroupPersistRead",
         "EGASP_GroupPersistDelete",
-        "EGASP_GroupComboForTest",
-        "EGASP_GroupSelectionForTest",
-        "EGASP_LanguageForTest",
-        "EGASP_SinglePreviewForTest",
     ):
         if symbol not in helpers:
             raise ValueError(f"自检未通过：EGASP_QueryHelpers 缺少 {symbol}")
+    if "ForTest" in helpers or "SelfTest" in helpers:
+        raise ValueError("自检未通过：EGASP_QueryHelpers 不应包含测试钩子")
     code = workbook.get_module(FORM_NAME)
     if "Attribute VB_Name" not in code:
         raise ValueError("自检未通过：窗体代码丢失 Attribute VB_* 头部")
     if "UserForm_Initialize" not in code:
         raise ValueError("自检未通过：窗体代码未写入初始化事件")
+    if "ForTest" in code or "SelfTest" in code:
+        raise ValueError("自检未通过：窗体代码不应包含测试钩子")
     for symbol in (
         "InsertBatch",
-        "SaveGroupForTest",
         "ApplyTheme",
         "ApplyLogo",
         "LayoutInputRows",
@@ -507,7 +511,11 @@ def build_xlam(output: Path) -> None:
         shutil.copyfile(HELP_SOURCE, help_file)
         with ExcelFile.create_new(addin) as workbook:
             workbook.vba_project().rename_module("Module1", "EGASP_Native")
-            workbook.set_module("EGASP_Native", (ADDIN_SOURCE / "EGASP_Native.bas").read_text(encoding="ascii"))
+            native_source = (ADDIN_SOURCE / "EGASP_Native.bas").read_text(encoding="ascii")
+            if native_source.count("__EGASP_PYTHON_DLL__") != 1:
+                raise ValueError("EGASP_Native.bas 必须只包含一个 __EGASP_PYTHON_DLL__ 占位符")
+            native_source = native_source.replace("__EGASP_PYTHON_DLL__", PYTHON_DLL)
+            workbook.set_module("EGASP_Native", native_source)
             workbook.vba_project().add_module(
                 HELPERS_MODULE, (ADDIN_SOURCE / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")
             )

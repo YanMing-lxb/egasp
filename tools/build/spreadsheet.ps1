@@ -13,6 +13,10 @@ if (-not $Payload) {
 }
 $payloadPath = [IO.Path]::GetFullPath($Payload)
 $outputPath = [IO.Path]::GetFullPath($Output)
+$archivePath = if ($Archive) { [IO.Path]::GetFullPath($Archive) } else { '' }
+if ($Archive -and -not (Test-Path -LiteralPath $archivePath -PathType Leaf)) {
+    throw "未找到嵌入运行时压缩包：$Archive"
+}
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $uvCommand = Get-Command uv.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $uvCommand) { throw '未找到 uv.exe，请先安装 uv 并加入 PATH（https://docs.astral.sh/uv/）。' }
@@ -20,6 +24,7 @@ $uv = $uvCommand.Source
 # 构建所用 CPython 版本统一取自仓库根的 .python-version（与 CI、uv 构建环境一致）。
 $pythonVersion = (Get-Content -LiteralPath (Join-Path $root '.python-version') -Raw).Trim()
 if (-not $pythonVersion) { throw '无法从 .python-version 读取构建所用 CPython 版本。' }
+$pythonVersionPattern = [regex]::Escape($pythonVersion)
 
 function Get-UvFailureHint {
     # 根据 uv 的报错文本匹配对应的调整提示；未命中已知模式时返回 $null。
@@ -31,7 +36,7 @@ function Get-UvFailureHint {
             Hint    = 'uv.lock 与 pyproject.toml 的依赖声明不一致：先在项目根目录执行 `uv lock` 更新并提交 uv.lock，再重新运行 make build；若本次未改动依赖，检查是否误改了 pyproject.toml 的依赖或版本约束。'
         },
         @{
-            Pattern = 'No interpreter found|Failed to find.*Python|cpython-3\.15\.2-.*not found|Python 3\.15\.2.*not (found|installed|available)'
+            Pattern = "No interpreter found|Failed to find.*Python|cpython-$pythonVersionPattern-.*not found|Python $pythonVersionPattern.*not (found|installed|available)"
             Hint    = '缺少 CPython {0}：先执行 `uv python install {0}` 安装解释器，再重新运行 make build。' -f $pythonVersion
         },
         @{
@@ -118,7 +123,7 @@ try {
         $process.EnvironmentVariables['EGASP_BUILD_RUNTIME_SITE'] = $runtimeSite
         $process.EnvironmentVariables['UV_PROJECT_ENVIRONMENT'] = $buildEnv
         $process.EnvironmentVariables['UV_DEFAULT_INDEX'] = 'https://pypi.org/simple'
-        if ($Archive) { $process.EnvironmentVariables['EGASP_BUILD_ARCHIVE'] = (Get-Item -LiteralPath $Archive).FullName }
+        if ($Archive) { $process.EnvironmentVariables['EGASP_BUILD_ARCHIVE'] = $archivePath }
         $child = [Diagnostics.Process]::Start($process)
         # 异步读取两路输出，避免缓冲区写满导致子进程阻塞。
         $childStdout = $child.StandardOutput.ReadToEndAsync()

@@ -465,6 +465,13 @@ def evaluate_all(w, t_c):
     return _evaluate_all_impl(w, t_c, _load_embedded(), False)
 
 
+def _derive_numeric(values):
+    rho, mu, cp, k = values["rho"], values["mu"], values["cp"], values["k"]
+    if all(math.isfinite(x) and x > 0 for x in (rho, cp, k)) and math.isfinite(mu):
+        return mu / rho, k / (rho * cp), cp * mu / k
+    return float("nan"), float("nan"), float("nan")
+
+
 def _valid_mask_np(model, prop, w, t):
     del prop
     w = _np.asarray(w, dtype=float)
@@ -521,11 +528,32 @@ def _batch_lists(w_values, t_values):
     return ws, ts
 
 
-def _derive_numeric(values):
-    rho, mu, cp, k = values["rho"], values["mu"], values["cp"], values["k"]
-    if all(math.isfinite(x) and x > 0 for x in (rho, cp, k)) and math.isfinite(mu):
-        return mu / rho, k / (rho * cp), cp * mu / k
-    return float("nan"), float("nan"), float("nan")
+def _eval_derived_np(model, prop, w, t):
+    core = ("rho", "mu", "cp", "k")
+    masks = _valid_masks_np(model, core, w, t)
+    raw = _eval_all_props_np(model, core, w, t)
+    with _np.errstate(all="ignore"):
+        rho = _np.where(masks["rho"], raw["rho"], _np.nan)
+        mu = _np.where(masks["mu"], raw["mu"], _np.nan)
+        cp = _np.where(masks["cp"], raw["cp"], _np.nan)
+        k = _np.where(masks["k"], raw["k"], _np.nan)
+        good = (
+            _np.isfinite(rho)
+            & (rho > 0.0)
+            & _np.isfinite(mu)
+            & _np.isfinite(cp)
+            & (cp > 0.0)
+            & _np.isfinite(k)
+            & (k > 0.0)
+        )
+        if prop == "nu":
+            vals = _np.where(good, mu / rho, _np.nan)
+        elif prop == "alpha":
+            vals = _np.where(good, k / (rho * cp), _np.nan)
+        else:
+            vals = _np.where(good, cp * mu / k, _np.nan)
+        valid = good & _np.isfinite(vals)
+    return vals, valid
 
 
 def _evaluate_all_one(w, t_c, strict, include_integrals):
@@ -573,6 +601,8 @@ def evaluate_many(prop, w_values, t_values, strict=False):
             dtype=float,
         )
         valid = _np.isfinite(vals)
+    elif prop in ("nu", "alpha", "pr"):
+        vals, valid = _eval_derived_np(model, prop, wf, tf)
     else:
         valid = _valid_mask_np(model, prop, wf, tf)
         vals = _np.full(wf.shape, _np.nan, dtype=float)

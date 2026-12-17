@@ -30,6 +30,35 @@ def _fake_distributions(monkeypatch, distributions):
     monkeypatch.setattr(build.importlib.metadata, "distributions", lambda **kwargs: list(distributions))
 
 
+def test_runtime_filenames_derive_from_python_version_file() -> None:
+    spec = importlib.util.spec_from_file_location("python_runtime_shared", ROOT / "tools/shared/python_runtime.py")
+    assert spec is not None and spec.loader is not None
+    runtime = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runtime)
+    expected = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+    major, minor = expected.split(".")[:2]
+    tag = f"python{major}{minor}"
+    assert runtime.PYTHON_VERSION == expected
+    assert runtime.PYTHON_DLL == f"{tag}.dll"
+    assert runtime.PYTHON_ZIP == f"{tag}.zip"
+    assert runtime.PYTHON_LIB == f"{tag}.lib"
+    assert runtime.PYTHON_PTH == f"{tag}._pth"
+
+
+def test_build_sources_do_not_hardcode_python_runtime_name() -> None:
+    targets = [
+        *sorted((ROOT / "tools/build").glob("*.py")),
+        *sorted((ROOT / "tools/build").glob("*.c")),
+        *sorted((ROOT / "tools/build").glob("*.ps1")),
+        *sorted((ROOT / "addin").glob("*.bas")),
+        *sorted((ROOT / ".github/workflows").glob("*.yml")),
+    ]
+    for path in targets:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        assert "python315" not in text, path.relative_to(ROOT)
+        assert "3.15.2" not in text, path.relative_to(ROOT)
+
+
 def test_marker_false_missing_distribution_is_skipped(tmp_path, monkeypatch) -> None:
     _fake_distributions(monkeypatch, [])
     entry = {"name": "colorama", "version": "1.0", "marker": 'sys_platform == "linux"'}

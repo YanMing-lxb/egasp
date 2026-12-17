@@ -21,12 +21,19 @@ from packaging.markers import Marker
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.payload import PACKAGE_IGNORE_PATTERNS  # noqa: E402
+from shared.python_runtime import (  # noqa: E402
+    PYTHON_DLL,
+    PYTHON_LIB,
+    PYTHON_PTH,
+    PYTHON_VERSION,
+    PYTHON_XY,
+    PYTHON_ZIP,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
-# 运行时 Python 版本统一取自仓库根的 .python-version（与 CI、uv 构建环境一致）。
-PYTHON_VERSION = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+# 运行时 Python 版本与文件名统一由 .python-version 派生（与 CI、uv 构建环境一致）。
 _PYTHON_VERSION_PARTS = tuple(int(part) for part in PYTHON_VERSION.split("."))
-_PYTHON_XY = f"{_PYTHON_VERSION_PARTS[0]}.{_PYTHON_VERSION_PARTS[1]}"
+_PYTHON_XY = PYTHON_XY
 # 表格桥接只做标量数值查询，不需要 rich 的可选高亮/ Markdown 依赖；
 # mdurl 只是 markdown-it-py 的传递依赖，跳过 markdown-it-py 后同样无需打包。
 _SKIP_DISTRIBUTIONS = {"pygments", "markdown-it-py", "mdurl"}
@@ -38,8 +45,6 @@ RUNTIME_NAME = f"python-{PYTHON_VERSION}-embed-amd64.zip"
 RUNTIME_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/{RUNTIME_NAME}"
 RUNTIME_SHA256 = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 RUNTIME_BUILD_FILES = {"python.exe", "pythonw.exe", "python3t.dll", "build-details.json"}
-# egasp 的私有运行时不需要网络/TLS、SQLite、XML、压缩扩展等标准库模块；
-# 保留核心解释器、ctypes/libffi（CFFI/rich 需要）与签名目录。
 # 私有运行时不需要的标准库子目录（调试/测试/网络/数据库等），保留核心解释器、
 # encodings、importlib、ctypes、rich 与 NumPy 运行所需模块。
 _STDLIB_SKIP_DIRS = frozenset(
@@ -246,13 +251,13 @@ def runtime_members(names: list[str]) -> list[str]:
 
 
 def stdlib_member_kept(name: str) -> bool:
-    """判断标准库 python315.zip 成员是否需要保留。"""
+    """判断标准库 ZIP 成员是否需要保留。"""
     top = name.split("/", 1)[0]
     return top not in _STDLIB_SKIP_DIRS and name not in _STDLIB_SKIP_MODULES
 
 
 def prune_stdlib_archive(archive: Path) -> int:
-    """重写 python315.zip，剔除 egasp 私有运行时用不到的标准库模块。"""
+    """重写标准库 ZIP，剔除 egasp 私有运行时用不到的标准库模块。"""
     removed = 0
     with ZipFile(archive) as source:
         kept = [info for info in source.infolist() if stdlib_member_kept(info.filename)]
@@ -272,21 +277,21 @@ def prune_stdlib_archive(archive: Path) -> int:
 def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
     validate_runtime_archive(archive)
     with ZipFile(archive) as zf:
-        for member in ("python315.dll", "python315.zip"):
+        for member in (PYTHON_DLL, PYTHON_ZIP):
             if member not in zf.namelist():
                 raise ValueError(f"嵌入运行时 ZIP 缺少必需成员 {member}: {archive}")
         # 私有运行时由 egasp.exe 和桥接 DLL 启动，只使用常规 CPython ABI，
         # 并排除构建脚本与 egasp 用不到的标准库扩展以减小安装包体积。
         zf.extractall(output, members=runtime_members(zf.namelist()))
-    stdlib_archive = output / "python315.zip"
+    stdlib_archive = output / PYTHON_ZIP
     removed = prune_stdlib_archive(stdlib_archive)
     print(
-        f"    - 已裁剪标准库模块 {removed} 项，python315.zip 剩余 {stdlib_archive.stat().st_size / 1024 / 1024:.2f} MB",
+        f"    - 已裁剪标准库模块 {removed} 项，{PYTHON_ZIP} 剩余 {stdlib_archive.stat().st_size / 1024 / 1024:.2f} MB",
         flush=True,
     )
     packages = output / "packages"
     packages.mkdir()
-    (output / "python315._pth").write_text("python315.zip\n.\npackages\n", encoding="ascii")
+    (output / PYTHON_PTH).write_text(f"{PYTHON_ZIP}\n.\npackages\n", encoding="ascii")
     shutil.copytree(
         ROOT / "src/egasp",
         packages / "egasp",
@@ -336,7 +341,7 @@ def build_cli(compiler: str, output: Path) -> None:
             "egasp_cli.res",
             "/link",
             f"/LIBPATH:{python / 'libs'}",
-            "python315.lib",
+            PYTHON_LIB,
         ],
         cwd=work,
         check=True,
@@ -383,7 +388,7 @@ def verify_failures(probe: Path, output: Path) -> None:
         command = [str(probe), str(bundle / "egasp_bridge.dll")]
         subprocess.run(command, cwd=folder, check=True, timeout=30)
         _ok("路径兼容性：移到含中文和空格的目录后，私有运行时加载及密度计算通过。")
-        failures = {"egasp_bridge.dll": 2, "python315.dll": 2, "packages/numpy": 3}
+        failures = {"egasp_bridge.dll": 2, PYTHON_DLL: 2, "packages/numpy": 3}
         for relative, expected in failures.items():
             path = bundle / relative
             disabled = path.with_name(f"{path.name}.disabled")
@@ -441,7 +446,14 @@ def main() -> None:
     _step("编译探针并运行桥接 DLL 自检…")
     probe = output / "build/egasp_probe.exe"
     subprocess.run(
-        [compiler, "/nologo", "/W4", f"/Fe:{probe}", str(Path(__file__).with_name("spreadsheet_probe.c"))],
+        [
+            compiler,
+            "/nologo",
+            "/W4",
+            f'/DEGASP_PYTHON_DLL=L"{PYTHON_DLL}"',
+            f"/Fe:{probe}",
+            str(Path(__file__).with_name("spreadsheet_probe.c")),
+        ],
         cwd=probe.parent,
         check=True,
     )

@@ -5,6 +5,10 @@
 #include <stdio.h>
 #include <wchar.h>
 
+#ifndef EGASP_PYTHON_DLL
+#error "EGASP_PYTHON_DLL must be defined by the build script from .python-version"
+#endif
+
 typedef int32_t (*version_fn)(void);
 typedef int32_t (*query_fn)(int32_t, int32_t, double, double, int32_t, double *);
 
@@ -26,12 +30,12 @@ int wmain(int argc, wchar_t **argv)
         return 3;
     }
     wchar_t python_path[32768];
-    HMODULE python = GetModuleHandleW(L"python315.dll");
+    HMODULE python = GetModuleHandleW(EGASP_PYTHON_DLL);
     DWORD length = python ? GetModuleFileNameW(python, python_path, ARRAYSIZE(python_path)) : 0;
     const wchar_t *dll_name = wcsrchr(argv[1], L'\\');
     if (!length || length >= ARRAYSIZE(python_path) || !dll_name ||
         _wcsnicmp(python_path, argv[1], (size_t)(dll_name - argv[1]) + 1) != 0 ||
-        _wcsicmp(python_path + (dll_name - argv[1]) + 1, L"python315.dll") != 0) {
+        _wcsicmp(python_path + (dll_name - argv[1]) + 1, EGASP_PYTHON_DLL) != 0) {
         fputs("Unexpected Python runtime location\n", stderr);
         return 6;
     }

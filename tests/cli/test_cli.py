@@ -6,10 +6,13 @@ C/K 单位一致性、有效域与非法类型异常。
 
 from __future__ import annotations
 
+import io
 import json
 
 import pytest
+from rich.console import Console
 
+import egasp.__main__ as cli
 from egasp import EGASP, InvalidInputError, PropertyOutOfRangeError
 from egasp.__main__ import build_parser, main
 
@@ -70,6 +73,23 @@ def test_cli_single_table_keeps_property_precision(capsys: pytest.CaptureFixture
 def test_cli_multi_temp() -> None:
     rc = main(["10", "20", "30"])
     assert rc == 0
+
+
+def test_cli_multi_temp_table_not_truncated_at_80_columns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    buffer = io.StringIO()
+    console = Console(file=buffer, width=80, color_system=None, force_terminal=False)
+    monkeypatch.setattr(cli, "console", console)
+    assert main(["10", "20", "25"]) == 0
+    out = buffer.getvalue()
+    assert "…" not in out
+    eg = EGASP()
+    for temp in (10.0, 20.0, 25.0):
+        values = eg.props(temp, "volume", 0.5)
+        result = dict(zip(("rho", "cp", "k", "mu", "h", "s"), values[4:], strict=True))
+        for prop, spec in cli._MULTI_COLS:
+            assert f"{result[prop]:{spec}}" in out, (temp, prop)
 
 
 def test_cli_sr1_dataset() -> None:

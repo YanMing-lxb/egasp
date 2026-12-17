@@ -14,6 +14,7 @@ from zipfile import ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.payload import is_ignored_package_path  # noqa: E402
+from shared.python_runtime import PYTHON_DLL, PYTHON_ZIP  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DC_NS = "http://purl.org/dc/elements/1.1/"
@@ -67,8 +68,8 @@ def validate_payload(payload: Path, expected: str) -> None:
     for name in (
         "egasp.exe",
         "egasp_bridge.dll",
-        "python315.dll",
-        "python315.zip",
+        PYTHON_DLL,
+        PYTHON_ZIP,
         "EGASP-LICENSE.txt",
         "EGASP-Spreadsheet-Help.html",
     ):

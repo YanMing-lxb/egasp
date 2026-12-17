@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:egw-sr1:property-dataset:manifest:3",
+  "$id": "urn:egw-sr1:property-dataset:manifest:4",
   "title": "EGW-SR1 property dataset manifest",
-  "description": "EGW-SR1 纯净交付包的文件清单与数据集身份。",
+  "description": "EGW-SR1 方程系数层交付包的文件清单与数据集身份。",
   "type": "object",
   "required": [
     "schema",
@@ -10,15 +10,14 @@
     "version",
     "domain",
     "entrypoints",
-    "runtime_contract",
-    "counts",
+    "model_contract",
     "files"
   ],
   "additionalProperties": false,
   "properties": {
     "schema": {
       "type": "string",
-      "const": "property_dataset.manifest/3"
+      "const": "property_dataset.manifest/4"
     },
     "version": {
       "type": "string",
@@ -33,11 +32,8 @@
     "entrypoints": {
       "$ref": "#/$defs/Entrypoints"
     },
-    "runtime_contract": {
-      "$ref": "#/$defs/RuntimeContract"
-    },
-    "counts": {
-      "$ref": "#/$defs/Counts"
+    "model_contract": {
+      "$ref": "#/$defs/ModelContract"
     },
     "files": {
       "type": "object",
@@ -55,8 +51,7 @@
         "short_name",
         "title",
         "title_zh",
-        "version",
-        "grid"
+        "version"
       ],
       "additionalProperties": false,
       "properties": {
@@ -79,41 +74,6 @@
         "version": {
           "type": "string",
           "pattern": "^\\d+\\.\\d+\\.\\d+$"
-        },
-        "grid": {
-          "$ref": "#/$defs/Grid"
-        }
-      }
-    },
-    "Grid": {
-      "type": "object",
-      "required": [
-        "concentration_nodes",
-        "temperature_nodes",
-        "temperature_c",
-        "temperature_step_c"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "concentration_nodes": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "temperature_nodes": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "temperature_c": {
-          "type": "array",
-          "items": {
-            "type": "number"
-          },
-          "minItems": 2,
-          "maxItems": 2
-        },
-        "temperature_step_c": {
-          "type": "number",
-          "minimum": 0
         }
       }
     },
@@ -163,10 +123,7 @@
       "required": [
         "model",
         "evaluator",
-        "metrics",
-        "runtime_npz",
-        "metadata",
-        "runtime_reader"
+        "metrics"
       ],
       "additionalProperties": false,
       "properties": {
@@ -181,109 +138,35 @@
         "metrics": {
           "type": "string",
           "pattern": "^equation/"
-        },
-        "runtime_npz": {
-          "type": "string",
-          "pattern": "^tables/runtime/"
-        },
-        "metadata": {
-          "type": "string",
-          "pattern": "^tables/runtime/"
-        },
-        "runtime_reader": {
-          "type": "string",
-          "pattern": "^tables/runtime/"
         }
       }
     },
-    "RuntimeContract": {
+    "ModelContract": {
       "type": "object",
       "required": [
         "schema",
-        "concentration_index",
-        "equation_input",
-        "property_order",
-        "arrays"
+        "properties",
+        "h_reference_c",
+        "s_reference_c"
       ],
       "additionalProperties": false,
       "properties": {
         "schema": {
           "type": "string",
-          "const": "runtime_table/4"
+          "const": "coefficient_model/1"
         },
-        "concentration_index": {
-          "type": "string",
-          "const": "vol_pct"
-        },
-        "equation_input": {
-          "type": "string",
-          "const": "mass_fraction"
-        },
-        "property_order": {
+        "properties": {
           "type": "array",
           "items": {
             "type": "string"
           },
           "minItems": 1
         },
-        "arrays": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/ArraySpec"
-          }
-        }
-      }
-    },
-    "ArraySpec": {
-      "type": "object",
-      "required": [
-        "shape",
-        "dtype",
-        "unit",
-        "nan"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "shape": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "minItems": 1
+        "h_reference_c": {
+          "type": "number"
         },
-        "dtype": {
-          "type": "string",
-          "minLength": 1
-        },
-        "unit": {
-          "type": "string"
-        },
-        "nan": {
-          "type": "string"
-        }
-      }
-    },
-    "Counts": {
-      "type": "object",
-      "required": [
-        "runtime_rows",
-        "runtime_single_phase_cells",
-        "runtime_phase_invalid_cells"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "runtime_rows": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "runtime_single_phase_cells": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "runtime_phase_invalid_cells": {
-          "type": "integer",
-          "minimum": 0
+        "s_reference_c": {
+          "type": "number"
         }
       }
     },

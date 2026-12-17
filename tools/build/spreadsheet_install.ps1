@@ -355,10 +355,13 @@ $installing = $Action -eq 'Install'
 $stagedFiles = @()
 if ($installing) {
     if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Missing package version.' }
-    foreach ($name in 'egasp.exe', 'EGASP.xlam', 'egasp_bridge.dll', 'python315.dll', 'EGASP-Spreadsheet-Help.html', $ownership) {
+    foreach ($name in 'egasp.exe', 'EGASP.xlam', 'egasp_bridge.dll', 'EGASP-Spreadsheet-Help.html', $ownership) {
         if (-not (Test-Path -LiteralPath (Join-Path $Payload $name) -PathType Leaf)) {
             throw "Incomplete installation payload: $name"
         }
+    }
+    if (@(Get-ChildItem -LiteralPath $Payload -Filter 'python*.dll' -File | Select-Object -First 1).Count -ne 1) {
+        throw 'Incomplete installation payload: private Python runtime DLL'
     }
     $Payload = (Get-Item -LiteralPath $Payload).FullName
     $stagedFiles = @(Get-TreeFiles $Payload | ForEach-Object { $_.Substring($Payload.Length + 1) })

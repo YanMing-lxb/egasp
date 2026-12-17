@@ -38,7 +38,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version: "3.15.2"
+          python-version-file: ".python-version"
       - run: uv build --out-dir dist
       - uses: actions/upload-artifact@v7
         with:
@@ -59,7 +59,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version: "3.15.2"
+          python-version-file: ".python-version"
       - name: Prepare Inno Setup
         shell: pwsh
         run: |
@@ -100,7 +100,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version: "3.15.2"
+          python-version-file: ".python-version"
       - uses: actions/download-artifact@v8
         with:
           name: python-package-distributions
@@ -151,7 +151,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version: "3.15.2"
+          python-version-file: ".python-version"
       - name: Verify candidate workflow, commit and tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -161,10 +161,10 @@ jobs:
           test "$GITHUB_REF_TYPE" = tag
           [[ "$CANDIDATE_RUN_ID" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN_ID" |
-            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" --arg tag "$GITHUB_REF_NAME" '
               .path == ".github/workflows/Release.yml" and .event == "push" and
               .head_repository.full_name == $repo and .head_sha == $sha and
-              .conclusion == "success"
+              .head_branch == $tag and .conclusion == "success"
             ' >/dev/null
       - uses: actions/download-artifact@v8
         with:
@@ -210,7 +210,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version: "3.15.2"
+          python-version-file: ".python-version"
       - uses: actions/download-artifact@v8
         with:
           name: verified-release

@@ -36,7 +36,7 @@ Private Function EnsureBridge() As Boolean
     Dim handle As LongPtr
 
     bridgePath = ThisWorkbook.Path & "\egasp_bridge.dll"
-    pythonName = "python315.dll"
+    pythonName = "__EGASP_PYTHON_DLL__"
     pythonPath = ThisWorkbook.Path & "\" & pythonName
     handle = GetModuleHandleW(StrPtr(pythonName))
     If handle <> 0 Then

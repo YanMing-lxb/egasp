@@ -3,7 +3,7 @@
 # -----------------------------------------------------------------------------
 # 触发：push 到 main / PR / 手动 dispatch。
 # 矩阵：ubuntu-latest + windows-latest，均在 CPython 3.15 上跑静态检查与测试。
-# 本工作流只做门禁（ruff + pytest），不打包二进制；分发包与二进制在 Release.yml。
+# 本工作流只做门禁（ruff + pytest + Windows 表格载荷契约），不生成发布资产；分发包与二进制在 Release.yml。
 # =============================================================================
 
 name: CI Build
@@ -37,7 +37,7 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version: "3.15.2"
+          python-version-file: ".python-version"
 
       - name: Install dependencies
         run: uv sync --locked --dev

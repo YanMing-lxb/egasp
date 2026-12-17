@@ -29,6 +29,7 @@ Private mCurrentGroupKey As String
 Private mBatchWritten As Long
 Private mBatchSkipped As Long
 Private mBatchFailed As Long
+Private mBatchOverflow As Boolean
 Private mLogoState As String
 Private mLogoPath As String
 Private mLogoErrorNumber As Long
@@ -633,14 +634,6 @@ Private Sub ApplyUnitSystem(ByVal code As String, ByVal convertTemp As Boolean)
     EndUiUpdate
 End Sub
 
-Public Sub SetUnitSystemForTest(ByVal code As String)
-    mLoading = False
-    ApplyUnitSystem code, True
-End Sub
-
-Public Function UnitSystemForTest() As String
-    UnitSystemForTest = UnitSystemCode(mUnitSystem) & "|" & cboUnitSys.Value & "|" & CurrentUnit() & "|" & UnitOf(0) & "|" & UnitOf(1) & "|" & UnitOf(4) & "|" & UnitOf(7) & "|" & UnitOf(9)
-End Function
 
 Private Function DisplayUnit(ByVal code As String) As String
     Select Case LCase$(code)
@@ -1824,9 +1817,6 @@ Private Function LogoHandle() As Long
     On Error GoTo 0
 End Function
 
-Public Function LogoDiagForTest() As String
-    LogoDiagForTest = mLogoState & "|" & mLogoPath & "|" & CStr(mLogoErrorNumber) & "|" & mLogoErrorDescription & "|" & CStr(imgLogo.Visible) & "|" & CStr(CLng(lblBrand.Left)) & "|" & CStr(LogoHandle())
-End Function
 
 Private Sub ApplyTabOrder()
     Dim index As Long
@@ -2374,68 +2364,6 @@ Private Function AuditContainer(ByVal parent As Object, ByVal prefix As String, 
     AuditContainer = issues
 End Function
 
-Public Function LayoutAuditForTest() As String
-    Dim issues As String
-    Dim checkedCount As Long
-    ApplyLayout
-    issues = AuditContainer(Me, "", checkedCount)
-    If checkedCount < 40 Then issues = issues & "|audit:empty"
-    If lblBrand.Width < 120 Then issues = issues & "|lblBrand:width"
-    If chkCellBasis.Width < 68 Then issues = issues & "|chkCellBasis:width"
-    If lblResultUnit.Width < 60 Then issues = issues & "|lblResultUnit:width"
-    If PropCodeLabelControl(0).Width < 64 Then issues = issues & "|lblPropCode0:width"
-    If issues = "" Then
-        LayoutAuditForTest = "OK|" & CStr(checkedCount)
-    Else
-        LayoutAuditForTest = "FAIL" & issues
-    End If
-End Function
-
-Public Sub SetWindowSizeForTest(ByVal widthValue As Single, ByVal heightValue As Single)
-    mResizing = True
-    On Error Resume Next
-    Me.Width = widthValue
-    Me.Height = heightValue
-    Err.Clear
-    On Error GoTo 0
-    mResizing = False
-    ApplyLayout
-End Sub
-
-Public Function WindowSizeForTest() As String
-    WindowSizeForTest = CStr(CLng(Me.Width)) & "|" & CStr(CLng(Me.Height))
-End Function
-
-Public Sub SetCellBasisForTest(ByVal value As Boolean)
-    mLoading = True
-    chkCellBasis.Value = value
-    mLoading = False
-    UpdateControls
-    RefreshPreview
-End Sub
-
-Public Function UnitSystemLabelsForTest() As String
-    Dim index As Long
-    Dim output As String
-    For index = 0 To cboUnitSys.ListCount - 1
-        If output <> "" Then output = output & "|"
-        output = output & cboUnitSys.List(index)
-    Next index
-    UnitSystemLabelsForTest = output
-End Function
-
-Public Sub SaveWindowSizeForTest()
-    SaveWindowSize
-End Sub
-
-Public Sub SetChineseForTest(ByVal chinese As Boolean)
-    If mChinese = chinese Then Exit Sub
-    mChinese = chinese
-    ApplyLanguage
-    ApplyTheme
-    UpdateControls
-    RefreshPreview
-End Sub
 
 Private Sub ConfigureRuntime()
     On Error Resume Next
@@ -2576,9 +2504,6 @@ Failed:
     mLoading = False
 End Sub
 
-Public Function InitErrorForTest() As String
-    InitErrorForTest = mInitError
-End Function
 
 Private Sub btnLang_Click()
     mChinese = Not mChinese
@@ -3016,9 +2941,12 @@ Private Function InsertBatch(ByVal valuesOnly As Boolean) As Boolean
     Dim skipped As Long
     Dim failed As Long
     Dim outcome As String
+    Dim neededRows As Long
+    Dim neededColumns As Long
     written = 0
     skipped = 0
     failed = 0
+    mBatchOverflow = False
     CollectSelected indices, count
     If count < 2 Then Exit Function
     Set start = ResolveTarget()
@@ -3026,6 +2954,21 @@ Private Function InsertBatch(ByVal valuesOnly As Boolean) As Boolean
     Set start = start.Cells(1, 1)
     vertical = (cboLayout.ListIndex <> 1)
     header = (chkIncludeHeader.Value = True)
+    If vertical Then
+        neededRows = count + IIf(header, 1, 0)
+        neededColumns = IIf(header, 3, 1)
+    Else
+        neededRows = IIf(header, 2, 1)
+        neededColumns = count
+    End If
+    If start.Row + neededRows - 1 > start.Worksheet.Rows.Count Or start.Column + neededColumns - 1 > start.Worksheet.Columns.Count Then
+        mBatchWritten = 0
+        mBatchSkipped = count
+        mBatchFailed = 0
+        mBatchOverflow = True
+        InsertBatch = False
+        Exit Function
+    End If
     If header And vertical Then
         WriteTextCell start, L("batch_name")
         WriteTextCell start.Offset(0, 1), L("batch_value")
@@ -3094,7 +3037,9 @@ Private Function BatchResultHint() As String
 End Function
 
 Private Function BatchFailureHint() As String
-    If SelectionNeedsTemperature() And Trim$(txtTemp.Text) = "" Then
+    If mBatchOverflow Then
+        BatchFailureHint = L("target_invalid")
+    ElseIf SelectionNeedsTemperature() And Trim$(txtTemp.Text) = "" Then
         BatchFailureHint = L("temp_missing")
     Else
         BatchFailureHint = L("no_value")
@@ -3249,23 +3194,6 @@ Public Sub ApplyPickedRange(ByVal fieldName As String, ByVal pickedRange As Rang
     EndUiUpdate
 End Sub
 
-Public Function InputValueForTest(ByVal fieldName As String) As String
-    Select Case LCase$(fieldName)
-        Case "basis": InputValueForTest = txtBasis.Text
-        Case "conc": InputValueForTest = txtConc.Text
-        Case "temp": InputValueForTest = txtTemp.Text
-        Case "target": InputValueForTest = txtTarget.Text
-    End Select
-End Function
-
-Public Sub SetAbsoluteForTest(ByVal value As Boolean)
-    chkAbsolute.Value = value
-End Sub
-
-' Public hooks used by EGASP_QueryPanelSelfTest and COM automation.
-Public Function InsertFormulaForTest() As Boolean
-    InsertFormulaForTest = InsertFormula()
-End Function
 
 Public Function BuildFormulaFromInputs() As String
     BuildFormulaFromInputs = BuildCurrentFormula()
@@ -3279,109 +3207,6 @@ Public Function ResultUnitFromInputs() As String
     ResultUnitFromInputs = lblResultUnit.Caption
 End Function
 
-Public Function SelectPropertiesForTest(ByVal codes As String) As Boolean
-    mLoading = True
-    SetSelectionCodes codes
-    mLoading = False
-    SyncGroupSelection
-    UpdateControls
-    RefreshPreview
-    SelectPropertiesForTest = (SelectedCount() > 0)
-End Function
-
-Public Function SelectedCodesForTest() As String
-    SelectedCodesForTest = SelectedCodesString()
-End Function
-
-Public Sub SetParametersForTest(ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String)
-    Dim canonicalBasis As String
-    mLoading = True
-    canonicalBasis = EGASP_CanonicalBasis(basis)
-    If canonicalBasis <> "" Then
-        chkCellBasis.Value = False
-        SetBasisCombo canonicalBasis
-        txtBasis.Text = ""
-    Else
-        chkCellBasis.Value = True
-        txtBasis.Text = basis
-    End If
-    txtConc.Text = conc
-    txtTemp.Text = temp
-    SetUnitCombo unit
-    mLoading = False
-    UpdateControls
-    RefreshPreview
-End Sub
-
-Public Sub SetInputsForTest(ByVal code As String, ByVal basis As String, ByVal conc As String, ByVal temp As String, ByVal unit As String)
-    mLoading = True
-    If Trim$(code) <> "" Then SetSelectionCodes code
-    mLoading = False
-    SetParametersForTest basis, conc, temp, unit
-End Sub
-
-Public Function BatchPreviewForTest() As String
-    BatchPreviewForTest = txtPreview.Text
-End Function
-
-Public Function InsertBatchForTest(ByVal valuesOnly As Boolean, ByVal vertical As Boolean, ByVal header As Boolean, ByVal target As String) As Boolean
-    mLoading = True
-    cboLayout.ListIndex = IIf(vertical, 0, 1)
-    chkIncludeHeader.Value = header
-    txtTarget.Text = target
-    mLoading = False
-    InsertBatchForTest = InsertBatch(valuesOnly)
-End Function
-
-Public Function BatchStatsForTest() As String
-    BatchStatsForTest = CStr(mBatchWritten) & "|" & CStr(mBatchSkipped) & "|" & CStr(mBatchFailed)
-End Function
-
-Public Function SaveGroupForTest(ByVal groupName As String) As Boolean
-    SaveGroupForTest = SaveCurrentGroup(groupName)
-End Function
-
-Public Function DeleteGroupForTest(ByVal groupName As String) As Boolean
-    DeleteGroupForTest = DeleteGroupByName(groupName)
-End Function
-
-Public Function HasGroupForTest(ByVal groupName As String) As Boolean
-    HasGroupForTest = (FindCustomGroup(groupName) >= 0)
-End Function
-
-Public Function ApplyGroupForTest(ByVal groupName As String) As Boolean
-    Dim index As Long
-    index = FindCustomGroup(groupName)
-    If index < 0 Then Exit Function
-    ApplyGroup CUSTOM_PREFIX & groupName
-    ApplyGroupForTest = True
-End Function
-
-Public Function ApplyGroupKeyForTest(ByVal key As String) As Boolean
-    ApplyGroup key
-    ApplyGroupKeyForTest = (SelectedCount() > 0)
-End Function
-
-Public Function InputStateForTest() As String
-    InputStateForTest = CStr(txtTemp.Enabled) & "|" & CStr(cboUnit.Enabled) & "|" & CStr(cboLayout.Enabled) & "|" & CStr(chkIncludeHeader.Enabled) & "|" & CStr(cboLayout.ListIndex) & "|" & CStr(chkIncludeHeader.Value)
-End Function
-
-Public Function TogglePropertyForTest(ByVal index As Long, ByVal value As Boolean) As String
-    mLoading = True
-    PropCheckBox(index).Value = value
-    mLoading = False
-    PropertyToggled
-    TogglePropertyForTest = SelectedCodesForTest() & "|" & BasisToken(cboBasis.Value)
-End Function
-
-Public Function SingleSelectForTest(ByVal index As Long) As String
-    mLoading = True
-    SetAllSelected False
-    If index >= 0 And index <= PROP_COUNT - 1 Then PropCheckBox(index).Value = True
-    mLoading = False
-    PropertyToggled
-    SingleSelectForTest = SelectedCodesForTest() & "|" & BasisToken(cboBasis.Value)
-End Function
 
 Private Function MeasureLabelWidth(ByVal ctrl As Object) As Single
     Dim originalWidth As Single
@@ -3459,121 +3284,11 @@ Private Sub AuditTextFit(ByVal parent As Object, ByRef issues As String, ByRef c
     Next index
 End Sub
 
-Public Function TextFitForTest() As String
-    Dim issues As String
-    Dim checkedCount As Long
-    ApplyLayout
-    AuditTextFit Me, issues, checkedCount
-    If checkedCount < 20 Then issues = issues & "|textfit:empty"
-    If issues = "" Then
-        TextFitForTest = "ALL_FIT|" & CStr(checkedCount)
-    Else
-        TextFitForTest = "FAIL" & issues
-    End If
-End Function
-
-Public Function ColorDetailForTest() As String
-    Dim output As String
-    output = "lblBrand=" & CStr(lblBrand.ForeColor)
-    output = output & "|lblGroupTitle=" & CStr(lblGroupTitle.ForeColor)
-    output = output & "|lblUnitSys=" & CStr(lblUnitSys.ForeColor)
-    output = output & "|lblGroupHint=" & CStr(lblGroupHint.ForeColor)
-    output = output & "|lblGroup=" & CStr(lblGroup.ForeColor)
-    output = output & "|lblLayout=" & CStr(lblLayout.ForeColor)
-    output = output & "|lblResultValue=" & CStr(lblResultValue.ForeColor)
-    output = output & "|lblResultUnit=" & CStr(lblResultUnit.ForeColor)
-    output = output & "|lblPreviewName=" & CStr(lblPreviewName.ForeColor)
-    output = output & "|lblFormulaTitle=" & CStr(lblFormulaTitle.ForeColor)
-    output = output & "|lblPropName0=" & CStr(PropNameLabel(0).ForeColor)
-    output = output & "|lblPropCode0=" & CStr(PropCodeLabelControl(0).ForeColor)
-    output = output & "|lblBatchHint=" & CStr(lblBatchHint.ForeColor)
-    output = output & "|txtConc=" & CStr(txtConc.ForeColor)
-    output = output & "|cboBasis=" & CStr(cboBasis.ForeColor)
-    output = output & "|chkProp0=" & CStr(PropCheckBox(0).ForeColor)
-    output = output & "|btnSaveGroup=" & CStr(btnSaveGroup.ForeColor)
-    output = output & "|btnLang=" & CStr(btnLang.ForeColor)
-    output = output & "|btnClose=" & CStr(btnClose.ForeColor)
-    output = output & "|btnInsert=" & CStr(btnInsert.ForeColor)
-    output = output & "|fraGroupBorder=" & CStr(fraGroup.BorderColor)
-    output = output & "|fraInputBorder=" & CStr(fraInput.BorderColor)
-    output = output & "|fraPreviewBorder=" & CStr(fraPreview.BorderColor)
-    output = output & "|propCardBorder=" & CStr(PropCard(1).BorderColor)
-    output = output & "|selectedCardBorder=" & CStr(PropCard(0).BorderColor)
-    output = output & "|txtConcBorder=" & CStr(txtConc.BorderColor)
-    output = output & "|lblHeaderLineBack=" & CStr(lblHeaderLine.BackColor)
-    output = output & "|lblDividerBack=" & CStr(lblDivider.BackColor)
-    output = output & "|lblBatchSepBack=" & CStr(lblBatchSep.BackColor)
-    ColorDetailForTest = output
-End Function
-
-Public Function ThemeForTest() As String
-    ThemeForTest = CStr(Me.BackColor) & "|" & CStr(fraBanner.BackColor) & "|" & CStr(fraGroup.BackColor) & "|" & CStr(fraPreview.BackColor) & "|" & CStr(btnInsert.BackColor) & "|" & CStr(btnInsertValue.BackColor) & "|" & txtPreview.Font.Name & "|" & lblGroupTitle.Font.Name & "|" & PropCheckBox(0).Font.Name & "|" & CStr(imgLogo.BackColor) & "|" & CStr(imgLogo.Visible) & "|" & CStr(lblResultValue.Font.Size) & "|" & CStr(lblResultUnit.Font.Size) & "|" & CStr(txtPreview.Font.Size) & "|" & CStr(lblGroupTitle.Font.Size) & "|" & CStr(PropNameLabel(0).Font.Size) & "|" & CStr(PropCodeLabelControl(0).Font.Size) & "|" & CStr(lblResultValue.Font.Weight)
-End Function
 
 Private Function Geo(ByVal ctrl As Object) As String
     Geo = CStr(CLng(ctrl.Left)) & "," & CStr(CLng(ctrl.Top)) & "," & CStr(CLng(ctrl.Width)) & "," & CStr(CLng(ctrl.Height))
 End Function
 
-Public Function GeometryForTest() As String
-    Dim output As String
-    output = "imgLogo=" & Geo(imgLogo)
-    output = output & "|lblBrand=" & Geo(lblBrand)
-    output = output & "|lblUnitSys=" & Geo(lblUnitSys)
-    output = output & "|cboUnitSys=" & Geo(cboUnitSys)
-    output = output & "|btnLang=" & Geo(btnLang)
-    output = output & "|fraBanner=" & Geo(fraBanner)
-    output = output & "|lblHeaderLine=" & Geo(lblHeaderLine)
-    output = output & "|fraGroup=" & Geo(fraGroup)
-    output = output & "|fraInput=" & Geo(fraInput)
-    output = output & "|lblGroupTitle=" & Geo(lblGroupTitle)
-    output = output & "|lblGroupHint=" & Geo(lblGroupHint)
-    output = output & "|lblGroup=" & Geo(lblGroup)
-    output = output & "|cboGroup=" & Geo(cboGroup)
-    output = output & "|btnSaveGroup=" & Geo(btnSaveGroup)
-    output = output & "|btnDeleteGroup=" & Geo(btnDeleteGroup)
-    output = output & "|btnSelectAll=" & Geo(btnSelectAll)
-    output = output & "|btnReset=" & Geo(btnReset)
-    output = output & "|lblInputTitle=" & Geo(lblInputTitle)
-    output = output & "|lblBasis=" & Geo(lblBasis)
-    output = output & "|cboBasis=" & Geo(cboBasis)
-    output = output & "|chkCellBasis=" & Geo(chkCellBasis)
-    output = output & "|txtBasis=" & Geo(txtBasis)
-    output = output & "|btnPickBasis=" & Geo(btnPickBasis)
-    output = output & "|lblConc=" & Geo(lblConc)
-    output = output & "|txtConc=" & Geo(txtConc)
-    output = output & "|btnPickConc=" & Geo(btnPickConc)
-    output = output & "|lblTemp=" & Geo(lblTemp)
-    output = output & "|txtTemp=" & Geo(txtTemp)
-    output = output & "|cboUnit=" & Geo(cboUnit)
-    output = output & "|btnPickTemp=" & Geo(btnPickTemp)
-    output = output & "|lblTarget=" & Geo(lblTarget)
-    output = output & "|txtTarget=" & Geo(txtTarget)
-    output = output & "|btnPickTarget=" & Geo(btnPickTarget)
-    output = output & "|chkAbsolute=" & Geo(chkAbsolute)
-    output = output & "|fraPreview=" & Geo(fraPreview)
-    output = output & "|lblPreviewTitle=" & Geo(lblPreviewTitle)
-    output = output & "|lblPreviewName=" & Geo(lblPreviewName)
-    output = output & "|lblResultValue=" & Geo(lblResultValue)
-    output = output & "|lblResultUnit=" & Geo(lblResultUnit)
-    output = output & "|lblDivider=" & Geo(lblDivider)
-    output = output & "|lblFormulaTitle=" & Geo(lblFormulaTitle)
-    output = output & "|txtPreview=" & Geo(txtPreview)
-    output = output & "|lblBatchSep=" & Geo(lblBatchSep)
-    output = output & "|lblLayout=" & Geo(lblLayout)
-    output = output & "|cboLayout=" & Geo(cboLayout)
-    output = output & "|chkIncludeHeader=" & Geo(chkIncludeHeader)
-    output = output & "|lblBatchHint=" & Geo(lblBatchHint)
-    output = output & "|fraFooter=" & Geo(fraFooter)
-    output = output & "|chkKeepOpen=" & Geo(chkKeepOpen)
-    output = output & "|btnClose=" & Geo(btnClose)
-    output = output & "|btnInsertValue=" & Geo(btnInsertValue)
-    output = output & "|btnInsert=" & Geo(btnInsert)
-    output = output & "|fraProp0=" & Geo(PropCard(0))
-    output = output & "|lblPropName0=" & Geo(PropNameLabel(0))
-    output = output & "|lblPropCode0=" & Geo(PropCodeLabelControl(0))
-    output = output & "|chkProp0=" & Geo(PropCheckBox(0))
-    GeometryForTest = output
-End Function
 
 Private Sub AuditFonts(ByVal parent As Object, ByRef issues As String, ByRef checkedCount As Long)
     Dim index As Long
@@ -3607,123 +3322,7 @@ Private Sub AuditFonts(ByVal parent As Object, ByRef issues As String, ByRef che
     Next index
 End Sub
 
-Public Function StyleAuditForTest() As String
-    Dim issues As String
-    Dim checkedCount As Long
-    AuditFonts Me, issues, checkedCount
-    If checkedCount < 40 Then issues = issues & "|style:empty"
-    If issues = "" Then
-        StyleAuditForTest = "OK|" & CStr(checkedCount)
-    Else
-        StyleAuditForTest = "FAIL" & issues
-    End If
-End Function
 
 Private Function FontInfo(ByVal ctrl As Object) As String
     FontInfo = CStr(ctrl.Font.Size) & "/" & CStr(ctrl.Font.Weight) & "/" & ctrl.Font.Name
-End Function
-
-Public Function StyleDetailForTest() As String
-    Dim output As String
-    output = "lblBrand=" & FontInfo(lblBrand)
-    output = output & "|lblGroupTitle=" & FontInfo(lblGroupTitle)
-    output = output & "|lblInputTitle=" & FontInfo(lblInputTitle)
-    output = output & "|lblPreviewTitle=" & FontInfo(lblPreviewTitle)
-    output = output & "|lblFormulaTitle=" & FontInfo(lblFormulaTitle)
-    output = output & "|lblGroup=" & FontInfo(lblGroup)
-    output = output & "|lblResultValue=" & FontInfo(lblResultValue)
-    output = output & "|lblResultUnit=" & FontInfo(lblResultUnit)
-    output = output & "|lblPropName0=" & FontInfo(PropNameLabel(0))
-    output = output & "|lblPropCode0=" & FontInfo(PropCodeLabelControl(0))
-    output = output & "|lblBatchHint=" & FontInfo(lblBatchHint)
-    output = output & "|txtPreview=" & FontInfo(txtPreview)
-    output = output & "|txtConc=" & FontInfo(txtConc)
-    output = output & "|cboBasis=" & FontInfo(cboBasis)
-    output = output & "|chkProp0=" & FontInfo(PropCheckBox(0))
-    output = output & "|chkKeepOpen=" & FontInfo(chkKeepOpen)
-    output = output & "|btnClose=" & FontInfo(btnClose)
-    output = output & "|btnInsert=" & FontInfo(btnInsert)
-    output = output & "|btnLang=" & FontInfo(btnLang)
-    StyleDetailForTest = output
-End Function
-
-Public Function ThemeErrorForTest() As String
-    ThemeErrorForTest = mThemeError
-End Function
-
-Public Function LogoForTest() As String
-    LogoForTest = LogoDiagForTest()
-End Function
-
-Public Function LogoFromPathForTest(ByVal path As String) As String
-    On Error Resume Next
-    Set imgLogo.Picture = Nothing
-    Err.Clear
-    On Error GoTo 0
-    mLogoState = ApplyLogo(path)
-    LogoFromPathForTest = LogoDiagForTest()
-End Function
-
-Public Function InputLayoutForTest() As String
-    InputLayoutForTest = CStr(txtBasis.Visible) & "|" & CStr(btnPickBasis.Visible) & "|" & CStr(CLng(txtConc.Top)) & "|" & CStr(CLng(txtTemp.Top)) & "|" & CStr(CLng(txtTarget.Top)) & "|" & CStr(CLng(chkAbsolute.Top)) & "|" & CStr(CLng(fraInput.Height)) & "|" & CStr(CLng(chkAbsolute.Top + chkAbsolute.Height))
-End Function
-
-Public Function BasisRowForTest() As String
-    BasisRowForTest = CStr(CLng(cboBasis.Width)) & "|" & CStr(CLng(cboBasis.Left + cboBasis.Width)) & "|" & CStr(CLng(chkCellBasis.Left)) & "|" & CStr(CLng(chkCellBasis.Width)) & "|" & CStr(chkCellBasis.WordWrap) & "|" & chkCellBasis.Caption & "|" & CStr(chkCellBasis.Font.Size)
-End Function
-
-Public Function CardStateForTest(ByVal index As Long) As String
-    CardStateForTest = CStr(PropCard(index).BackColor) & "|" & CStr(PropCard(index).BorderColor) & "|" & CStr(PropCheckBox(index).Value)
-End Function
-
-Public Function BasisComboForTest() As String
-    BasisComboForTest = cboBasis.Value & "|" & BasisToken(cboBasis.Value) & "|" & CStr(cboBasis.ListIndex)
-End Function
-
-Public Function BatchHeadersForTest() As String
-    BatchHeadersForTest = L("batch_name") & "|" & L("batch_value") & "|" & L("batch_unit")
-End Function
-
-Public Function BatchUnitHeadersForTest() As String
-    Dim index As Long
-    Dim output As String
-    For index = 0 To PROP_COUNT - 1
-        If output <> "" Then output = output & "|"
-        output = output & ResultUnit(mCodes(index))
-    Next index
-    BatchUnitHeadersForTest = output
-End Function
-
-Public Function TabOrderForTest() As String
-    Dim output As String
-    Dim index As Long
-    output = CStr(fraGroup.TabIndex) & "," & CStr(fraInput.TabIndex) & "," & CStr(fraPreview.TabIndex)
-    For index = 0 To PROP_COUNT - 1
-        output = output & "," & CStr(PropCard(index).TabIndex)
-    Next index
-    output = output & "|" & CStr(cboBasis.TabIndex) & "," & CStr(txtConc.TabIndex) & "," & CStr(txtTemp.TabIndex) & "," & CStr(txtTarget.TabIndex)
-    output = output & "|" & CStr(btnClose.TabIndex) & "," & CStr(btnInsertValue.TabIndex) & "," & CStr(btnInsert.TabIndex)
-    TabOrderForTest = output
-End Function
-
-Public Function GroupComboForTest() As String
-    Dim index As Long
-    Dim output As String
-    output = CStr(cboGroup.ListCount)
-    For index = 0 To cboGroup.ListCount - 1
-        output = output & "|" & cboGroup.List(index)
-    Next index
-    GroupComboForTest = output
-End Function
-
-Public Function GroupSelectionForTest() As String
-    GroupSelectionForTest = CStr(cboGroup.ListIndex) & "|" & mCurrentGroupKey
-End Function
-
-Public Sub ToggleLanguageForTest()
-    btnLang_Click
-End Sub
-
-Public Function LanguageForTest() As String
-    LanguageForTest = CStr(mChinese) & "|" & lblGroupTitle.Caption & "|" & PropNameLabel(0).Caption & "|" & btnInsert.Caption & "|" & lblGroupTitle.Font.Name
 End Function

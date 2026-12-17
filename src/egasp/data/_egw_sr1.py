@@ -176,7 +176,9 @@ def _eval_spec_np(spec, w, t_c):
 
 
 PROPERTY_NAMES = ("rho", "mu", "cp", "k", "h", "s")
+CORE_NAMES = ("rho", "mu", "cp", "k")
 DERIVED_NAMES = ("nu", "alpha", "pr", "dh", "ds")
+_DERIVED_BASE = ("nu", "alpha", "pr")
 PROPERTIES = PROPERTY_NAMES + DERIVED_NAMES
 UNITS = {
     "rho": "kg/m3",
@@ -319,13 +321,19 @@ def _coverage_limits(prop: str, vol: float, model: dict) -> tuple[float, float]:
     return max(float(lo[i0]), float(lo[i1])), min(float(hi[i0]), float(hi[i1]))
 
 
-def _evaluate_property(prop: str, w: float, T_C: float, model: dict | None = None) -> float:
-    """按质量分数 ``w`` 与摄氏度 ``T_C`` 求值；覆盖外/相态无效返回 NaN，不外推。"""
-    model = model or _load_embedded()
-    if prop not in PROPERTY_NAMES:
-        raise KeyError(f"unknown property {prop!r}; expected {list(PROPERTY_NAMES)}")
-    w_f = float(w)
-    t_f = float(T_C)
+def _require_property(prop: str) -> None:
+    if prop not in PROPERTIES:
+        raise KeyError(f"unknown property {prop!r}; expected {list(PROPERTIES)}")
+
+
+def _derive_numeric(values: dict[str, float]) -> tuple[float, float, float]:
+    rho, mu, cp, k = values["rho"], values["mu"], values["cp"], values["k"]
+    if all(math.isfinite(x) and x > 0 for x in (rho, cp, k)) and math.isfinite(mu):
+        return mu / rho, k / (rho * cp), cp * mu / k
+    return float("nan"), float("nan"), float("nan")
+
+
+def _evaluate_basic(prop: str, w_f: float, t_f: float, model: dict) -> float:
     if not (math.isfinite(w_f) and math.isfinite(t_f)):
         return float("nan")
     vol = _vol_from_mass(w_f, model)
@@ -346,23 +354,36 @@ def _evaluate_property(prop: str, w: float, T_C: float, model: dict | None = Non
     return float(_eval_spec(model["properties"][prop], w_f, t_f))
 
 
+def _evaluate_property(prop: str, w: float, T_C: float, model: dict | None = None) -> float:
+    """按质量分数 ``w`` 与摄氏度 ``T_C`` 求值；覆盖外/相态无效返回 NaN，不外推。"""
+    model = model or _load_embedded()
+    _require_property(prop)
+    w_f = float(w)
+    t_f = float(T_C)
+    if prop in _DERIVED_BASE:
+        values = {name: _evaluate_basic(name, w_f, t_f, model) for name in CORE_NAMES}
+        derived = _derive_numeric(values)
+        return float(derived[_DERIVED_BASE.index(prop)])
+    return _evaluate_basic(prop, w_f, t_f, model)
+
+
 def _evaluate_all_base(w: float, T_C: float, model: dict | None = None) -> dict[str, float]:
     """一次返回 rho/mu/cp/k/h/s 与派生量；无效工况对应项为 NaN。"""
     model = model or _load_embedded()
-    values = {name: _evaluate_property(name, w, T_C, model) for name in PROPERTY_NAMES}
-    rho, mu, cp, k = values["rho"], values["mu"], values["cp"], values["k"]
-    if min(rho, cp, k) > 0 and math.isfinite(mu):
-        values["nu"] = mu / rho
-        values["alpha"] = k / (rho * cp)
-        values["pr"] = mu * cp / k
-    else:
-        values.update({"nu": float("nan"), "alpha": float("nan"), "pr": float("nan")})
+    w_f = float(w)
+    t_f = float(T_C)
+    values = {name: _evaluate_basic(name, w_f, t_f, model) for name in PROPERTY_NAMES}
+    nu, alpha, pr = _derive_numeric(values)
+    values["nu"] = nu
+    values["alpha"] = alpha
+    values["pr"] = pr
     return values
 
 
 def _evaluate_checked_base(prop: str, w: float, T_C: float, model: dict | None = None) -> float:
     """相态与覆盖有效时返回物性；否则抛出 ValueError。"""
     model = model or _load_embedded()
+    _require_property(prop)
     w_f, t_f = float(w), float(T_C)
     if not math.isfinite(w_f) or not (0.0 <= w_f <= 1.0):
         raise ValueError(f"mass fraction out of [0,1]: {w!r}")
@@ -370,7 +391,7 @@ def _evaluate_checked_base(prop: str, w: float, T_C: float, model: dict | None =
         raise ValueError(f"temperature must be finite: {T_C!r}")
     vol = _vol_from_mass(w_f, model)
     freezing, boiling = _phase_limits(vol, model)
-    if not (math.isfinite(freezing) and math.isfinite(boiling) and freezing <= t_f <= boiling):
+    if not (math.isfinite(freezing) and math.isfinite(boiling) and freezing - 1e-9 <= t_f <= boiling + 1e-9):
         raise ValueError(f"phase_invalid at {T_C} C, vol={vol:.3f}% (freezing={freezing}, boiling={boiling})")
     value = _evaluate_internal(prop, w_f, t_f, model)
     if not math.isfinite(value):
@@ -420,7 +441,7 @@ def _sr1_phase_status(model: dict, w: float, t_c: float) -> str:
 
 
 def _evaluate_internal(prop: str, w: float, t_c: float, model: dict) -> float:
-    if prop in PROPERTY_NAMES:
+    if prop in PROPERTY_NAMES or prop in _DERIVED_BASE:
         return _evaluate_property(prop, w, t_c, model)
     if prop in ("dh", "ds"):
         dh, ds = _trapezoid_cp_sr1(model, float(w), float(t_c))
@@ -619,11 +640,32 @@ def _batch_lists(w_values, t_values):
     return ws, ts
 
 
-def _derive_numeric(values):
-    rho, mu, cp, k = values["rho"], values["mu"], values["cp"], values["k"]
-    if all(math.isfinite(x) and x > 0 for x in (rho, cp, k)) and math.isfinite(mu):
-        return mu / rho, k / (rho * cp), cp * mu / k
-    return float("nan"), float("nan"), float("nan")
+def _eval_derived_np(model, prop, w, t):
+    core = ("rho", "mu", "cp", "k")
+    masks = _valid_masks_np(model, core, w, t)
+    raw = _eval_all_props_np(model, core, w, t)
+    with _np.errstate(all="ignore"):
+        rho = _np.where(masks["rho"], raw["rho"], _np.nan)
+        mu = _np.where(masks["mu"], raw["mu"], _np.nan)
+        cp = _np.where(masks["cp"], raw["cp"], _np.nan)
+        k = _np.where(masks["k"], raw["k"], _np.nan)
+        good = (
+            _np.isfinite(rho)
+            & (rho > 0.0)
+            & _np.isfinite(mu)
+            & _np.isfinite(cp)
+            & (cp > 0.0)
+            & _np.isfinite(k)
+            & (k > 0.0)
+        )
+        if prop == "nu":
+            vals = _np.where(good, mu / rho, _np.nan)
+        elif prop == "alpha":
+            vals = _np.where(good, k / (rho * cp), _np.nan)
+        else:
+            vals = _np.where(good, cp * mu / k, _np.nan)
+        valid = good & _np.isfinite(vals)
+    return vals, valid
 
 
 def _evaluate_all_one(w, t_c, strict, include_integrals):
@@ -671,6 +713,8 @@ def evaluate_many(prop, w_values, t_values, strict=False):
             dtype=float,
         )
         valid = _np.isfinite(vals)
+    elif prop in ("nu", "alpha", "pr"):
+        vals, valid = _eval_derived_np(model, prop, wf, tf)
     else:
         valid = _valid_mask_np(model, prop, wf, tf)
         vals = _np.full(wf.shape, _np.nan, dtype=float)

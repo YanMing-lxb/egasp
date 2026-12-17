@@ -1,20 +1,11 @@
 {
-  "schema": "property_dataset.manifest/3",
+  "schema": "property_dataset.manifest/4",
   "dataset": {
     "id": "egw.tp5",
     "short_name": "EGW-TP5",
     "title": "Ethylene Glycol–Water Five-Property Thermophysical Dataset",
     "title_zh": "乙二醇–水五物性网格数据集",
-    "version": "0.1.15",
-    "grid": {
-      "concentration_nodes": 21,
-      "temperature_nodes": 176,
-      "temperature_c": [
-        -50.0,
-        125.0
-      ],
-      "temperature_step_c": 1.0
-    }
+    "version": "0.1.15"
   },
   "version": "0.1.15",
   "domain": {
@@ -33,231 +24,41 @@
   "entrypoints": {
     "model": "equation/model.json",
     "evaluator": "equation/evaluate.py",
-    "metrics": "equation/metrics.json",
-    "runtime_npz": "tables/runtime/egw_tp5_runtime.npz",
-    "metadata": "tables/runtime/egw_tp5_metadata.json",
-    "runtime_reader": "tables/runtime/runtime_reader.py"
+    "metrics": "equation/metrics.json"
   },
-  "runtime_contract": {
-    "schema": "runtime_table/4",
-    "concentration_index": "vol_pct",
-    "equation_input": "mass_fraction",
-    "property_order": [
+  "model_contract": {
+    "schema": "coefficient_model/1",
+    "properties": [
       "rho",
       "mu",
       "cp",
       "k",
-      "h"
+      "h",
+      "s"
     ],
-    "arrays": {
-      "vol_pct": {
-        "shape": [
-          21
-        ],
-        "dtype": "float64",
-        "unit": "vol% at 20 C",
-        "nan": "none"
-      },
-      "mass_pct": {
-        "shape": [
-          21
-        ],
-        "dtype": "float64",
-        "unit": "mass%",
-        "nan": "none"
-      },
-      "T_C": {
-        "shape": [
-          176
-        ],
-        "dtype": "float64",
-        "unit": "degC",
-        "nan": "none"
-      },
-      "T_K": {
-        "shape": [
-          176
-        ],
-        "dtype": "float64",
-        "unit": "K",
-        "nan": "none"
-      },
-      "property_names": {
-        "shape": [
-          5
-        ],
-        "dtype": "U3",
-        "unit": "-",
-        "nan": "none"
-      },
-      "values": {
-        "shape": [
-          21,
-          5,
-          176
-        ],
-        "dtype": "float64",
-        "unit": "by property_names",
-        "nan": "phase_invalid or calibration_unavailable"
-      },
-      "dh_dT": {
-        "shape": [
-          21,
-          175
-        ],
-        "dtype": "float64",
-        "unit": "J/(kg*K)",
-        "nan": "interval boundary or phase_invalid"
-      },
-      "ds_dT": {
-        "shape": [
-          21,
-          175
-        ],
-        "dtype": "float64",
-        "unit": "J/(kg*K^2)",
-        "nan": "interval boundary or phase_invalid"
-      },
-      "s": {
-        "shape": [
-          21,
-          176
-        ],
-        "dtype": "float64",
-        "unit": "J/(kg*K)",
-        "nan": "phase_invalid or calibration_unavailable"
-      },
-      "phase_status": {
-        "shape": [
-          21,
-          176
-        ],
-        "dtype": "int8",
-        "unit": "-",
-        "nan": "none"
-      },
-      "property_valid": {
-        "shape": [
-          21,
-          176,
-          4
-        ],
-        "dtype": "bool",
-        "unit": "-",
-        "nan": "none"
-      },
-      "quality_class": {
-        "shape": [
-          21,
-          176,
-          4
-        ],
-        "dtype": "int8",
-        "unit": "-",
-        "nan": "none"
-      },
-      "thermo_valid": {
-        "shape": [
-          21,
-          176,
-          2
-        ],
-        "dtype": "bool",
-        "unit": "-",
-        "nan": "none"
-      },
-      "thermo_quality_class": {
-        "shape": [
-          21,
-          176,
-          2
-        ],
-        "dtype": "int8",
-        "unit": "-",
-        "nan": "none"
-      },
-      "baseline_h0": {
-        "shape": [
-          21
-        ],
-        "dtype": "float64",
-        "unit": "J/kg (REFPROP mixture absolute enthalpy at T0)",
-        "nan": "none"
-      },
-      "baseline_s0": {
-        "shape": [
-          21
-        ],
-        "dtype": "float64",
-        "unit": "J/(kg*K) (REFPROP mixture absolute entropy at T0)",
-        "nan": "none"
-      },
-      "excess_hE": {
-        "shape": [
-          21,
-          176
-        ],
-        "dtype": "float64",
-        "unit": "J/kg (reference excess enthalpy, NOT added to total table)",
-        "nan": "phase_invalid or excess decomposition unavailable"
-      },
-      "excess_sE": {
-        "shape": [
-          21,
-          176
-        ],
-        "dtype": "float64",
-        "unit": "J/(kg*K) (reference excess entropy, NOT added to total table)",
-        "nan": "phase_invalid or excess decomposition unavailable"
-      },
-      "excess_valid": {
-        "shape": [
-          21,
-          176
-        ],
-        "dtype": "bool",
-        "unit": "-",
-        "nan": "none"
-      }
-    }
-  },
-  "counts": {
-    "runtime_rows": 3696,
-    "runtime_single_phase_cells": 2876,
-    "runtime_phase_invalid_cells": 820
+    "h_reference_c": 25.0,
+    "s_reference_c": 25.0
   },
   "files": {
     "README.md": {
-      "sha256": "B480C665A6ABE60A264441613C527F643A8E1B86E16DBACC780D5B5E1B8D8858",
-      "bytes": 6951
+      "sha256": "525799E2BE41C7003DEA6A9BB03D8630122A9E99A44BF112229303B6E8A490BD",
+      "bytes": 3771
     },
     "equation/evaluate.py": {
-      "sha256": "39BC7222C6C7AE9181F481F36AF6E31CC7453863814658E6598FB5B2FBF98D23",
-      "bytes": 11644
+      "sha256": "8A446CA3D64BC1A0C2E64F90B968C3AFD6D3107D0353ACBC03A37DF9CE209B6D",
+      "bytes": 12424
     },
     "equation/metrics.json": {
-      "sha256": "1F3B3CACE1C0E67544D3024E1D610B85FBB2374C618F242A38DCDEC7021D0052",
-      "bytes": 3444
+      "sha256": "0A319C44628DB51A086A97D7C99936FA3133B4BBEEBE28510875282E0F6D1331",
+      "bytes": 4461
     },
     "equation/model.json": {
-      "sha256": "E5E2E741302F0E51386523A9BDD703BE59B88A5472B8B68430AE8EE7FEE9FEAD",
-      "bytes": 11368
+      "sha256": "0851DB2853C265F3700B12D787B5085DA988B9CC1B3BD7A36ADE2BF61C3A1C95",
+      "bytes": 20072
     },
     "schema.json": {
-      "sha256": "5F0E7485502FB2EF18FA65CEDFD9B6C40507F5AE0426DD843FE35B4729658F69",
-      "bytes": 6847
-    },
-    "tables/runtime/egw_tp5_metadata.json": {
-      "sha256": "B80183242D2CECA20B0BE8139397DCC6F0924AA665014F5CA869F567A90ACAC3",
-      "bytes": 8670
-    },
-    "tables/runtime/egw_tp5_runtime.npz": {
-      "sha256": "C61A643A33C2A127151928BCDB927B68303A9B27E9A8451ABCC28B73B50D685A",
-      "bytes": 355036
-    },
-    "tables/runtime/runtime_reader.py": {
-      "sha256": "06683C71778EA8FEA105B044C9C6687648135243A5CB42BBF11CE2220E7028A7",
-      "bytes": 11476
+      "sha256": "4789C3F0DA9C21E0327C0A53E2F02A4B93F457D75943E4264C9FBAA747F9F3B2",
+      "bytes": 4245
     }
   }
 }

@@ -7,7 +7,7 @@
 | 数据源 | 选择方式 | 说明 |
 |---|---|---|
 | `EGW-TP5`（默认） | `EGASP()`、`compile_tp5_mixture()`、`compile_mixture(..., "tp5")` | 内嵌连续系数模型，0–100 vol%，-50–125 °C |
-| `EGW-SR1` | `EGASP(dataset="sr1")`、`compile_mixture(..., "sr1")` | 内嵌连续系数模型，逐物性覆盖约 10–90 vol%、-35–125 °C；覆盖外返回 NaN；冻/沸点锚点 96–100 vol% 无数据 |
+| `EGW-SR1` | `EGASP(dataset="sr1")`、`compile_mixture(..., "sr1")` | 内嵌连续系数模型，逐物性覆盖约 10–90 vol%、-35–125 °C（温区随浓度与物性变化：例如 10 vol% 下 rho/cp/k/mu 约 0–101 °C、h/s 约 0–100 °C；50 vol% 下 rho/cp/k/mu 约 −35–107 °C、h/s 约 −34–107 °C；80 vol% 下 k 约 −30–125 °C、h/s 约 −34–123 °C）；覆盖外返回 NaN；冻/沸点锚点 96–100 vol% 无数据 |
 
 两个数据源使用相同的 `property_names = ("rho", "mu", "cp", "k", "h", "s")` 与按名取物性接口。默认始终是 `tp5`。表格加载项 `EGASP.xlam` 固定使用 EGW-TP5，SR-1 仅通过 Python / CLI 的 `dataset="sr1"` 选择。
 

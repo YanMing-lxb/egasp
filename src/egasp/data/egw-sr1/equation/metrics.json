@@ -1,68 +1,101 @@
 {
   "dataset": "egw.sr1",
   "version": "0.1.4",
-  "model_type": "tabulated",
-  "source": "Dow Chemical USA. 2001b. Engineering manual for DOWTHERM SR-1 and DOWTHERM 4000 inhibited ethylene glycol heat transfer fluids. Midland, MI.",
-  "grid": {
-    "vol_pct": 21,
-    "mass_pct": 21,
-    "T_C": 176,
-    "T_C_range": [
-      -50.0,
-      125.0
-    ],
-    "T_C_step": 1.0,
-    "rows": 3696
-  },
-  "quality_counts": {
+  "model_type": "coefficient",
+  "basis": "chebyshev_w_and_t",
+  "fit": {
     "rho": {
-      "supported": 246,
-      "limited": 2016,
-      "extrapolated": 0,
-      "no_data": 1434,
-      "not_applicable": 0
+      "n": 2262,
+      "rms_abs": 0.005165,
+      "max_abs": 0.012759,
+      "mape_pct": 0.00037,
+      "p95_ape_pct": 0.000994,
+      "max_ape_pct": 0.001172,
+      "degree_w": 16,
+      "degree_t": 32,
+      "n_coeff": 561,
+      "transform": "identity",
+      "kind": "cheb_linear",
+      "basis": "chebyshev_w_and_t",
+      "fit_target": "frozen resampled SR-1 grid over valid cells"
     },
     "mu": {
-      "supported": 246,
-      "limited": 2016,
-      "extrapolated": 0,
-      "no_data": 1434,
-      "not_applicable": 0
+      "n": 2262,
+      "mape_pct": 0.096452,
+      "p95_ape_pct": 0.365472,
+      "max_ape_pct": 0.860902,
+      "degree_w": 16,
+      "degree_t": 64,
+      "n_coeff": 1105,
+      "transform": "log",
+      "kind": "cheb_log",
+      "basis": "chebyshev_w_and_t",
+      "fit_target": "frozen resampled SR-1 grid over valid cells"
     },
     "cp": {
-      "supported": 246,
-      "limited": 2016,
-      "extrapolated": 0,
-      "no_data": 1434,
-      "not_applicable": 0
+      "n": 2262,
+      "rms_abs": 0.059348,
+      "max_abs": 0.32798,
+      "mape_pct": 0.001276,
+      "p95_ape_pct": 0.003958,
+      "max_ape_pct": 0.011298,
+      "degree_w": 16,
+      "degree_t": 32,
+      "n_coeff": 561,
+      "transform": "identity",
+      "kind": "cheb_linear",
+      "basis": "chebyshev_w_and_t",
+      "fit_target": "frozen resampled SR-1 grid over valid cells"
     },
     "k": {
-      "supported": 245,
-      "limited": 2007,
-      "extrapolated": 0,
-      "no_data": 1444,
-      "not_applicable": 0
-    }
-  },
-  "thermo_quality_counts": {
+      "n": 2252,
+      "rms_abs": 4.9e-05,
+      "max_abs": 0.00058,
+      "mape_pct": 0.007693,
+      "p95_ape_pct": 0.022628,
+      "max_ape_pct": 0.176857,
+      "degree_w": 16,
+      "degree_t": 48,
+      "n_coeff": 833,
+      "transform": "identity",
+      "kind": "cheb_linear",
+      "basis": "chebyshev_w_and_t",
+      "fit_target": "frozen resampled SR-1 grid over valid cells"
+    },
     "h": {
-      "supported": 243,
-      "limited": 2006,
-      "extrapolated": 0,
-      "no_data": 1447,
-      "not_applicable": 0
+      "n": 2249,
+      "rms_abs": 0.059456,
+      "max_abs": 0.264954,
+      "mape_pct": 9.3e-05,
+      "p95_ape_pct": 0.000182,
+      "max_ape_pct": 0.029579,
+      "degree_w": 16,
+      "degree_t": 48,
+      "n_coeff": 833,
+      "transform": "identity",
+      "kind": "cheb_linear",
+      "basis": "chebyshev_w_and_t",
+      "fit_target": "frozen resampled SR-1 grid over valid cells"
     },
     "s": {
-      "supported": 243,
-      "limited": 2006,
-      "extrapolated": 0,
-      "no_data": 1447,
-      "not_applicable": 0
+      "n": 2249,
+      "rms_abs": 0.00019,
+      "max_abs": 0.000812,
+      "mape_pct": 0.000176,
+      "p95_ape_pct": 0.000305,
+      "max_ape_pct": 0.093998,
+      "degree_w": 16,
+      "degree_t": 48,
+      "n_coeff": 833,
+      "transform": "identity",
+      "kind": "cheb_linear",
+      "basis": "chebyshev_w_and_t",
+      "fit_target": "frozen resampled SR-1 grid over valid cells"
     }
   },
-  "phase_counts": {
-    "phase_invalid": 956,
-    "single_phase": 2740
+  "thermo_T0_baseline": {
+    "h_max_abs_dev": 0.202096,
+    "s_max_abs_dev": 0.000675
   },
-  "note": "SR-1 table only; no fitted coefficients and no independent uncertainty model."
+  "note": "in-sample fit residuals against frozen resampled SR-1 grid; not independent validation"
 }

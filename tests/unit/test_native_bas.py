@@ -21,6 +21,7 @@ def test_bas_is_ascii_and_keeps_help_callback() -> None:
     ribbon = RIBBON.read_text(encoding="utf-8")
     assert "EGASP_HelpRibbon" in source
     assert 'onAction="EGASP_HelpRibbon"' in ribbon
+    assert source.count("__EGASP_PYTHON_DLL__") == 1
 
 
 def test_temperature_default_applies_to_all_properties() -> None:

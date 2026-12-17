@@ -163,5 +163,41 @@
         }
       }
     }
+  },
+  "thermo_surfaces": {
+    "h": {
+      "n": 2794,
+      "rms_abs": 0.00695,
+      "max_abs": 0.028533,
+      "mape_pct": 1.1e-05,
+      "p95_ape_pct": 2.9e-05,
+      "max_ape_pct": 0.003061,
+      "degree_w": 14,
+      "degree_t": 14,
+      "n_coeff": 225,
+      "transform": "identity",
+      "kind": "cheb_linear",
+      "basis": "chebyshev_w_and_t",
+      "fit_target": "total H/S over single-phase liquid cells (T0=25 C reference)",
+      "T0_baseline_max_abs_dev": 0.008245,
+      "T0_grid_dev_abs": 0.0
+    },
+    "s": {
+      "n": 2794,
+      "rms_abs": 0.005711,
+      "max_abs": 0.015766,
+      "mape_pct": 0.00988,
+      "p95_ape_pct": 0.00941,
+      "max_ape_pct": 16.552845,
+      "degree_w": 14,
+      "degree_t": 14,
+      "n_coeff": 225,
+      "transform": "identity",
+      "kind": "cheb_linear",
+      "basis": "chebyshev_w_and_t",
+      "fit_target": "total H/S over single-phase liquid cells (T0=25 C reference)",
+      "T0_baseline_max_abs_dev": 0.015093,
+      "T0_grid_dev_abs": 0.0
+    }
   }
 }

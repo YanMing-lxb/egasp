@@ -1,47 +1,30 @@
-# EGW-TP5 乙二醇–水五物性网格数据集
+# EGW-TP5 乙二醇–水六物性系数模型
 
 > 数据集 ID：`egw.tp5` ｜ 短名：`EGW-TP5` ｜ 版本：`0.1.15`
 
-## 网格与索引
+## 模型形式
 
-- 浓度：21 个节点，0–100 vol%（20 °C 体积分数，表索引）。
-- 温度：176 个节点，-50…125 °C，步长 1 °C。
-- 方程入口使用质量分数：`w = mass_pct / 100`；不要拿 50.0 直接当质量分数。
+- 自变量：质量分数 `w`（0–1，乙二醇）与摄氏温度 `T_C`；`x = 2w - 1`，`y = 2(T_C + 50)/175 - 1`。
+- 基函数：`T_i(x) * T_j(y)` 张量积 Chebyshev 多项式；系数按 `model.json` 内数组顺序展开（先 `i` 后 `j`，共 `(degree_w+1)*(degree_t+1)` 项）。
+- 物性范围：`rho` / `mu` / `cp` / `k` 四个拟合物性，`h` / `s` 两个总热力学量；`nu` / `alpha` / `pr` 由核心四物性派生，`dh` / `ds` 为相对 T0 的显热增量。
 
-## 浓度基准
+| 物性 | 类型 | 变换 | 阶数 (w×T) | 系数个数 |
+| --- | --- | --- | --- | ---: |
+| `rho` | `global` | `log` | 6×5 | 42 |
+| `mu` | `log_cheb_reciprocal` | `log` | 5×7 | 48 |
+| `cp` | `global_cheb` | `log` | 5×4 | 30 |
+| `k` | `global_cheb` | `log` | 2×2 | 9 |
+| `h` | `cheb_linear` | `identity` | 14×14 | 225 |
+| `s` | `cheb_linear` | `identity` | 14×14 | 225 |
 
-- `vol_pct` = 20 °C 表观体积分数（0–100）。
-- `mass_pct` 由端点密度换算：`m = φρ_EG / (φρ_EG + (1-φ)ρ_W)`，`ρ_W = 998.400421`、`ρ_EG = 1113.590448` kg/m³。
-- 方程入口参数 `w` 是 0–1 质量分数；表索引是 0–100 vol%。
+## 焓 / 熵口径
 
-## 运行时表（固定浓度批量计算）
+- `h` / `s` 为相对环境基准 T0=25 °C、P0=101.325 kPa 的总焓/总熵（J/kg、J/(kg·K)）。
+- 总焓/熵含离线绝对基准 h0/s0、cp 沿程积分显热与逐点校正项；`s` 已含理想混合熵，不含相变潜热与压力修正。
+- 㶲：`ex = (h - h0) - T0*(s - s0)`，其中 `h0/s0` 取同浓度 T0 处的 `h/s`。
+- `dh` / `ds` 仅为相对 T0 的显热增量（由 cp 在 1 °C 网格上梯形积分），不含绝对基准与校正项；总焓/总熵请直接用 `h` / `s`。
 
-```python
-import numpy as np
-
-data = np.load("tables/runtime/egw_tp5_runtime.npz")
-names = [str(x) for x in data["property_names"]]
-i = int(np.argmin(np.abs(data["vol_pct"] - 50.0)))
-j = int(np.argmin(np.abs(data["T_C"] - 25.0)))
-rho = data["values"][i, names.index("rho"), j]
-mu = data["values"][i, names.index("mu"), j]
-h = data["values"][i, names.index("h"), j]  # 总焓：T0 基准 + 显热 + 离线校正
-```
-
-或使用随包的按名读取器：
-
-```python
-import importlib.util
-
-spec = importlib.util.spec_from_file_location("reader", "tables/runtime/runtime_reader.py")
-rr = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(rr)
-rt = rr.RuntimeTable("tables/runtime/egw_tp5_runtime.npz")
-point = rt.at(10, 75)  # 50 vol%, 25 °C
-many = rt.at_many(10, [0.0, 25.0, 80.0])
-```
-
-## 方程入口（非节点浓度、需要相态检查）
+## 用法
 
 ```python
 import importlib.util, json
@@ -50,71 +33,41 @@ spec = importlib.util.spec_from_file_location("ev", "equation/evaluate.py")
 ev = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ev)
 model = json.loads(open("equation/model.json", encoding="utf-8").read())
-w = float(data["mass_pct"][i]) / 100.0
-print(ev.evaluate_checked("mu", w, 25.0, model))
+print(ev.evaluate_checked("rho", 0.50, 25.0, model))
+print(ev.evaluate_checked("h", 0.50, 80.0, model))
+print(ev.evaluate_checked("s", 0.50, 80.0, model))
+print(ev.evaluate_all(0.50, 25.0, model))
 ```
 
-## 数组契约
+`evaluate(prop, w, T_C, model)` 为低层入口，不做域/相态检查；`evaluate_checked` 在域外或相态无效时抛出 `DomainError`；`evaluate_all` 一次返回全部 11 个物性与 `phase_status`。
 
-| 数组 | 形状 | dtype | 单位 | NaN 语义 |
-| --- | --- | --- | --- | --- |
-| `vol_pct` | (21) | float64 | vol% at 20 C | none |
-| `mass_pct` | (21) | float64 | mass% | none |
-| `T_C` | (176) | float64 | degC | none |
-| `T_K` | (176) | float64 | K | none |
-| `property_names` | (5) | U3 | - | none |
-| `values` | (21, 5, 176) | float64 | by property_names | phase_invalid or calibration_unavailable |
-| `dh_dT` | (21, 175) | float64 | J/(kg*K) | interval boundary or phase_invalid |
-| `ds_dT` | (21, 175) | float64 | J/(kg*K^2) | interval boundary or phase_invalid |
-| `s` | (21, 176) | float64 | J/(kg*K) | phase_invalid or calibration_unavailable |
-| `phase_status` | (21, 176) | int8 | - | none |
-| `property_valid` | (21, 176, 4) | bool | - | none |
-| `quality_class` | (21, 176, 4) | int8 | - | none |
-| `thermo_valid` | (21, 176, 2) | bool | - | none |
-| `thermo_quality_class` | (21, 176, 2) | int8 | - | none |
-| `baseline_h0` | (21) | float64 | J/kg (REFPROP mixture absolute enthalpy at T0) | none |
-| `baseline_s0` | (21) | float64 | J/(kg*K) (REFPROP mixture absolute entropy at T0) | none |
-| `excess_hE` | (21, 176) | float64 | J/kg (reference excess enthalpy, NOT added to total table) | phase_invalid or excess decomposition unavailable |
-| `excess_sE` | (21, 176) | float64 | J/(kg*K) (reference excess entropy, NOT added to total table) | phase_invalid or excess decomposition unavailable |
-| `excess_valid` | (21, 176) | bool | - | none |
+## 适用域与相态
 
-`property_names` = `['rho', 'mu', 'cp', 'k', 'h']`；按名取，禁止位置猜测。
-`h_reference_c` = 25.0 °C，`s_reference_c` = 25.0 °C；环境基准 T0，总表含离线 REFPROP 绝对基准 h0/s0 + 显热 + 校正。
-h/s 的掩码在 `thermo_valid`，不在 `property_valid`（后者只覆盖 rho/mu/cp/k）。
-- 压力口径：常压 101.325 kPa；高温近沸腾段不含压力对 cp/h/s 的修正。
-- 焓/熵构造：H = h0 + sensible enthalpy integral (cp trapezoid, reference T0) + h_bias; S = s0 + sensible entropy integral (cp/T_K trapezoid, reference T0) + s_bias. h0/s0 are offline REFPROP mixture absolute baseline at T0; mixing entropy is already contained in s0. h_bias/s_bias are offline pointwise 5 vol% x 1 C additive corrections against REFPROP increments (no bin averaging).
-- 超额项：excess_hE/excess_sE are offline REFPROP decomposition reference terms only; they are NOT added to the total H/S table. Valid cells are flagged in excess_valid.
-- 适用边界：Single-phase liquid at atmospheric pressure only. Excludes latent heat and pressure correction. Two-phase, high-pressure, composition change and out-of-domain cases must fall back to REFPROP or recalibration; the proxy table must not be extrapolated outside the calibrated domain.
-- 差分格式：dh_dT[j] = mean(cp[j], cp[j+1]); ds_dT[j] = mean(cp[j]/T_K[j], cp[j+1]/T_K[j+1]); interval finite-difference over adjacent 1 C nodes; NaN on phase-invalid or table-gap intervals.
-- 依赖关系：h/s are derived solely from cp along the temperature path; their uncertainty inherits the cp model and is independent of mu accuracy.
+- 质量分数：[0.0, 1.0]；温度：[-50.0, 125.0] °C。
+- `phase_surface` 给出各质量分数节点的冻结/沸点；默认拒绝跨相界工况，`allow_extrapolation=True` 可仅在单相域外强行求值（仍受网格边界约束）。
+- `rho` / `mu` / `cp` / `k` / `h` / `s` 均为常压液态口径，压力修正、相变潜热与域外工况需另用其他数据源。
 
-## 相态与质量
+## 拟合指标（模型卡）
 
-- `phase_status`：{'0': 'single_phase', '1': 'phase_invalid'}；相态只由物理冻/沸点决定。
-- 质量分级：{'supported': 0, 'limited': 1, 'extrapolated': 2, 'no_data': 3, 'not_applicable': 4}。
-- `rho`：supported ≤ 2%，limited ≤ 4%；误差为 in-sample 局部邻域最大相对误差，不是独立验证。
-- `mu`：supported ≤ 15%，limited ≤ 30%；误差为 in-sample 局部邻域最大相对误差，不是独立验证。
-- `cp`：supported ≤ 5%，limited ≤ 10%；误差为 in-sample 局部邻域最大相对误差，不是独立验证。
-- `k`：supported ≤ 5%，limited ≤ 10%；误差为 in-sample 局部邻域最大相对误差，不是独立验证。
-- `mu` 验证：35 个点、2 个实验室，MAPE 4.06%、max 9.4%；状态 `not_passed_labs_lt_3`。mu 是按工程估算使用，不应视为已独立验证通过。
-- 覆盖规则：{'interpolated': 'no cap', 'one_sided': 'limited', 'extrapolated': 'extrapolated', 'none': 'extrapolated', 'sparse_nearest_3': 'limited'}；not independent validation; mu max observed error 24.6%
+| 物性 | 指标 |
+| --- | --- |
+| `rho` | 训练 n=700，MAPE 0.21%，max 1.172%；留出 MAPE -%，max -% |
+| `mu` | 训练 n=979，MAPE 4.169%，max 24.63%；留出 MAPE -%，max -% |
+| `cp` | 训练 n=573，MAPE 1.6664%，max 8.1016%；留出 MAPE 3.5327%，max 8.0324% |
+| `k` | 训练 n=486，MAPE 2.3468%，max 16.4153%；留出 MAPE 2.4172%，max 7.1653% |
+| `h` | 曲面拟合 14×14，rms 0.00695，max |Δ| 0.028533 |
+| `s` | 曲面拟合 14×14，rms 0.005711，max |Δ| 0.015766 |
+
+拟合指标为 in-sample/留出集统计，不是独立验证；各物性精度档位与验证状态以 `equation/metrics.json` 为准。
 
 ## 文件
+
 | 路径 | 说明 |
 | --- | --- |
-| `equation/evaluate.py` | 标准库求值入口，含域/相态检查 |
-| `equation/model.json` | rho/mu/cp/k 系数与 `phase_surface` |
-| `equation/metrics.json` | 四物性训练/留出指标（模型卡） |
-| `tables/runtime/egw_tp5_runtime.npz` | 五物性固定浓度运行时表 |
-| `tables/runtime/egw_tp5_metadata.json` | 网格、数组契约、单位、相态/质量图例 |
-| `tables/runtime/runtime_reader.py` | 按名取物性与批量插值 |
-| `manifest.json` | 数据集身份、入口、`runtime_contract` 与文件哈希 |
+| `equation/evaluate.py` | 标准库系数求值器，含域/相态检查 |
+| `equation/model.json` | 六物性 Chebyshev 系数与 `phase_surface` |
+| `equation/metrics.json` | 拟合指标（模型卡） |
+| `manifest.json` | 数据集身份、入口、`model_contract` 与文件哈希 |
 | `schema.json` | manifest 的 JSON Schema（draft 2020-12） |
 
-## CSV（按需导出，不随包）
-
-```bash
-python scripts/release/export_csv.py --digits 8 [--gzip]
-```
-
-CSV 只用于人读/抽查；热路径请用 npz 固定浓度切片。
+本包为纯方程系数层，不包含运行时表、npz 数组或 CSV 导出。

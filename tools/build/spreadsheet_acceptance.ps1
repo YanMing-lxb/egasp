@@ -190,7 +190,12 @@ try {
             }
         }
     }
-    $cache = Join-Path $root 'addin\packages\egasp\__pycache__\version.cpython-315.opt-2.pyc'
+    $pythonRuntime = @(Get-ChildItem -LiteralPath (Join-Path $root 'addin') -Filter 'python*.dll' -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($pythonRuntime.Count -ne 1 -or $pythonRuntime[0].Name -notmatch '^python(\d)(\d+)\.dll$') {
+        throw 'Could not identify the installed Python runtime DLL.'
+    }
+    $pythonTag = $Matches[1] + $Matches[2]
+    $cache = Join-Path $root "addin\packages\egasp\__pycache__\version.cpython-$pythonTag.opt-2.pyc"
     $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($cache))
     Set-Content -LiteralPath $cache -Value 'bytecode cache fixture'
     Invoke-Setup $uninstaller 'uninstall' ''

@@ -165,7 +165,7 @@
             <tr><td><code>vf</code></td><td>体积分数</td><td>0–1</td><td class="aliases"><code>vol</code>、<code>phi</code>、<code>volume</code>、<code>volume_fraction</code>、<code>volume_concentration</code></td></tr>
           </tbody>
         </table></div>
-        <p>焓与熵值均以环境基准 25 °C 为参考起点（离线绝对基准 h0 / s0）。分数结果可直接参与下一条公式，也可用单元格百分比格式显示。</p>
+        <p>焓与熵值采用 25 °C 环境参考态叠加离线绝对基准 h0 / s0（不是把 25 °C 置零）；需要物理增量时，在同一浓度下取焓差或熵差。分数结果可直接参与下一条公式，也可用单元格百分比格式显示。</p>
       </section>
       <section id="zh-patterns" class="content">
         <h2>常用公式</h2>
@@ -203,10 +203,10 @@
             <tr><td><code>#NAME?</code></td><td>核对函数名，确认已启用 <code>EGASP.xlam</code> 且宿主允许加载项的 VBA 运行。加载项需要 x64 Excel 或支持 VBA 的 x64 WPS 表格。</td></tr>
             <tr><td><code>#VALUE!</code></td><td>核对物性代码、浓度基准、温度单位、必填参数和单元格值。</td></tr>
             <tr><td><code>#NUM!</code></td><td>浓度或温度超出相应物性的数据范围。50% 应输入 <code>0.5</code> 或 <code>50%</code>。</td></tr>
-            <tr><td><code>#N/A</code></td><td>数据表中缺少该工况的值。</td></tr>
+            <tr><td><code>#N/A</code></td><td>该工况下模型没有可用数据，例如相态无效（冻结/沸腾）或超出对应物性的覆盖范围。</td></tr>
           </tbody>
         </table></div>
-        <p class="note">六项基础物性的温度节点覆盖 −50 至 125 °C（223.15 至 398.15 K）。密度、比热容、焓、熵值、导热系数和黏度使用体积分数 0% 至 100% 的表，实际可用温区随物性和浓度变化。冰点、沸点和浓度换算的表覆盖 0% 至 100%。</p>
+        <p class="note">EGASP 表格加载项使用内嵌连续系数模型：六项基础物性的标称温区为 −50 至 125 °C（223.15 至 398.15 K），浓度 0–100 vol%；实际可用范围随物性和浓度变化，覆盖外返回 <code>#N/A</code>。冰点、沸点和浓度换算同样由内嵌模型计算，覆盖 0–100 vol%。</p>
       </section>
     </article>
     <article id="en" class="wrap language" lang="en" aria-labelledby="en-title">
@@ -261,7 +261,7 @@
             <tr><td><code>vf</code></td><td>Volume fraction</td><td>0–1</td><td class="aliases"><code>vol</code>, <code>phi</code>, <code>volume</code>, <code>volume_fraction</code>, <code>volume_concentration</code></td></tr>
           </tbody>
         </table></div>
-        <p>Enthalpy and entropy are referenced to the 25 °C ambient baseline (offline absolute baselines h0 / s0). Pass a fraction directly to another formula or format its cell as a percentage.</p>
+        <p>Enthalpy and entropy use the 25 °C ambient reference state plus offline absolute baselines h0 / s0 (25 °C is not zeroed); for physical increments, take enthalpy or entropy differences at the same concentration. Pass a fraction directly to another formula or format its cell as a percentage.</p>
       </section>
       <section id="en-patterns" class="content">
         <h2>Common formulas</h2>
@@ -299,10 +299,10 @@
             <tr><td><code>#NAME?</code></td><td>Check the function name, enable <code>EGASP.xlam</code>, and verify that the spreadsheet app allows its VBA code to run. The add-in requires x64 Excel or x64 WPS Spreadsheet with VBA support.</td></tr>
             <tr><td><code>#VALUE!</code></td><td>Check the property code, basis, unit, required arguments, and referenced cell values.</td></tr>
             <tr><td><code>#NUM!</code></td><td>Concentration or temperature falls outside the applicable data range. Enter 50% as <code>0.5</code> or <code>50%</code>.</td></tr>
-            <tr><td><code>#N/A</code></td><td>The data table has no value for the requested conditions.</td></tr>
+            <tr><td><code>#N/A</code></td><td>The model has no data for the requested conditions, such as an invalid phase state (frozen/boiling) or a point outside the property's coverage.</td></tr>
           </tbody>
         </table></div>
-        <p class="note">The six base properties span −50 to 125 °C (223.15 to 398.15 K). Density, specific heat, enthalpy, entropy, thermal conductivity, and viscosity use a 0% to 100% volume fraction table, with narrower temperature ranges for some properties and concentrations. Freezing point, boiling point, and concentration conversions use a 0% to 100% table.</p>
+        <p class="note">The EGASP add-in uses embedded continuous coefficient models: the six base properties have a nominal range of −50 to 125 °C (223.15 to 398.15 K) and 0–100 vol%; the usable range varies by property and concentration, and out-of-coverage points return <code>#N/A</code>. Freezing point, boiling point, and concentration conversions are also computed by the embedded models over 0–100 vol%.</p>
       </section>
     </article>
   </main>

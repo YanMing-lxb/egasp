@@ -198,10 +198,10 @@ def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit:
         title="乙二醇水溶液多温度查询结果",
     )
     temp_unit = _TEMP_UNIT_SUFFIX[unit]
-    table.add_column(f"温度 ({temp_unit})", justify="center", style="cyan")
+    table.add_column(f"温度\n{temp_unit}", justify="right", style="cyan", no_wrap=True)
     for prop, _spec in _MULTI_COLS:
         label, u = _DISPLAY[prop]
-        table.add_column(f"{label} ({u})", justify="center", style="cyan")
+        table.add_column(f"{label}\n{u}", justify="right", style="cyan", no_wrap=True)
 
     for res in results:
         row = [_fmt(res["temp"], ".2f")]

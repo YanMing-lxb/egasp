@@ -1,6 +1,6 @@
-"""EGW-TP5 乙二醇-水物性求值器（仅标准库）。
+"""EGW-TP5 乙二醇-水物性求值器（仅标准库，系数模型）。
 
-支持 4 个核心物性 rho / mu / cp / k，以及 5 个派生量
+支持 4 个核心物性 rho / mu / cp / k、总焓 h / 总熵 s，以及派生量
 nu / alpha / pr / dh / ds。默认只接受单相液态域内的输入：
 先检查浓度 0–1、温度 -50–125 °C，再按 model.json 的 phase_surface
 插值 freezing_c / boiling_c；越界或跨相界抛 DomainError。
@@ -9,14 +9,15 @@ nu / alpha / pr / dh / ds。默认只接受单相液态域内的输入：
     python evaluate.py --list
     python evaluate.py rho 0.30 25
     python evaluate.py k 0.7699298432 -40
+    python evaluate.py h 0.50 80
     python evaluate.py dh 0.50 80
     python evaluate.py --allow-extrapolation k 0.00 120
 
 参数顺序：物性、乙二醇质量分数 w（0–1）、摄氏温度 T。
-`dh`/`ds` 是相对环境基准 T0=25 °C 的显热增量，单位 J/kg、J/(kg·K)；
-不含离线基准 h0/s0 与校正 bias，总表 H/S 见运行时表。
-h/s 增量由 cp 在 1 °C 网格上梯形积分得到（dh = ∫ cp dT，ds = ∫ cp/T_K dT），
-与运行时表同离散口径；低于 T0 段取负面积。
+`h`/`s` 是相对环境基准 T0=25 °C 的总焓/总熵（J/kg、J/(kg·K)），由 Chebyshev
+系数曲面给出，含离线绝对基准 h0/s0、显热与校正项。
+`dh`/`ds` 是相对 T0 的显热增量，由 cp 在 1 °C 网格上梯形积分得到
+（dh = ∫ cp dT，ds = ∫ cp/T_K dT），低于 T0 段取负面积。
 """
 
 from __future__ import annotations
@@ -29,15 +30,18 @@ from pathlib import Path
 
 MODEL = Path(__file__).with_name("model.json")
 CORE = ("rho", "mu", "cp", "k")
+TOTAL_THERMO = ("h", "s")
 DERIVED = ("nu", "alpha", "pr", "dh", "ds")
-PROPERTIES = CORE + DERIVED
-# 环境基准参考温度（与 runtime metadata thermo_basis.reference 对齐）。
+PROPERTIES = CORE + TOTAL_THERMO + DERIVED
+# 环境基准参考温度（与 model.json h_reference_c / s_reference_c 对齐）。
 T0_C = 25.0
 UNITS = {
     "rho": "kg/m3",
     "mu": "Pa*s",
     "cp": "J/(kg*K)",
     "k": "W/(m*K)",
+    "h": "J/kg (total enthalpy, T0=25 C reference)",
+    "s": "J/(kg*K) (total entropy, T0=25 C reference)",
     "nu": "m2/s",
     "alpha": "m2/s",
     "pr": "-",
@@ -148,6 +152,24 @@ def evaluate(spec: dict, w: float, t_c: float) -> float:
                 t_c,
             )
         )
+    if kind == "cheb_log":
+        return math.exp(
+            cheb_tensor(
+                spec["coefficients"],
+                int(spec["degree_w"]),
+                int(spec["degree_t"]),
+                w,
+                t_c,
+            )
+        )
+    if kind == "cheb_linear":
+        return cheb_tensor(
+            spec["coefficients"],
+            int(spec["degree_w"]),
+            int(spec["degree_t"]),
+            w,
+            t_c,
+        )
     if kind == "global":
         z = poly(spec["coefficients"], int(spec["degree_w"]), int(spec["degree_t"]), w, t_c)
         transform = spec.get("transform")
@@ -204,9 +226,9 @@ def _check_domain(prop: str, w: float, t_c: float, model: dict, allow_extrapolat
 def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
     """从 T0=25 °C 到 t_c 在 1 °C 网格上梯形积分 cp；返回 (dh J/kg, ds J/(kg*K))。
 
-    与运行时表显热积分同参考点：dh = ∫ cp dT，ds = ∫ cp/T_K dT；
+    以 T0 为参考点的显热增量：dh = ∫ cp dT，ds = ∫ cp/T_K dT；
     低于 T0 段取负面积。末端非整数温度按部分区间梯形，cp 由模型在该点直接求值。
-    注意：方程层只返回显热增量，不含离线基准 h0/s0 与校正 bias；总表 H/S 见运行时表。
+    注意：这里只返回显热增量，不含绝对基准 h0/s0 与校正项；总焓/总熵请用 h/s。
     """
     if t_c == T0_C:
         return 0.0, 0.0
@@ -214,7 +236,11 @@ def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
         a, b = T0_C, t_c
     else:
         a, b = t_c, T0_C
-    inner = [float(k) for k in range(math.floor(a) + 1, math.floor(b) + 1) if a < k < b]
+    inner = [
+        float(k)
+        for k in range(math.floor(a) + 1, math.floor(b) + 1)
+        if a < k < b
+    ]
     nodes = [a, *inner, b]
     cp_nodes = [evaluate(model["properties"]["cp"], w, t) for t in nodes]
     dh = 0.0
@@ -223,7 +249,10 @@ def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
         t_prev, t_cur = nodes[i - 1], nodes[i]
         dt = t_cur - t_prev
         dh += 0.5 * (cp_nodes[i - 1] + cp_nodes[i]) * dt
-        ds += 0.5 * (cp_nodes[i - 1] / (t_prev + 273.15) + cp_nodes[i] / (t_cur + 273.15)) * dt
+        ds += 0.5 * (
+            cp_nodes[i - 1] / (t_prev + 273.15)
+            + cp_nodes[i] / (t_cur + 273.15)
+        ) * dt
     if t_c > T0_C:
         return dh, ds
     return -dh, -ds
@@ -236,10 +265,10 @@ def evaluate_checked(
     model: dict | None = None,
     allow_extrapolation: bool = False,
 ) -> float:
-    """带域/相态检查的 9 物性入口（核心 4 + nu/alpha/pr/dh/ds）。"""
+    """带域/相态检查的 11 物性入口（核心 4 + h/s + nu/alpha/pr/dh/ds）。"""
     model = model or load_model()
     _check_domain(prop, w, t_c, model, allow_extrapolation)
-    if prop in CORE:
+    if prop in CORE or prop in TOTAL_THERMO:
         return float(evaluate(model["properties"][prop], w, t_c))
     core = {name: float(evaluate(model["properties"][name], w, t_c)) for name in CORE}
     if prop == "nu":
@@ -264,7 +293,7 @@ def evaluate_all(
     model = model or load_model()
     status = _check_domain("rho", w, t_c, model, allow_extrapolation)
     values: dict[str, float | str] = {"phase_status": status}
-    for prop in CORE:
+    for prop in CORE + TOTAL_THERMO:
         values[prop] = float(evaluate(model["properties"][prop], w, t_c))
     values["nu"] = values["mu"] / values["rho"]  # type: ignore[operator]
     values["alpha"] = values["k"] / (values["rho"] * values["cp"])  # type: ignore[operator]

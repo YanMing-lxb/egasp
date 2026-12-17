@@ -77,7 +77,7 @@
 - 两个 reader 统一越界/NaN/Inf 行为：`sample()` / `h_from_cp()` 返回 NaN，`at_many()` 不触发 `astype(int)` 警告；TP5 不再用 `np.clip` 把越界值钳制到端点。
 - 数据表数值本身未改动；版本升级仅覆盖 reader 契约变化，manifest、SHA256SUMS 与验收报告已重建。
 - TP5 0.1.15 与 SR-1 0.1.4 删除 `egw_tp5_derived.npz` / `egw_sr1_derived.npz`；`nu/alpha/Pr` 不再随包分发，需要时由 `rho/mu/cp/k` 按定义现算。
-- manifest 删除 `derived_npz` entrypoint 与 `derived.npz` alias；包文件从 11 个缩减为 10 个，`metadata.derived_*`、`derived_arrays` 与 `nu/alpha/pr` 单位同步移除。
+- manifest 删除 `derived_npz` entrypoint 与 `derived.npz` alias；包收敛为纯系数模型 7 文件结构（`manifest.json`、`schema.json`、`README.md`、`SHA256SUMS`、`equation/{model.json,evaluate.py,metrics.json}`），不再携带离散表或 `tables/runtime/**`；`nu/alpha/pr` 由基础物性按定义派生。
 - 两包运行时数值与 0.1.14 / 0.1.3 逐数组完全一致；本次只改包结构与版本口径，不改物性表。
 
 ### API 与 CLI
@@ -136,6 +136,16 @@
 - `docs/api_reference.md` 改为“不再提供 derived sidecar”；新增 `docs/MIGRATION-0.1.15.md`，记录包结构变化与回滚边界。
 - 构建期依赖统一并入 `[dependency-groups].dev`（新增 `cffi`、`pywin32`），删除 `spreadsheet_bridge.py.lock` 与 `spreadsheet_host_probe.py.lock`；桥接 DLL、`EGASP.xlam` 与安装器打包共用同一临时锁定环境，不再使用 `--script` / `--with` 临时解析依赖。
 - Python 版本统一取自 `.python-version`（3.15.2），构建脚本与 CI/Release 工作流保持一致；`spreadsheet.ps1` 在 uv 锁文件过期等失败场景下输出对应调整提示。
+
+### 发布前复核（扩大检查面）
+
+- 在数据生成仓库 `egasp-property-lab` 修复 SR-1 求值器：`evaluate()` / `evaluate_checked()` 支持派生量 `nu/alpha/pr`；strict 与非 strict 相界容差统一为 `±1e-9`；重新生成内嵌模块与 coefficient-only 数据包并同步 manifest/SHA256SUMS。
+- 修复 TP5/SR-1 内嵌 `evaluate_many()` / `evaluate_all_many()` 中 `nu/alpha/pr` 的向量化派生路径，并补齐 TP5 运行时缺失的 `_derive_numeric`；回归覆盖标量、批量、strict 与覆盖外 NaN 行为。
+- 修复 CLI 多温度表在 80 列终端下被截断的问题：表头改为两行紧凑布局、属性列禁用换行并右对齐数值；新增 80 列 Console 回归测试。
+- Python 运行时文件名集中从 `.python-version` 派生（`tools/shared/python_runtime.py`），移除生产代码与工作流中的 `python315` / `3.15.2` 硬编码；C 探针改由编译宏注入 DLL 名，`.xlam` 构建替换 `__EGASP_PYTHON_DLL__` 占位符并校验不残留。
+- VBA 加载项移除全部 `*ForTest` / `SelfTest` / `ParseFormulaReport` 测试钩子（86 个过程），构建自检改为拒绝测试符号；`SplitArguments` 跟踪嵌套括号/花括号层级；`InsertBatch` 增加目标区域越界预检并返回 `target_invalid`。
+- Release 候选运行校验补充 `head_branch == tag`；修复 `spreadsheet.ps1 -Archive` 相对路径在切换目录后解析错误；`.gitignore` 忽略本地 `records/` 与 `assets/`。
+- 数据完整性测试改按 coefficient-only 7 文件布局校验 manifest、SHA256SUMS、LF 换行与归档/内嵌求值一致性；同步修正帮助页、公式文档、快速开始与 API 参考中的覆盖率、参考态、字体与越界说明。
 
 ### 继承自未发布批次
 
