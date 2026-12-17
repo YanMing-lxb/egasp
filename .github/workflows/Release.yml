@@ -38,7 +38,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version-file: ".python-version"
+          version-file: ".python-version"
       - run: uv build --out-dir dist
       - uses: actions/upload-artifact@v7
         with:
@@ -59,7 +59,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version-file: ".python-version"
+          version-file: ".python-version"
       - name: Prepare Inno Setup
         shell: pwsh
         run: |
@@ -100,7 +100,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version-file: ".python-version"
+          version-file: ".python-version"
       - uses: actions/download-artifact@v8
         with:
           name: python-package-distributions
@@ -151,7 +151,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version-file: ".python-version"
+          version-file: ".python-version"
       - name: Verify candidate workflow, commit and tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -210,7 +210,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version-file: ".python-version"
+          version-file: ".python-version"
       - uses: actions/download-artifact@v8
         with:
           name: verified-release
