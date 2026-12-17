@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 import types
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -102,6 +103,7 @@ def test_numpy_dev_and_unused_parts_are_not_copied(tmp_path) -> None:
         "numpy/polynomial/__init__.py",
         "numpy/fft/__init__.py",
         "numpy/ma/__init__.py",
+        "numpy/conftest.py",
     ]
     destination = tmp_path / "out"
     destination.mkdir()
@@ -124,3 +126,34 @@ def test_runtime_members_keep_required_files_and_drop_unused_extensions() -> Non
         "vcruntime140.dll",
     ]
     assert build.runtime_members(members) == ["python315.dll", "python315.zip", "vcruntime140.dll"]
+
+
+def test_stdlib_archive_pruning_keeps_runtime_modules(tmp_path) -> None:
+    archive = tmp_path / "python315.zip"
+    names = [
+        "inspect.pyc",
+        "dis.pyc",
+        "pydoc.pyc",
+        "difflib.pyc",
+        "encodings/utf_8.pyc",
+        "profiling/sampling/__init__.pyc",
+        "pydoc_data/topics.pyc",
+        "asyncio/__init__.pyc",
+        "ssl.pyc",
+    ]
+    with zipfile.ZipFile(archive, "w") as zf:
+        for name in names:
+            zf.writestr(name, b"x")
+    removed = build.prune_stdlib_archive(archive)
+    with zipfile.ZipFile(archive) as zf:
+        remaining = set(zf.namelist())
+    assert removed == len(names) - len(remaining)
+    assert {"inspect.pyc", "dis.pyc", "encodings/utf_8.pyc"} <= remaining
+    assert {
+        "pydoc.pyc",
+        "difflib.pyc",
+        "profiling/sampling/__init__.pyc",
+        "pydoc_data/topics.pyc",
+        "asyncio/__init__.pyc",
+        "ssl.pyc",
+    }.isdisjoint(remaining)

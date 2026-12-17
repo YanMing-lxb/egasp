@@ -13,7 +13,7 @@ import tomllib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from cffi import FFI
 from packaging.markers import Marker
@@ -36,6 +36,59 @@ RUNTIME_SHA256 = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f
 RUNTIME_BUILD_FILES = {"python.exe", "pythonw.exe", "python3t.dll", "build-details.json"}
 # egasp 的私有运行时不需要网络/TLS、SQLite、XML、压缩扩展等标准库模块；
 # 保留核心解释器、ctypes/libffi（CFFI/rich 需要）与签名目录。
+# 私有运行时不需要的标准库子目录（调试/测试/网络/数据库等），保留核心解释器、
+# encodings、importlib、ctypes、rich 与 NumPy 运行所需模块。
+_STDLIB_SKIP_DIRS = frozenset(
+    {
+        "profiling",
+        "pydoc_data",
+        "asyncio",
+        "_pyrepl",
+        "multiprocessing",
+        "email",
+        "xml",
+        "unittest",
+        "http",
+        "concurrent",
+        "xmlrpc",
+        "wsgiref",
+        "curses",
+        "dbm",
+        "sqlite3",
+        "zoneinfo",
+        "__phello__",
+        "idlelib",
+        "tkinter",
+        "turtledemo",
+    }
+)
+_STDLIB_SKIP_MODULES = frozenset(
+    {
+        "pdb.pyc",
+        "bdb.pyc",
+        "doctest.pyc",
+        "pickletools.pyc",
+        "trace.pyc",
+        "pstats.pyc",
+        "plistlib.pyc",
+        "uuid.pyc",
+        "socket.pyc",
+        "ssl.pyc",
+        "webbrowser.pyc",
+        "wave.pyc",
+        "mailbox.pyc",
+        "imaplib.pyc",
+        "ftplib.pyc",
+        "smtplib.pyc",
+        "ipaddress.pyc",
+        "statistics.pyc",
+        "calendar.pyc",
+        "modulefinder.pyc",
+        "tracemalloc.pyc",
+        "pydoc.pyc",
+        "difflib.pyc",
+    }
+)
 RUNTIME_SKIP_FILES = RUNTIME_BUILD_FILES | {
     "_remote_debugging.pyd",
     "_decimal.pyd",
@@ -127,7 +180,9 @@ def copy_distribution(distribution: importlib.metadata.Distribution, destination
         if ".." in relative.parts or relative.suffix in _DEV_FILE_SUFFIXES:
             continue
         # 保留 NumPy 运行期 API 与原生库，排除自测、未使用的可选子模块和开发文件。
-        if relative.parts[0] == "numpy" and any(part in _NUMPY_SKIP_PARTS for part in relative.parts[1:-1]):
+        if relative.parts[0] == "numpy" and (
+            relative.name == "conftest.py" or any(part in _NUMPY_SKIP_PARTS for part in relative.parts[1:-1])
+        ):
             continue
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -186,6 +241,30 @@ def runtime_members(names: list[str]) -> list[str]:
     return [name for name in names if name not in RUNTIME_SKIP_FILES]
 
 
+def stdlib_member_kept(name: str) -> bool:
+    """判断标准库 python315.zip 成员是否需要保留。"""
+    top = name.split("/", 1)[0]
+    return top not in _STDLIB_SKIP_DIRS and name not in _STDLIB_SKIP_MODULES
+
+
+def prune_stdlib_archive(archive: Path) -> int:
+    """重写 python315.zip，剔除 egasp 私有运行时用不到的标准库模块。"""
+    removed = 0
+    with ZipFile(archive) as source:
+        kept = [info for info in source.infolist() if stdlib_member_kept(info.filename)]
+        removed = len(source.infolist()) - len(kept)
+        temporary = archive.with_name(archive.name + ".tmp")
+        with ZipFile(temporary, "w", compression=ZIP_DEFLATED, compresslevel=9) as target:
+            for info in kept:
+                data = source.read(info.filename)
+                if info.is_dir():
+                    target.writestr(info, b"")
+                else:
+                    target.writestr(info.filename, data)
+    temporary.replace(archive)
+    return removed
+
+
 def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
     validate_runtime_archive(archive)
     with ZipFile(archive) as zf:
@@ -195,6 +274,12 @@ def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
         # 私有运行时由 egasp.exe 和桥接 DLL 启动，只使用常规 CPython ABI，
         # 并排除构建脚本与 egasp 用不到的标准库扩展以减小安装包体积。
         zf.extractall(output, members=runtime_members(zf.namelist()))
+    stdlib_archive = output / "python315.zip"
+    removed = prune_stdlib_archive(stdlib_archive)
+    print(
+        f"    - 已裁剪标准库模块 {removed} 项，python315.zip 剩余 {stdlib_archive.stat().st_size / 1024 / 1024:.2f} MB",
+        flush=True,
+    )
     packages = output / "packages"
     packages.mkdir()
     (output / "python315._pth").write_text("python315.zip\n.\npackages\n", encoding="ascii")
