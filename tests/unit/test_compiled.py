@@ -23,19 +23,19 @@ def eg() -> EGASP:
 
 @pytest.fixture(scope="module")
 def cm50() -> CompiledMixture:
-    return compile_tp5_mixture(50.0)
+    return compile_tp5_mixture(0.5)
 
 
 def test_names_and_shape(cm50: CompiledMixture) -> None:
     assert cm50.property_names == ("rho", "mu", "cp", "k", "h", "s")
     assert cm50.dataset == "tp5"
-    assert cm50.vol_pct == 50.0
+    assert cm50.volume_fraction == 0.5
     assert cm50.evaluate(25.0).shape == (6,)
 
 
 def test_lru_cache_identity() -> None:
-    assert compile_tp5_mixture(50.0) is compile_tp5_mixture(50.0)
-    assert compile_tp5_mixture(33.0) is not compile_tp5_mixture(50.0)
+    assert compile_tp5_mixture(0.5) is compile_tp5_mixture(0.5)
+    assert compile_tp5_mixture(0.33) is not compile_tp5_mixture(0.5)
 
 
 def test_clear_runtime_cache_rebuilds() -> None:
@@ -70,18 +70,18 @@ def test_single_property_methods(cm50: CompiledMixture, prop: str) -> None:
 
 def test_arbitrary_volume_matches_runtime_at() -> None:
     runtime = TP5Runtime()
-    cm = compile_tp5_mixture(33.0)
+    cm = compile_tp5_mixture(0.33)
     values = dict(zip(cm.property_names, cm.evaluate(25.0), strict=False))
-    at = runtime.at(33.0, 25.0)
+    at = runtime.at(0.33, 25.0)
     for name in cm.property_names:
         assert values[name] == pytest.approx(at[name], rel=1e-13, abs=1e-13)
 
 
 def test_volume_range_rejected() -> None:
     with pytest.raises(PropertyOutOfRangeError):
-        compile_tp5_mixture(-1.0)
+        compile_tp5_mixture(-0.01)
     with pytest.raises(PropertyOutOfRangeError):
-        compile_tp5_mixture(101.0)
+        compile_tp5_mixture(1.01)
     with pytest.raises(InvalidInputError):
         compile_tp5_mixture(float("nan"))
 
@@ -105,7 +105,7 @@ def test_egasp_prop_array_and_kelvin(eg: EGASP) -> None:
     temps = np.array([0.0, 25.0, 50.0, 80.0])
     actual = eg.prop(temps, 0.5, "rho")
     expected = dict(
-        zip(compile_tp5_mixture(50.0).property_names, compile_tp5_mixture(50.0).evaluate(temps), strict=False)
+        zip(compile_tp5_mixture(0.5).property_names, compile_tp5_mixture(0.5).evaluate(temps), strict=False)
     )["rho"]
     np.testing.assert_allclose(actual, expected, rtol=1e-12)
     assert eg.prop(np.array([[0.0, 25.0], [50.0, 80.0]]), 0.5, "rho").shape == (2, 2)

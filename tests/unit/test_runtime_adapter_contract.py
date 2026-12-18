@@ -20,26 +20,26 @@ RUNTIMES = (TP5Runtime, SR1Runtime)
 def test_at_rejects_nonfinite_temperature(runtime_cls, bad) -> None:
     rt = runtime_cls()
     with pytest.raises(InvalidInputError):
-        rt.at(50.0, bad)
+        rt.at(0.5, bad)
 
 
 @pytest.mark.parametrize("runtime_cls", RUNTIMES)
 def test_at_many_rejects_nonfinite_temperature(runtime_cls) -> None:
     rt = runtime_cls()
     with pytest.raises(InvalidInputError):
-        rt.at_many(50.0, np.array([25.0, float("nan")]))
+        rt.at_many(0.5, np.array([25.0, float("nan")]))
 
 
 @pytest.mark.parametrize("runtime_cls", RUNTIMES)
 def test_at_many_accepts_scalar_and_empty(runtime_cls) -> None:
     rt = runtime_cls()
-    scalar = rt.at_many(50.0, 25.0)
+    scalar = rt.at_many(0.5, 25.0)
     assert scalar["rho"].shape == (1,)
-    assert scalar["rho"][0] == rt.at(50.0, 25.0)["rho"]
-    empty = rt.at_many(50.0, np.array([]))
+    assert scalar["rho"][0] == rt.at(0.5, 25.0)["rho"]
+    empty = rt.at_many(0.5, np.array([]))
     assert empty["rho"].shape == (0,)
     with pytest.raises(InvalidInputError):
-        rt.at_many(50.0, np.zeros((2, 2)))
+        rt.at_many(0.5, np.zeros((2, 2)))
 
 
 @pytest.mark.parametrize("runtime_cls", RUNTIMES)
@@ -47,7 +47,7 @@ def test_at_many_accepts_scalar_and_empty(runtime_cls) -> None:
 def test_phase_rejects_nonfinite_temperature(runtime_cls, bad) -> None:
     rt = runtime_cls()
     with pytest.raises(InvalidInputError):
-        rt.phase(50.0, bad)
+        rt.phase(0.5, bad)
 
 
 @pytest.mark.parametrize("runtime_cls", RUNTIMES)
@@ -62,7 +62,7 @@ def test_phase_limits_rejects_nonfinite_concentration(runtime_cls, bad) -> None:
 def test_finite_out_of_range_still_value_error(runtime_cls) -> None:
     rt = runtime_cls()
     with pytest.raises(ValueError):
-        rt.at(50.0, 130.0)
+        rt.at(0.5, 130.0)
     with pytest.raises(ValueError):
         rt.at(-0.1, 25.0)
 
@@ -81,9 +81,9 @@ def test_fraction_conversions_reject_nonfinite(runtime_cls, bad) -> None:
 def test_fraction_conversions_reject_out_of_range(runtime_cls) -> None:
     rt = runtime_cls()
     with pytest.raises(ValueError):
-        rt.mass_fraction(-1.0)
+        rt.mass_fraction(-0.1)
     with pytest.raises(ValueError):
-        rt.mass_fraction(101.0)
+        rt.mass_fraction(1.1)
     with pytest.raises(ValueError):
         rt.volume_fraction(-0.1)
     with pytest.raises(ValueError):
@@ -93,11 +93,11 @@ def test_fraction_conversions_reject_out_of_range(runtime_cls) -> None:
 @pytest.mark.parametrize("runtime_cls", RUNTIMES)
 def test_fraction_conversions_accept_arrays(runtime_cls) -> None:
     rt = runtime_cls()
-    mass = rt.mass_fraction(np.array([0.0, 50.0, 100.0]))
+    mass = rt.mass_fraction(np.array([0.0, 0.5, 1.0]))
     assert mass.shape == (3,)
     volume = rt.volume_fraction(mass)
     assert volume.shape == (3,)
-    assert volume.tolist() == pytest.approx([0.0, 50.0, 100.0])
+    assert volume.tolist() == pytest.approx([0.0, 0.5, 1.0])
 
 
 def _with_fake_model(monkeypatch: pytest.MonkeyPatch, model: object) -> None:

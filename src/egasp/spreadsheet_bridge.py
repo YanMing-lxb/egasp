@@ -46,7 +46,7 @@ def evaluate_property(
             _, volume, _, _ = fb_props(fraction, query_type)
             fraction = volume
         validate_concentration(fraction)
-        mixture = compile_tp5_mixture(fraction * 100.0)
+        mixture = compile_tp5_mixture(fraction)
         values = dict(zip(mixture.property_names, mixture.evaluate(temperature - offset), strict=False))
         value = float(values[_THERMAL_BY_ID[prop]])
         return (SUCCESS, value) if isfinite(value) else (NOT_AVAILABLE, None)

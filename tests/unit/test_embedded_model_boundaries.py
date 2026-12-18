@@ -19,7 +19,7 @@ PROPS = ("rho", "mu", "cp", "k", "h", "s")
 def test_scalar_batch_and_adapter_agree_on_grid(dataset: str, module, temps: tuple[float, ...]) -> None:
     runtime = get_runtime(dataset)
     temp_arr = np.asarray(temps, dtype=float)
-    for vol in (10.0, 50.0, 90.0):
+    for vol in (0.1, 0.5, 0.9):
         w = runtime.mass_fraction(vol)
         for prop in PROPS:
             scalar = np.array([module.evaluate(prop, w, float(t)) for t in temp_arr])
@@ -29,7 +29,7 @@ def test_scalar_batch_and_adapter_agree_on_grid(dataset: str, module, temps: tup
             np.testing.assert_allclose(adapter_batch, scalar, rtol=1e-9, atol=1e-7, equal_nan=True)
 
 
-@pytest.mark.parametrize("vol", [0.0, 5.0, 95.0, 100.0])
+@pytest.mark.parametrize("vol", [0.0, 0.05, 0.95, 1.0])
 def test_sr1_coverage_edge_scalar_and_batch_both_nan(vol: float) -> None:
     runtime = get_runtime("sr1")
     w = runtime.mass_fraction(vol)
@@ -45,16 +45,16 @@ def test_sr1_coverage_edge_scalar_and_batch_both_nan(vol: float) -> None:
 
 def test_sr1_phase_limits_keep_known_anchor_and_mask_100_percent() -> None:
     runtime = get_runtime("sr1")
-    assert runtime.phase_limits(95.0) == pytest.approx((-19.4, 158.3))
-    assert all(np.isnan(runtime.phase_limits(100.0)))
-    assert runtime.phase(95.0, 25.0) == "single_phase"
-    assert runtime.phase(100.0, 25.0) == "phase_invalid"
+    assert runtime.phase_limits(0.95) == pytest.approx((-19.4, 158.3))
+    assert all(np.isnan(runtime.phase_limits(1.0)))
+    assert runtime.phase(0.95, 25.0) == "single_phase"
+    assert runtime.phase(1.0, 25.0) == "phase_invalid"
 
 
 @pytest.mark.parametrize(("dataset", "module"), [("tp5", _egw_tp5), ("sr1", _egw_sr1)])
 def test_sensible_increments_change_sign_around_reference_temperature(dataset: str, module) -> None:
     runtime = get_runtime(dataset)
-    w = runtime.mass_fraction(50.0)
+    w = runtime.mass_fraction(0.5)
     assert module.evaluate("dh", w, 25.0) == pytest.approx(0.0, abs=1e-9)
     assert module.evaluate("ds", w, 25.0) == pytest.approx(0.0, abs=1e-9)
     assert module.evaluate("dh", w, 35.0) > 0.0
@@ -65,6 +65,6 @@ def test_sensible_increments_change_sign_around_reference_temperature(dataset: s
 
 def test_sr1_10_and_90_vol_percent_are_finite() -> None:
     runtime = get_runtime("sr1")
-    for vol in (10.0, 90.0):
+    for vol in (0.1, 0.9):
         point = runtime.at(vol, 25.0)
         assert all(np.isfinite(value) for value in point.values())

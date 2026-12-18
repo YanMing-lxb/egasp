@@ -39,13 +39,14 @@ def build_preview_data() -> dict[str, object]:
     properties: dict[str, list[list[float | None]]] = {name: [] for name in runtime.property_names}
     valid: dict[str, list[list[int]]] = {name: [] for name in runtime.property_names}
     phase: list[list[int]] = []
-    for vol in runtime.vol_pct:
-        values = runtime.at_many(float(vol), temperatures)
+    for vol_pct in runtime.vol_pct:
+        fraction = float(vol_pct) / 100.0
+        values = runtime.at_many(fraction, temperatures)
         for name in runtime.property_names:
             row = values[name]
             properties[name].append([_number(v) for v in row])
             valid[name].append([1 if math.isfinite(float(v)) else 0 for v in row])
-        freezing, boiling = runtime.phase_limits(float(vol))
+        freezing, boiling = runtime.phase_limits(fraction)
         if not (math.isfinite(freezing) and math.isfinite(boiling)):
             phase.append([1] * len(temperatures))
         else:

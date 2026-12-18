@@ -31,12 +31,12 @@ def test_sr1_metadata_and_contract():
     assert rt.property_names == ("rho", "mu", "cp", "k", "h", "s")
     assert rt.vol_pct.shape == (21,)
     assert rt.metadata["coverage"]["properties"].keys() == {"rho", "mu", "cp", "k", "h", "s"}
-    assert rt.at(50.0, 25.0)["s"] == pytest.approx(-289.31815547751796)
+    assert rt.at(0.5, 25.0)["s"] == pytest.approx(-289.31815547751796)
 
 
 def test_sr1_50_vol_values_and_reference_state():
     rt = SR1Runtime()
-    at = rt.at(50.0, 25.0)
+    at = rt.at(0.5, 25.0)
     assert at["rho"] == pytest.approx(1071.100834176477)
     assert at["mu"] == pytest.approx(0.003396950539316716)
     assert at["cp"] == pytest.approx(3300.01387274032)
@@ -46,27 +46,27 @@ def test_sr1_50_vol_values_and_reference_state():
 
 
 def test_sr1_90_vol_endpoint_and_temperature_bounds():
-    """90 vol% 是模型覆盖上界，质量↔体积往返不能掉到覆盖外。"""
+    """0.9 是模型覆盖上界，质量↔体积往返不能掉到覆盖外。"""
     rt = SR1Runtime()
-    assert rt.at(90.0, 25.0)["rho"] == pytest.approx(1118.3128583584803)
-    roundtrip = rt.volume_fraction(rt.mass_fraction(90.0))
+    assert rt.at(0.9, 25.0)["rho"] == pytest.approx(1118.3128583584803)
+    roundtrip = rt.volume_fraction(rt.mass_fraction(0.9))
     assert rt.at(roundtrip, 25.0)["rho"] == pytest.approx(1118.3128583584803)
-    assert rt.at(10.0, 25.0)["rho"] == pytest.approx(1011.6800986585134)
+    assert rt.at(0.1, 25.0)["rho"] == pytest.approx(1011.6800986585134)
     with pytest.raises(ValueError):
-        rt.at(90.0, 130.0)
+        rt.at(0.9, 130.0)
 
 
 def test_sr1_outside_coverage_is_nan():
     rt = SR1Runtime()
     assert not np.isfinite(list(rt.at(0.0, 25.0).values())).any()
-    assert not np.isfinite(list(rt.at(5.0, 25.0).values())).any()
-    assert not np.isfinite(list(rt.at(95.0, 25.0).values())).any()
+    assert not np.isfinite(list(rt.at(0.05, 25.0).values())).any()
+    assert not np.isfinite(list(rt.at(0.95, 25.0).values())).any()
     assert rt.phase(0.0, 25.0) == "single_phase"
 
 
 def test_sr1_embedded_evaluator_and_adapter_agree_at_endpoints():
     rt = SR1Runtime()
-    for vol in (10.0, 50.0, 90.0):
+    for vol in (0.1, 0.5, 0.9):
         w = rt.mass_fraction(vol)
         assert _egw_sr1.evaluate("rho", w, 25.0) == pytest.approx(rt.at(vol, 25.0)["rho"])
         assert _egw_sr1.evaluate("s", w, 25.0) == pytest.approx(rt.at(vol, 25.0)["s"])
@@ -74,9 +74,9 @@ def test_sr1_embedded_evaluator_and_adapter_agree_at_endpoints():
 
 def test_sr1_compiled_endpoint_matches_adapter():
     rt = SR1Runtime()
-    cm = compile_sr1_mixture(90.0)
+    cm = compile_sr1_mixture(0.9)
     values = dict(zip(cm.property_names, cm.evaluate(25.0), strict=True))
-    assert values["rho"] == pytest.approx(rt.at(90.0, 25.0)["rho"])
+    assert values["rho"] == pytest.approx(rt.at(0.9, 25.0)["rho"])
 
 
 def test_sr1_compiled_outside_coverage_is_nan():
@@ -90,9 +90,9 @@ def test_sr1_compiled_outside_coverage_is_nan():
 def test_sr1_at_many_matches_scalar_at():
     rt = SR1Runtime()
     temps = np.array([0.0, 25.0, 80.0])
-    values = rt.at_many(50.0, temps)
+    values = rt.at_many(0.5, temps)
     for name in rt.property_names:
-        scalar = np.array([rt.at(50.0, float(temp))[name] for temp in temps])
+        scalar = np.array([rt.at(0.5, float(temp))[name] for temp in temps])
         np.testing.assert_allclose(values[name], scalar, rtol=1e-9, atol=1e-7, equal_nan=True)
 
 
@@ -112,14 +112,14 @@ def test_sr1_fb_props_and_default():
 
 
 def test_compile_mixture_dataset_selection():
-    tp5 = compile_tp5_mixture(50.0)
-    sr1 = compile_sr1_mixture(50.0)
+    tp5 = compile_tp5_mixture(0.5)
+    sr1 = compile_sr1_mixture(0.5)
     assert tp5.dataset == "tp5"
     assert sr1.dataset == "sr1"
     assert tp5.property_names == sr1.property_names == ("rho", "mu", "cp", "k", "h", "s")
     assert sr1.s(25.0) == pytest.approx(-289.31815547751796)
     assert dict(zip(sr1.property_names, sr1.evaluate(25.0), strict=False))["rho"] == pytest.approx(1071.100834176477)
-    assert compile_mixture(50.0) is tp5
-    assert compile_mixture(50.0, "sr1") is sr1
+    assert compile_mixture(0.5) is tp5
+    assert compile_mixture(0.5, "sr1") is sr1
     with pytest.raises(ValueError):
-        compile_mixture(50.0, "unknown")
+        compile_mixture(0.5, "unknown")

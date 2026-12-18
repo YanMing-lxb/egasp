@@ -18,7 +18,7 @@ def test_fb_props_uses_tp5_phase_and_mass_conversion():
     runtime = TP5Runtime()
     egasp = EGASP()
     mass, volume, freezing, boiling = egasp.fb_props(0.5)
-    assert abs(mass - runtime.mass_fraction(50.0)) < 1e-12
+    assert abs(mass - runtime.mass_fraction(0.5)) < 1e-12
     assert volume == 0.5
     assert freezing == runtime.freezing_c[10]
     assert boiling == runtime.boiling_c[10]
@@ -29,12 +29,12 @@ def test_fb_props_uses_tp5_phase_and_mass_conversion():
 
 def test_compiled_mass_fraction_matches_tp5():
     runtime = TP5Runtime()
-    assert abs(runtime.mass_fraction(50.0) - 0.5272704841435676) < 1e-12
-    assert abs(runtime.volume_fraction(0.5272704841435676) - 50.0) < 1e-12
+    assert abs(runtime.mass_fraction(0.5) - 0.5272704841435676) < 1e-12
+    assert abs(runtime.volume_fraction(0.5272704841435676) - 0.5) < 1e-12
 
 
 def test_no_mu_cp_swap_at_overlap():
-    new = compile_tp5_mixture(50.0)
+    new = compile_tp5_mixture(0.5)
     new_by_name = dict(zip(new.property_names, new.evaluate(25.0), strict=False))
     assert new_by_name["mu"] < 0.01  # Pa·s，绝不是 cp ~3.3e3
     assert new_by_name["cp"] > 3000

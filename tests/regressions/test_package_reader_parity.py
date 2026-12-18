@@ -15,7 +15,7 @@ CASES = [("tp5", _egw_tp5), ("sr1", _egw_sr1)]
 def test_embedded_model_and_adapter_agree(dataset: str, module) -> None:
     runtime = get_runtime(dataset)
     compared = 0
-    for vol in (10.0, 30.0, 50.0, 70.0, 90.0):
+    for vol in (0.1, 0.3, 0.5, 0.7, 0.9):
         w = runtime.mass_fraction(vol)
         for temp in (-20.0, 25.0, 75.0):
             adapter_values = runtime.at(vol, temp)

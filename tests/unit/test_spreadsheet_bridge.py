@@ -18,7 +18,7 @@ from egasp.spreadsheet_bridge import (
 
 
 def _value(volume: float, prop: str, temp: float) -> float:
-    cm = compile_tp5_mixture(volume * 100.0)
+    cm = compile_tp5_mixture(volume)
     return float(dict(zip(cm.property_names, cm.evaluate(temp), strict=False))[prop])
 
 
@@ -51,7 +51,7 @@ def test_rejected_inputs(kind, fraction, temp, status):
 
 def test_mass_conversion_in_domain_accepted():
     status, value = evaluate_property(1, 2, 0.902, 25, 1)
-    volume = TP5Runtime().volume_fraction(0.902) / 100.0
+    volume = TP5Runtime().volume_fraction(0.902)
     assert status == SUCCESS
     assert value == pytest.approx(_value(volume, "rho", 25), rel=1e-12, abs=1e-12)
 

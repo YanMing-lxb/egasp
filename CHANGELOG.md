@@ -81,9 +81,9 @@
 
 ### API 与 CLI
 
-- `compile_mixture()` 的浓度单位明确为 **0–100 vol%**；0–1 小数分数传入前须自行乘以 100（例如 `0.5` → `50.0`），避免 `0.5` 被当成 0.5 vol%。
+- 所有浓度入口统一使用 **0–1 小数分数**（`0.5` 表示 50 vol%），`compile_mixture()` / `compile_tp5_mixture()` 与 `EGASP.prop()` / `props()` / `fb_props()` 口径一致。
 - `CompiledMixture.evaluate()` 温度超出 -50–125 °C 抛 `PropertyOutOfRangeError`，NaN/Inf 抛 `InvalidInputError`；不再静默钳制到边界。
-- `compile_mixture()` 拒绝 NaN/Inf 与 0–100 之外的浓度；TP5 `at()` 对温度越界统一抛 `ValueError`。
+- `compile_mixture()` 拒绝 NaN/Inf 与 0–1 之外的浓度；TP5 `at()` 对温度越界统一抛 `ValueError`。
 - CLI JSON 的 `results` 恒为数组；相态无效或表外格的 NaN/Inf 输出 `null`，不再触发 `json.dumps` 崩溃。
 - `RuntimeAdapter.at()` / `at_many()` / `phase()` / `phase_limits()` / `mass_fraction()` / `volume_fraction()` 对 NaN/Inf 统一抛 `InvalidInputError`；有限越界仍抛 `ValueError`。
 - `CompiledMixture.evaluate()` 支持二维温度数组并保持 `(n_props, ...)` 形状；`EGASP.prop()` 同步保留输入形状。
@@ -94,7 +94,7 @@
 
 - 删除 `RuntimeAdapter.derived()` 与 `_DERIVED_NPZ` 类常量；不再生成或读取 `derived.npz` sidecar，需要 `nu/alpha/Pr` 时由 `rho/mu/cp/k` 按定义现算。
 - `spreadsheet_bridge.evaluate_property()` 在冰点/沸点无有效值时返回 `OUT_OF_RANGE`，不再因 `None + offset` 抛出 TypeError。
-- `RuntimeAdapter.mass_fraction()` / `volume_fraction()` 对 NaN/Inf 抛 `InvalidInputError`，对超出 0–100 vol% / 0–1 质量分数的输入抛 `ValueError`。
+- `RuntimeAdapter.mass_fraction()` / `volume_fraction()` 对 NaN/Inf 抛 `InvalidInputError`，对超出 0–1 的分数输入抛 `ValueError`。
 - `RuntimeAdapter` 初始化时校验内嵌模型 metadata：六项属性集合、相界锚点形状与单调性、端点密度以及 `h_reference_c`/`s_reference_c` 参考温度；模型损坏或契约不符抛 `RuntimeDataError`。
 - 新增完整 `.xlam` 双构建 SHA256 一致性测试，覆盖 pyOpenVBA 生成阶段而不只是 ribbon 阶段。
 

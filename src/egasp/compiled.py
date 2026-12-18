@@ -62,7 +62,7 @@ class CompiledMixture:
     """固定体积分数的物性求值视图；结果顺序与 ``property_names`` 一致。"""
 
     dataset: str
-    vol_pct: float
+    volume_fraction: float
     property_names: tuple[str, ...]
     _runtime: RuntimeAdapter = field(repr=False, compare=False)
 
@@ -76,7 +76,7 @@ class CompiledMixture:
             )
         shape = arr.shape
         flat = arr.reshape(-1)
-        values = self._runtime.at_many(self.vol_pct, flat)
+        values = self._runtime.at_many(self.volume_fraction, flat)
         out = np.stack([values[name] for name in self.property_names], axis=0)
         if not shape:
             return out[:, 0]
@@ -105,32 +105,32 @@ class CompiledMixture:
         return float(values) if np.ndim(values) == 0 else values
 
 
-def compile_mixture(vol_pct: float, dataset: str = "tp5") -> CompiledMixture:
-    """按体积分数（0–100）构造固定浓度视图。"""
-    value = float(vol_pct)
+def compile_mixture(volume_fraction: float, dataset: str = "tp5") -> CompiledMixture:
+    """按体积分数（0–1 小数）构造固定浓度视图。"""
+    value = float(volume_fraction)
     if not np.isfinite(value):
-        raise InvalidInputError(f"体积分数必须是有限数值，得到 {vol_pct!r}")
-    if value < 0.0 or value > 100.0:
-        raise PropertyOutOfRangeError(value, 0.0, 100.0, param="体积分数")
+        raise InvalidInputError(f"体积分数必须是有限数值，得到 {volume_fraction!r}")
+    if value < 0.0 or value > 1.0:
+        raise PropertyOutOfRangeError(value, 0.0, 1.0, param="体积分数")
     return _compile_cached(normalize_dataset(dataset), value)
 
 
-def compile_tp5_mixture(vol_pct: float) -> CompiledMixture:
-    """TP5 数据源快捷入口；``vol_pct`` 为 0–100 体积百分数。"""
-    return compile_mixture(vol_pct, "tp5")
+def compile_tp5_mixture(volume_fraction: float) -> CompiledMixture:
+    """TP5 数据源快捷入口；``volume_fraction`` 为 0–1 体积分数。"""
+    return compile_mixture(volume_fraction, "tp5")
 
 
-def compile_sr1_mixture(vol_pct: float) -> CompiledMixture:
-    """SR-1 数据源快捷入口；``vol_pct`` 为 0–100 体积百分数。"""
-    return compile_mixture(vol_pct, "sr1")
+def compile_sr1_mixture(volume_fraction: float) -> CompiledMixture:
+    """SR-1 数据源快捷入口；``volume_fraction`` 为 0–1 体积分数。"""
+    return compile_mixture(volume_fraction, "sr1")
 
 
 @lru_cache(maxsize=128)
-def _compile_cached(dataset: str, vol_pct: float) -> CompiledMixture:
+def _compile_cached(dataset: str, volume_fraction: float) -> CompiledMixture:
     runtime = get_runtime(dataset)
     return CompiledMixture(
         dataset=dataset,
-        vol_pct=float(vol_pct),
+        volume_fraction=float(volume_fraction),
         property_names=runtime.property_names,
         _runtime=runtime,
     )

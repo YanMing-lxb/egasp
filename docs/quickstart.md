@@ -24,7 +24,7 @@ egasp --version
 ```python
 from egasp import compile_tp5_mixture
 
-tp5 = compile_tp5_mixture(50.0)  # 体积浓度 50 vol%
+tp5 = compile_tp5_mixture(0.5)  # 体积浓度 50 vol%
 print(dict(zip(tp5.property_names, tp5.evaluate(25.0)))["rho"])  # 1064.73 kg/m³
 ```
 

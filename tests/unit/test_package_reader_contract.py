@@ -20,7 +20,7 @@ CASES = (
 @pytest.mark.parametrize(("runtime_cls", "module"), CASES)
 def test_nonfinite_inputs_return_nan_without_warnings(runtime_cls, module) -> None:
     runtime = runtime_cls()
-    w = runtime.mass_fraction(50.0)
+    w = runtime.mass_fraction(0.5)
     for temp in (float("nan"), float("inf"), float("-inf")):
         for name in runtime.property_names:
             assert not np.isfinite(module.evaluate(name, w, temp))
@@ -44,7 +44,7 @@ def test_out_of_domain_returns_nan(runtime_cls, module) -> None:
 @pytest.mark.parametrize(("runtime_cls", "module"), CASES)
 def test_vectorized_matches_scalar(runtime_cls, module) -> None:
     runtime = runtime_cls()
-    w = runtime.mass_fraction(50.0)
+    w = runtime.mass_fraction(0.5)
     temps = np.array([-20.0, 25.0, 80.0])
     for name in runtime.property_names:
         many = module.evaluate_many(name, w, temps)
@@ -56,4 +56,4 @@ def test_vectorized_matches_scalar(runtime_cls, module) -> None:
 def test_unknown_property_raises_key_error(runtime_cls, module) -> None:
     runtime = runtime_cls()
     with pytest.raises(KeyError):
-        module.evaluate("bogus", runtime.mass_fraction(50.0), 25.0)
+        module.evaluate("bogus", runtime.mass_fraction(0.5), 25.0)

@@ -18,14 +18,14 @@ def test_metadata_and_names():
     assert rt.property_names == ("rho", "mu", "cp", "k", "h", "s")
     assert rt.vol_pct.shape == (21,)
     assert len(rt.freezing_c) == len(rt.vol_pct)
-    assert rt.at(50.0, 25.0)["s"] == pytest.approx(-289.3190911006973)
-    assert rt.at(50.0, 25.0)["h"] == pytest.approx(-187512.9588412971)
+    assert rt.at(0.5, 25.0)["s"] == pytest.approx(-289.3190911006973)
+    assert rt.at(0.5, 25.0)["h"] == pytest.approx(-187512.9588412971)
 
 
 def test_mass_volume_roundtrip():
     rt = TP5Runtime()
-    assert abs(rt.mass_fraction(50.0) - 0.5272704841435676) < 1e-12
-    assert abs(rt.volume_fraction(rt.mass_fraction(50.0)) - 50.0) < 1e-9
+    assert abs(rt.mass_fraction(0.5) - 0.5272704841435676) < 1e-12
+    assert abs(rt.volume_fraction(rt.mass_fraction(0.5)) - 0.5) < 1e-9
 
 
 def test_pure_water_window():
@@ -53,7 +53,7 @@ def test_65_70_freezing_and_high_vol_boiling():
 def test_adapter_agrees_with_embedded_evaluator():
     rt = TP5Runtime()
     model = _egw_tp5._load_embedded()  # noqa: SLF001 - 同包内嵌模型
-    for vol, temp in ((10.0, 25.0), (50.0, 25.0), (90.0, 80.0)):
+    for vol, temp in ((0.1, 25.0), (0.5, 25.0), (0.9, 80.0)):
         w = rt.mass_fraction(vol)
         at = rt.at(vol, temp)
         for name in rt.property_names:
@@ -66,7 +66,7 @@ def test_adapter_agrees_with_embedded_evaluator():
 def test_high_vol_endpoints_are_not_poisoned_by_nan_neighbours():
     """高浓度端点在连续模型下保持有限物性。"""
     rt = TP5Runtime()
-    for vol, temp in ((95.0, -15.0), (90.0, -25.0), (85.0, -30.0), (80.0, -40.0)):
+    for vol, temp in ((0.95, -15.0), (0.90, -25.0), (0.85, -30.0), (0.80, -40.0)):
         at = rt.at(vol, temp)
         assert np.isfinite(list(at.values())).all(), (vol, temp, at)
         assert rt.phase(vol, temp) == "single_phase"
@@ -74,9 +74,9 @@ def test_high_vol_endpoints_are_not_poisoned_by_nan_neighbours():
 
 def test_95_vol_compiled_mixture_matches_adapter():
     rt = TP5Runtime()
-    cm = compile_tp5_mixture(95.0)
+    cm = compile_tp5_mixture(0.95)
     values = dict(zip(cm.property_names, cm.evaluate(-15.0), strict=True))
-    at = rt.at(95.0, -15.0)
+    at = rt.at(0.95, -15.0)
     for name in cm.property_names:
         assert values[name] == at[name]
     assert np.isfinite(list(values.values())).all()
@@ -85,18 +85,18 @@ def test_95_vol_compiled_mixture_matches_adapter():
 def test_at_many_matches_scalar_at_on_arbitrary_volume():
     rt = TP5Runtime()
     temps = np.array([-20.0, 0.0, 25.5, 80.0])
-    values = rt.at_many(33.3, temps)
+    values = rt.at_many(0.333, temps)
     for name in rt.property_names:
-        scalar = np.array([rt.at(33.3, float(temp))[name] for temp in temps])
+        scalar = np.array([rt.at(0.333, float(temp))[name] for temp in temps])
         np.testing.assert_allclose(values[name], scalar, rtol=1e-12, atol=1e-10, equal_nan=True)
 
 
 def test_temperature_bounds_raise():
     rt = TP5Runtime()
     with pytest.raises(ValueError):
-        rt.at(50.0, 130.0)
+        rt.at(0.5, 130.0)
     with pytest.raises(ValueError):
-        rt.at_many(50.0, np.array([25.0, 130.0]))
+        rt.at_many(0.5, np.array([25.0, 130.0]))
 
 
 def test_at_many_masks_phase_invalid_nodes():

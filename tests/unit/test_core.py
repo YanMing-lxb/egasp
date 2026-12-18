@@ -16,13 +16,13 @@ class _StubRuntime:
         self._volume = volume
         self._mass = mass
 
-    def mass_fraction(self, vol_pct: float) -> float:
+    def mass_fraction(self, volume_fraction: float) -> float:
         return self._mass
 
     def volume_fraction(self, mass: float) -> float:
         return self._volume
 
-    def phase_limits(self, vol_pct: float) -> tuple[float, float]:
+    def phase_limits(self, volume_fraction: float) -> tuple[float, float]:
         return float("nan"), float("nan")
 
 
@@ -88,8 +88,8 @@ def test_fb_props_mass_non_finite_volume_raises(monkeypatch: pytest.MonkeyPatch)
 
 def test_fb_props_mass_out_of_range_volume_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """mass 分支换算出越界体积分数时，应抛 PropertyOutOfRangeError。"""
-    # volume_fraction 返回 0–100 vol%；150 折算为 1.5，超出 [0, 100]。
-    monkeypatch.setattr(core, "get_runtime", lambda dataset: _StubRuntime(150.0))
+    # volume_fraction 返回 0–1 体积分数；1.5 超出 [0, 1]。
+    monkeypatch.setattr(core, "get_runtime", lambda dataset: _StubRuntime(1.5))
     eg = EGASP()
     with pytest.raises(PropertyOutOfRangeError):
         eg.fb_props(0.5, "mass")

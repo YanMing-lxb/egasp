@@ -60,7 +60,7 @@ class EGASP:
                 TEMP_MAX,
                 param="温度",
             )
-        cm = compile_mixture(float(conc) * 100.0, self.dataset)
+        cm = compile_mixture(float(conc), self.dataset)
         result = dict(zip(cm.property_names, cm.evaluate(celsius), strict=False))
         value = result[egp_key]
         return float(value) if np.ndim(value) == 0 else value
@@ -98,7 +98,7 @@ class EGASP:
 
         mass, volume, freezing, boiling = self.fb_props(query_value, query_type=query_type)
 
-        cm = compile_mixture(volume * 100.0, self.dataset)
+        cm = compile_mixture(volume, self.dataset)
         values = dict(zip(cm.property_names, cm.evaluate(celsius), strict=False))
 
         if temp_unit == "K":
@@ -130,10 +130,10 @@ class EGASP:
 
         if query_type == "volume":
             volume = validate_concentration(float(query))
-            mass = runtime.mass_fraction(volume * 100.0)
+            mass = runtime.mass_fraction(volume)
         else:
             mass = validate_concentration(float(query))
-            volume = runtime.volume_fraction(mass) / 100.0
+            volume = runtime.volume_fraction(mass)
 
         # 换算结果必须有限；表外/除零得到 NaN/Inf 在此收口，避免流入吸附与编译。
         check_finite(mass, param="质量浓度")
@@ -141,7 +141,7 @@ class EGASP:
         if volume < -FRACTION_EPS or volume > 1.0 + FRACTION_EPS:
             raise PropertyOutOfRangeError(volume, 0.0, 1.0, param="浓度 (volume)")
         volume = min(1.0, max(0.0, volume))
-        freezing, boiling = runtime.phase_limits(volume * 100.0)
+        freezing, boiling = runtime.phase_limits(volume)
         freezing = None if not np.isfinite(freezing) else float(freezing)
         boiling = None if not np.isfinite(boiling) else float(boiling)
         return (float(mass), float(volume), freezing, boiling)

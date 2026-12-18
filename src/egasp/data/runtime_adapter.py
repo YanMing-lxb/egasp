@@ -2,7 +2,7 @@
 
 具体模型子类只配置内嵌模型模块与标签；浓度换算、输入校验、相界查询
 与批量求值统一收敛到这里。模型以质量分数与温度为原生坐标，适配层对外
-暴露 0–100 vol% 体积百分数入口。
+暴露 0–1 体积分数入口。
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ PROPERTY_NAMES: Final[tuple[str, ...]] = ("rho", "mu", "cp", "k", "h", "s")
 _T0_C = 25.0
 _REF_TOL = 1.0
 _VOL_MIN = 0.0
-_VOL_MAX = 100.0
+_VOL_MAX = 1.0
 
 
 def _finite_metadata_number(value: object, name: str, label: str) -> float:
@@ -141,16 +141,16 @@ class RuntimeAdapter:
         return rho_w, rho_eg
 
     # -- 浓度换算 ---------------------------------------------------------
-    def mass_fraction(self, vol_pct: float | np.ndarray) -> float | np.ndarray:
-        """体积分数（0–100 vol%）→ 质量分数（0–1）。"""
-        phi = _fraction_array(vol_pct, name="体积分数", upper=_VOL_MAX) / 100.0
+    def mass_fraction(self, volume_fraction: float | np.ndarray) -> float | np.ndarray:
+        """体积分数（0–1）→ 质量分数（0–1）。"""
+        phi = _fraction_array(volume_fraction, name="体积分数", upper=1.0)
         mass = core.mass_fraction(phi, self.rho_w20, self.rho_eg20)
         return float(mass) if np.ndim(mass) == 0 else mass
 
     def volume_fraction(self, mass: float | np.ndarray) -> float | np.ndarray:
-        """质量分数（0–1）→ 体积分数（0–100 vol%）。"""
+        """质量分数（0–1）→ 体积分数（0–1）。"""
         m = _fraction_array(mass, name="质量分数", upper=1.0)
-        volume = core.volume_fraction(m, self.rho_w20, self.rho_eg20)
+        volume = core.volume_fraction(m, self.rho_w20, self.rho_eg20) / 100.0
         return float(volume) if np.ndim(volume) == 0 else volume
 
     # -- 输入校验 ---------------------------------------------------------
@@ -159,10 +159,10 @@ class RuntimeAdapter:
             raise KeyError(f"unknown property {name!r}; expected one of {self.property_names}")
 
     @staticmethod
-    def _validate_vol(vol_pct: float) -> float:
-        value = float(check_finite(vol_pct, param="体积分数"))
+    def _validate_vol(volume_fraction: float) -> float:
+        value = float(check_finite(volume_fraction, param="体积分数"))
         if value < _VOL_MIN or value > _VOL_MAX:
-            raise ValueError(f"vol_pct {value} outside [{_VOL_MIN}, {_VOL_MAX}]")
+            raise ValueError(f"volume_fraction {value} outside [{_VOL_MIN}, {_VOL_MAX}]")
         return value
 
     @staticmethod
@@ -173,32 +173,32 @@ class RuntimeAdapter:
         return temp
 
     # -- 相界与求值 -------------------------------------------------------
-    def phase_limits(self, vol_pct: float) -> tuple[float, float]:
+    def phase_limits(self, volume_fraction: float) -> tuple[float, float]:
         """任意体积分数的物理冻点 / 沸点（线性插值相界锚点，缺测锚点返回 NaN）。"""
-        value = self._validate_vol(vol_pct)
+        value = self._validate_vol(volume_fraction) * 100.0
         return (
             float(np.interp(value, self.vol_pct, self.freezing_c)),
             float(np.interp(value, self.vol_pct, self.boiling_c)),
         )
 
-    def phase(self, vol_pct: float, T: float) -> str:
+    def phase(self, volume_fraction: float, T: float) -> str:
         """返回 single_phase / phase_invalid。"""
         temp = self._validate_temp(T)
-        freezing, boiling = self.phase_limits(vol_pct)
+        freezing, boiling = self.phase_limits(volume_fraction)
         if not (math.isfinite(freezing) and math.isfinite(boiling)):
             return "phase_invalid"
         if temp < freezing - 1e-9 or temp > boiling + 1e-9:
             return "phase_invalid"
         return "single_phase"
 
-    def at(self, vol_pct: float, T: float) -> dict[str, float]:
+    def at(self, volume_fraction: float, T: float) -> dict[str, float]:
         """任意体积分数的六物性；相态无效或覆盖外返回 NaN。"""
-        values = self.at_many(vol_pct, np.array([T], dtype=np.float64))
+        values = self.at_many(volume_fraction, np.array([T], dtype=np.float64))
         return {name: float(values[name][0]) for name in self.property_names}
 
-    def at_many(self, vol_pct: float, T: np.ndarray | float) -> dict[str, np.ndarray]:
+    def at_many(self, volume_fraction: float, T: np.ndarray | float) -> dict[str, np.ndarray]:
         """任意体积分数、批量温度的六物性；返回 dict[str, ndarray]。"""
-        volume = self._validate_vol(vol_pct)
+        volume = self._validate_vol(volume_fraction)
         temp = np.asarray(T, dtype=np.float64)
         if temp.ndim > 1:
             raise InvalidInputError("温度必须是一维数组")

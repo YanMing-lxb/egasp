@@ -114,7 +114,7 @@ def test_archived_evaluator_matches_embedded_model(package_name: str, version: s
     root = DATA / package_name
     ev = _load_evaluator(root / "equation" / "evaluate.py", f"archived_{package_name}")
     runtime = runtime_cls()
-    for vol in (10.0, 50.0, 90.0):
+    for vol in (0.1, 0.5, 0.9):
         w = runtime.mass_fraction(vol)
         point = runtime.at(vol, 25.0)
         for prop in runtime.property_names:

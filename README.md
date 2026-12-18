@@ -30,14 +30,14 @@ uv add egasp
 import numpy as np
 from egasp import EGASP, compile_tp5_mixture
 
-cm = compile_tp5_mixture(50.0)  # 体积浓度 50%，摄氏度
+cm = compile_tp5_mixture(0.5)  # 体积浓度 50%，摄氏度
 rho = dict(zip(cm.property_names, cm.evaluate(25.0)))["rho"]  # kg/m³，≈ 1064.73
 
 eg = EGASP()
 eg.prop(25.0, 0.5, "rho")
 ```
 
-注意两个浓度入口的单位不同：`EGASP.prop()` / `props()` / `fb_props()` 接收 **0–1 小数分数**，而 `compile_mixture()` 接收 **0–100 体积百分数**；`compile_mixture(0.5)` 是 0.5 vol%，不是 50 vol%。
+所有浓度参数统一使用 **0–1 小数分数**（`0.5` 表示 50%）。
 
 ### 命令行（CLI）
 
