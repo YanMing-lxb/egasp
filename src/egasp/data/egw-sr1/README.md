@@ -2,10 +2,6 @@
 
 > 数据集 ID：`egw.sr1` ｜ 短名：`EGW-SR1` ｜ 版本：`0.1.4`
 
-## 数据源
-
-Dow Chemical USA. 2001b. *Engineering manual for DOWTHERM SR-1 and DOWTHERM 4000 inhibited ethylene glycol heat transfer fluids*. Midland, MI.
-
 原始表温度 -35…125 °C（5 °C 步长）、体积分数 10–90%（10% 步长）；本包将该冻结表重采样后的六物性拟合成 Chebyshev 张量系数，不随包附带任何查找表或 npz 数组。
 
 ## 模型形式
@@ -44,7 +40,7 @@ print(ev.evaluate_all(0.5, 25.0, model))
 
 `PROPERTY_NAMES` = `('rho', 'mu', 'cp', 'k', 'h', 's')`；`DERIVED_NAMES` = `('nu', 'alpha', 'pr')`。
 
-## 拟合残差（对冻结重采样 SR-1 网格，in-sample）
+## 拟合残差（对冻结重采样网格，in-sample）
 
 | 物性 | 阶数 (w×T) | 点数 | 残差 |
 | --- | --- | ---: | --- |
@@ -66,7 +62,3 @@ print(ev.evaluate_all(0.5, 25.0, model))
 | `equation/metrics.json` | 拟合残差指标（模型卡） |
 | `manifest.json` | 数据集身份、入口、`model_contract` 与文件哈希 |
 | `schema.json` | manifest 的 JSON Schema（draft 2020-12） |
-
-## 与 EGW-TP5 的关系
-
-两者采用相同的系数层结构、求值接口与 h/s 环境基准口径；SR-1 的系数来自冻结表拟合，覆盖范围与残差口径不同。默认数据源仍是 EGW-TP5。

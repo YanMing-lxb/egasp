@@ -1,22 +1,18 @@
 """egasp 库级入口 — 轻量，仅导入 numpy/data/core/compiled。
 
 CLI 入口通过 ``python -m egasp`` 触发（即 ``__main__.py``），不在本文件 eager 导入。
-默认数据源是 EGW-TP5；可传 ``dataset="sr1"`` 使用 SR-1。
 """
 
 from functools import lru_cache
 from typing import Any
 
 from egasp.compiled import (
-    DATASETS,
     CompiledMixture,
     compile_mixture,
-    compile_sr1_mixture,
     compile_tp5_mixture,
     normalize_dataset,
 )
 from egasp.core import EGASP
-from egasp.data.egw_sr1 import SR1Runtime
 from egasp.data.egw_tp5 import TP5Runtime
 from egasp.exceptions import (
     EGASPError,
@@ -52,18 +48,15 @@ def main() -> int:
 
 
 __all__ = [
-    "DATASETS",
     "CompiledMixture",
     "EGASP",
     "EGASPError",
     "InvalidInputError",
     "PropertyOutOfRangeError",
     "RuntimeDataError",
-    "SR1Runtime",
     "TP5Runtime",
     "__version__",
     "compile_mixture",
-    "compile_sr1_mixture",
     "compile_tp5_mixture",
     "fb_props",
     "main",

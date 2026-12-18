@@ -46,7 +46,7 @@
 
 ## v0.3.4（2026-12-17）
 
-> 双数据源端点修复、内嵌连续系数模型、熵值支持与跨平台确定性；TP5 0.1.15 / SR-1 0.1.4。
+> 端点修复、内嵌连续系数模型、熵值支持与跨平台确定性；TP5 0.1.15。
 
 ### 新增功能
 
@@ -55,7 +55,7 @@
 
 ### 本轮改进
 
-- 物性适配层切换至内嵌连续系数模型：`TP5Runtime` / `SR1Runtime` 直接解码并调用 `_egw_tp5.py` / `_egw_sr1.py`，`CompiledMixture` 按质量分数/温度直接求值，不再读取旧 runtime npz 或做 21×176 离散表插值；移除质量分级、离散表访问与 `EGASP_*_PACKAGE` 环境变量依赖。
+- 物性适配层切换至内嵌连续系数模型：`TP5Runtime` 直接解码并调用 `_egw_tp5.py`，`CompiledMixture` 按质量分数/温度直接求值，不再读取旧 runtime npz 或做 21×176 离散表插值；移除质量分级、离散表访问与 `EGASP_*_PACKAGE` 环境变量依赖。
 - 优化 Excel/WPS「插入公式」窗体加载与打开速度：常驻窗体和去重初始化、控件引用缓存、设计时样式与 Tab 顺序烘焙、统一重绘、延迟预览、注册表合并存储，并将物性卡片由 Frame 改为轻量 Label。
 - 查询面板扩展为 10 项物性（2×5 卡片、480×520 竖长窗口）；内置分组按「单物性 → 热物性 → 相变与浓度 → 全部」排序，卡片、工况输入与实时预览布局同步优化；工程常用与英制单位换算同步支持熵值。
 - 精简 Excel/WPS 私有运行时与依赖载荷：跳过 `pygments`/`markdown-it-py`/`mdurl`、NumPy 自测与未用可选子模块、开发头文件/类型桩，排除运行时不需要的网络/TLS、SQLite、XML、压缩等标准库扩展，并重写 `python315.zip` 剔除调试/测试/网络/数据库等未用标准库模块；解压后载荷由约 63 MB 降至约 41 MB，构建自检补充表格输出验证。
@@ -69,22 +69,21 @@
 
 ### 数据与数据包
 
-- 历史版本 0.1.13/0.1.2 曾以 0 °C 为 h/s 零点；当前 TP5 0.1.15 与 SR-1 0.1.4 统一为 25 °C 环境参考态叠加离线绝对基准 `h0/s0`（非置零，物理增量取同浓度焓差/熵差），旧 0 °C 基准值不可直接比较。
-- 浓度精确节点增加 `1e-3 vol%` 吸附：TP5 95/90/85/80 等端点不再被相邻 100 vol% 空行乘成 NaN；SR-1 10/90 vol% 端点不再因质量↔体积往返落入 5/95 vol% 空列。
-- SR-1 包内 `runtime_reader.RuntimeTable.sample()` / `h_from_cp()` 同步吸附规则，10 vol% 整列恢复可用；区间单边相态无效仍保守返回 NaN，并在数据包 README 写明。
+- 历史版本 0.1.13 曾以 0 °C 为 h/s 零点；当前 TP5 0.1.15 统一为 25 °C 环境参考态叠加离线绝对基准 `h0/s0`（非置零，物理增量取同浓度焓差/熵差），旧 0 °C 基准值不可直接比较。
+- 浓度精确节点增加 `1e-3 vol%` 吸附：TP5 95/90/85/80 等端点不再被相邻 100 vol% 空行乘成 NaN。
 - 数据包新增 `manifest.json` / `SHA256SUMS` 自校验测试，防止修改数据后忘记同步 hash。
-- TP5 0.1.14 与 SR-1 0.1.3 修复包内 `RuntimeTable` 在精确温度/浓度节点的零权重 NaN：`sample()`、`at_many()`、`h_from_cp()` 在全表有限节点上不再返回 NaN。
+- TP5 0.1.14 修复包内 `RuntimeTable` 在精确温度/浓度节点的零权重 NaN：`sample()`、`at_many()`、`h_from_cp()` 在全表有限节点上不再返回 NaN。
 - 两个 reader 统一越界/NaN/Inf 行为：`sample()` / `h_from_cp()` 返回 NaN，`at_many()` 不触发 `astype(int)` 警告；TP5 不再用 `np.clip` 把越界值钳制到端点。
 - 数据表数值本身未改动；版本升级仅覆盖 reader 契约变化，manifest、SHA256SUMS 与验收报告已重建。
-- TP5 0.1.15 与 SR-1 0.1.4 删除 `egw_tp5_derived.npz` / `egw_sr1_derived.npz`；`nu/alpha/Pr` 不再随包分发，需要时由 `rho/mu/cp/k` 按定义现算。
+- TP5 0.1.15 删除 `egw_tp5_derived.npz`；`nu/alpha/Pr` 不再随包分发，需要时由 `rho/mu/cp/k` 按定义现算。
 - manifest 删除 `derived_npz` entrypoint 与 `derived.npz` alias；包收敛为纯系数模型 7 文件结构（`manifest.json`、`schema.json`、`README.md`、`SHA256SUMS`、`equation/{model.json,evaluate.py,metrics.json}`），不再携带离散表或 `tables/runtime/**`；`nu/alpha/pr` 由基础物性按定义派生。
-- 两包运行时数值与 0.1.14 / 0.1.3 逐数组完全一致；本次只改包结构与版本口径，不改物性表。
+- TP5 运行时数值与 0.1.14 逐数组完全一致；本次只改包结构与版本口径，不改物性表。
 
 ### API 与 CLI
 
 - `compile_mixture()` 的浓度单位明确为 **0–100 vol%**；0–1 小数分数传入前须自行乘以 100（例如 `0.5` → `50.0`），避免 `0.5` 被当成 0.5 vol%。
 - `CompiledMixture.evaluate()` 温度超出 -50–125 °C 抛 `PropertyOutOfRangeError`，NaN/Inf 抛 `InvalidInputError`；不再静默钳制到边界。
-- `compile_mixture()` 拒绝 NaN/Inf 与 0–100 之外的浓度；TP5/SR-1 `at()` 对温度越界统一抛 `ValueError`。
+- `compile_mixture()` 拒绝 NaN/Inf 与 0–100 之外的浓度；TP5 `at()` 对温度越界统一抛 `ValueError`。
 - CLI JSON 的 `results` 恒为数组；相态无效或表外格的 NaN/Inf 输出 `null`，不再触发 `json.dumps` 崩溃。
 - `RuntimeAdapter.at()` / `at_many()` / `phase()` / `phase_limits()` / `mass_fraction()` / `volume_fraction()` 对 NaN/Inf 统一抛 `InvalidInputError`；有限越界仍抛 `ValueError`。
 - `CompiledMixture.evaluate()` 支持二维温度数组并保持 `(n_props, ...)` 形状；`EGASP.prop()` 同步保留输入形状。
@@ -102,22 +101,22 @@
 ### 跨平台确定性
 
 - 包内所有文本（JSON/Markdown/Python/CSV/SHA256SUMS）统一 UTF-8 + LF，避免 Windows 默认 CRLF 与 Linux LF 造成字节差异。
-- 新增 `.gitattributes`，将 `src/egasp/data/egw-tp5/**` 与 `src/egasp/data/egw-sr1/**` 标记为 `-text`，防止 Git 在 Windows 检出时把包内文本转成 CRLF。
+- 新增 `.gitattributes`，将 `src/egasp/data/egw-tp5/**` 标记为 `-text`，防止 Git 在 Windows 检出时把包内文本转成 CRLF。
 - NPZ 内部 ZIP 与外层 ZIP 均固定条目顺序、1980-01-01 时间戳、`create_system=0` 与固定 `external_attr`；外层 ZIP 改用 `ZIP_STORED`，不依赖 zlib 的跨平台压缩差异；构建链默认使用四物性冻结系数，`--refit` 不进入发布链。
-- Windows 与 WSL Linux 对同一包目录按同一规则重建外层 ZIP，SHA256 一致；Windows 连续两次完整重建也得到同一 TP5 ZIP SHA256 `1B805852...6519C0` 与 SR-1 ZIP SHA256 `E4123634...F4F60D6`。回归测试新增无 CRLF、ZIP 元数据与无 derived sidecar 断言。
+- Windows 与 WSL Linux 对同一包目录按同一规则重建外层 ZIP，SHA256 一致；Windows 连续两次完整重建也得到同一 TP5 ZIP SHA256 `1B805852...6519C0`。回归测试新增无 CRLF、ZIP 元数据与无 derived sidecar 断言。
 
 ### 工程与冗余
 
 - `clean.py` 覆盖 `dist/`、根 `build/`、egg-info、pytest/ruff/`__pycache__` 缓存。
-- 删除旧 SR-1 `0.1.0/0.1.1` 产物与旧验收报告；构建仓 0.1.12 归档只保留一份回滚 ZIP。
+- 删除旧版数据产物与旧验收报告；构建仓 0.1.12 归档只保留一份回滚 ZIP。
 - `check_actions` 扫描行内 `- uses:`（6/6 引用），升级 `setup-uv@v10.4.2` 与 `setup-go@v7`；`run_command` 对命令不存在返回失败；`ci_dryrun --no-watch/--check` 行为收口。
 - schema 校验接入 dev 依赖与数据完整性测试；`.xlam` 固定 ZIP 时间戳；ABI 三处常量新增漂移测试。
 - Windows CI 新增 `.xlam` 生成与 `validate_payload` 载荷契约校验，提前发现桥接载荷与源码清单不一致；C 探针与 Python 自检金值新增一致性护栏测试。
 - 移除旧数据政策门禁脚本与发布工作流中的公开检查步骤；删除空壳 i18n 工具链、Babel 依赖与 Makefile 四目标。
 - 删除未被引用且已失效的 `.github/release-drafter.yml` 配置与 PR 模板标签说明。
-- 旧 TP5 `0.1.13` / SR-1 `0.1.2` 包、ZIP 与验收报告已删除，只保留 0.1.12 回滚归档。
+- 旧 TP5 `0.1.13` 包、ZIP 与验收报告已删除，只保留 0.1.12 回滚归档。
 - 合并等价浓度校验：删除内部 `validate_fb_concentration` 与重复区间常量，CLI 统一走 `validate_concentration()`；补 0–1 边界、NaN/Inf 与越界护栏测试。
-- 交互 CLI 局部窄屏 Console 改名，不再遮蔽模块级共享实例；`compile_tp5_mixture()` / `compile_sr1_mixture()` 快捷入口补齐文档，公开别名保持兼容。
+- 交互 CLI 局部窄屏 Console 改名，不再遮蔽模块级共享实例；`compile_tp5_mixture()` 快捷入口补齐文档。
 - `fb_props()` 对质量↔体积换算结果补有限性检查，NaN/Inf 在边界吸附前收口；`props()` 去除对已吸附体积分数的重复范围校验。
 - `run_command()` 解码由 `ignore` 改为 `replace`，等待/线程 join 超时兜底终止并告警；日志保留与截取条数提为命名常量。
 - 发布资产清单不符时分别列出缺失与多余文件；无 release 回退标签时按 semver 取最大版本，不再取标签列表首项。
@@ -130,17 +129,17 @@
 
 ### 构建与安装
 
-- Excel/WPS 构建探针与表格帮助改用当前 TP5 0.1.15 / SR-1 0.1.4 金值：50 vol% / 25 °C 密度 1064.73 kg/m³、cp 3368.83 J/(kg·K)、h -187512.959 J/kg（25 °C 参考态 + 离线绝对基准）、k 0.38493 W/(m·K)、mu 0.00345446 Pa·s、tf −37.49 °C、tb 380.79 K、mf 0.527270。
+- Excel/WPS 构建探针与表格帮助改用当前 TP5 0.1.15 金值：50 vol% / 25 °C 密度 1064.73 kg/m³、cp 3368.83 J/(kg·K)、h -187512.959 J/kg（25 °C 参考态 + 离线绝对基准）、k 0.38493 W/(m·K)、mu 0.00345446 Pa·s、tf −37.49 °C、tb 380.79 K、mf 0.527270。
 - 移除历史数据包包含的授权/分发限制字段与公开检查流程；内嵌系数模型随主包发布。
-- 主仓版本 `0.3.4`，数据副本替换为 `egw-tp5/` 0.1.15 与 `egw-sr1/` 0.1.4；`TP5Runtime` / `SR1Runtime` 标签、数据完整性测试与发布说明测试同步更新。
+- 主仓版本 `0.3.4`，数据副本替换为 `egw-tp5/` 0.1.15；`TP5Runtime` 标签、数据完整性测试与发布说明测试同步更新。
 - `docs/api_reference.md` 改为“不再提供 derived sidecar”；新增 `docs/MIGRATION-0.1.15.md`，记录包结构变化与回滚边界。
 - 构建期依赖统一并入 `[dependency-groups].dev`（新增 `cffi`、`pywin32`），删除 `spreadsheet_bridge.py.lock` 与 `spreadsheet_host_probe.py.lock`；桥接 DLL、`EGASP.xlam` 与安装器打包共用同一临时锁定环境，不再使用 `--script` / `--with` 临时解析依赖。
 - Python 版本统一取自 `.python-version`（3.15.2），构建脚本与 CI/Release 工作流保持一致；`spreadsheet.ps1` 在 uv 锁文件过期等失败场景下输出对应调整提示。
 
 ### 发布前复核（扩大检查面）
 
-- 在数据生成仓库 `egasp-property-lab` 修复 SR-1 求值器：`evaluate()` / `evaluate_checked()` 支持派生量 `nu/alpha/pr`；strict 与非 strict 相界容差统一为 `±1e-9`；重新生成内嵌模块与 coefficient-only 数据包并同步 manifest/SHA256SUMS。
-- 修复 TP5/SR-1 内嵌 `evaluate_many()` / `evaluate_all_many()` 中 `nu/alpha/pr` 的向量化派生路径，并补齐 TP5 运行时缺失的 `_derive_numeric`；回归覆盖标量、批量、strict 与覆盖外 NaN 行为。
+- 在数据生成仓库 `egasp-property-lab` 的求值器修复：`evaluate()` / `evaluate_checked()` 支持派生量 `nu/alpha/pr`；strict 与非 strict 相界容差统一为 `±1e-9`；重新生成内嵌模块与 coefficient-only 数据包并同步 manifest/SHA256SUMS。
+- 修复 TP5 内嵌 `evaluate_many()` / `evaluate_all_many()` 中 `nu/alpha/pr` 的向量化派生路径，并补齐 TP5 运行时缺失的 `_derive_numeric`；回归覆盖标量、批量、strict 与覆盖外 NaN 行为。
 - 修复 CLI 多温度表在 80 列终端下被截断的问题：表头改为两行紧凑布局、属性列禁用换行并右对齐数值；新增 80 列 Console 回归测试。
 - Python 运行时文件名集中从 `.python-version` 派生（`tools/shared/python_runtime.py`），移除生产代码与工作流中的 `python315` / `3.15.2` 硬编码；C 探针改由编译宏注入 DLL 名，`.xlam` 构建替换 `__EGASP_PYTHON_DLL__` 占位符并校验不残留。
 - VBA 加载项移除全部 `*ForTest` / `SelfTest` / `ParseFormulaReport` 测试钩子（86 个过程），构建自检改为拒绝测试符号；`SplitArguments` 跟踪嵌套括号/花括号层级；`InsertBatch` 增加目标区域越界预检并返回 `target_invalid`。

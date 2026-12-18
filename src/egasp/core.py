@@ -1,8 +1,7 @@
-"""egasp 核心 — TP5 / SR-1 双数据源入口。
+"""egasp 核心 — 物性查询主类。
 
-``EGASP`` 默认使用 EGW-TP5；传入 ``dataset="sr1"`` 切换到 SR-1。
-``prop()`` / ``props()`` 通过 ``compiled.compile_mixture()`` 走同一套
-固定浓度表；``fb_props()`` 的相界与质量换算也来自所选数据源。
+``EGASP`` 提供按名取物性、全量查询与相界/浓度换算接口；``prop()`` / ``props()``
+通过 ``compiled.compile_mixture()`` 走同一套固定浓度表。
 """
 
 from __future__ import annotations
@@ -124,7 +123,7 @@ class EGASP:
     def fb_props(
         self, query: float, query_type: str = "volume"
     ) -> tuple[float | None, float | None, float | None, float | None]:
-        """按浓度查询冰点 / 沸点 / 质量浓度 / 体积浓度，来自所选数据源。"""
+        """按浓度查询冰点 / 沸点 / 质量浓度 / 体积浓度。"""
         query_type = normalize_query_type(query_type)
         check_finite(query, param="浓度")
         runtime = get_runtime(self.dataset)

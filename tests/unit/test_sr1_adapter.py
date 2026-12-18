@@ -5,9 +5,21 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from egasp import EGASP, compile_mixture, compile_sr1_mixture, compile_tp5_mixture
+from egasp import EGASP, compile_mixture, compile_tp5_mixture
+from egasp.compiled import compile_sr1_mixture
 from egasp.data import _egw_sr1
 from egasp.data.egw_sr1 import SR1Runtime
+
+
+def test_sr1_is_internal_only_not_public_top_level() -> None:
+    import egasp
+
+    assert "SR1Runtime" not in egasp.__all__
+    assert "compile_sr1_mixture" not in egasp.__all__
+    assert "DATASETS" not in egasp.__all__
+    assert not hasattr(egasp, "SR1Runtime")
+    assert not hasattr(egasp, "compile_sr1_mixture")
+    assert not hasattr(egasp, "DATASETS")
 
 
 def test_sr1_metadata_and_contract():

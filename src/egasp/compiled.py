@@ -1,8 +1,7 @@
-"""egasp 物性内核 — TP5 / SR-1 固定浓度视图。
+"""egasp 物性内核 — 固定浓度视图。
 
-两个数据源共享同一套适配层契约：调用方按 ``property_names`` 六项物性名
-取值，求值直接委托内嵌系数模型；对外统一暴露六项 ``property_names``。
-默认数据源是 EGW-TP5。
+调用方按 ``property_names`` 六项物性名取值，求值直接委托内嵌系数模型；
+对外统一暴露六项 ``property_names``。
 """
 
 from __future__ import annotations
@@ -107,7 +106,7 @@ class CompiledMixture:
 
 
 def compile_mixture(vol_pct: float, dataset: str = "tp5") -> CompiledMixture:
-    """按体积分数（0–100）构造固定浓度视图；默认 TP5。"""
+    """按体积分数（0–100）构造固定浓度视图。"""
     value = float(vol_pct)
     if not np.isfinite(value):
         raise InvalidInputError(f"体积分数必须是有限数值，得到 {vol_pct!r}")

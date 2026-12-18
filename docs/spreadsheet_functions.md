@@ -1,6 +1,6 @@
 # Excel / WPS 公式参考
 
-安装并启用 `EGASP.xlam` 后，直接在单元格使用 `EGASP(hOut, basis, conc, [temp], [unit])`。要求 x64 Excel 或支持 VBA 的 x64 WPS 表格。安装步骤见[表格版安装指南](spreadsheet_setup.md)。表格加载项默认使用 EGW-TP5；SR-1 通过 Python / CLI 的 `dataset="sr1"` 选择。
+安装并启用 `EGASP.xlam` 后，直接在单元格使用 `EGASP(hOut, basis, conc, [temp], [unit])`。要求 x64 Excel 或支持 VBA 的 x64 WPS 表格。安装步骤见[表格版安装指南](spreadsheet_setup.md)。
 
 [打开中英文表格帮助](EGASP-Spreadsheet-Help.html)。安装后也可以通过功能区的 **EGASP → 表格帮助** 打开。帮助页包含完整物性代码、别名、单位、数据范围及错误说明。
 

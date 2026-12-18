@@ -28,7 +28,6 @@ def test_parse_defaults() -> None:
     assert args.query_value == 0.5
     assert args.unit == "C"
     assert args.format == "table"
-    assert args.dataset == "tp5"
 
 
 def test_parse_aliases_and_kelvin() -> None:
@@ -92,8 +91,16 @@ def test_cli_multi_temp_table_not_truncated_at_80_columns(
             assert f"{result[prop]:{spec}}" in out, (temp, prop)
 
 
-def test_cli_sr1_dataset() -> None:
-    assert main(["-d", "sr1", "25"]) == 0
+def test_cli_dataset_option_is_not_exposed(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["-d", "sr1", "25"])
+    assert exc.value.code == 2
+
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["--help"])
+    out = capsys.readouterr().out.lower()
+    assert "sr1" not in out
+    assert "--dataset" not in out
 
 
 def test_cli_out_of_range_temp() -> None:
@@ -184,11 +191,6 @@ def test_cli_json_preserves_small_magnitude_precision(capsys: pytest.CaptureFixt
 def test_cli_table_nan_is_na(capsys: pytest.CaptureFixture[str]) -> None:
     # 相态无效格在表格中不能显示 nan；与 JSON 的 null 语义一致。
     assert main(["-qv", "0", "101"]) == 0
-    out = capsys.readouterr().out.lower()
-    assert "nan" not in out
-    assert "n/a" in out
-
-    assert main(["-d", "sr1", "-qv", "0", "25"]) == 0
     out = capsys.readouterr().out.lower()
     assert "nan" not in out
     assert "n/a" in out

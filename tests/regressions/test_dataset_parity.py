@@ -1,4 +1,4 @@
-"""TP5 / SR-1 双数据源隔离与适配层一致性回归。"""
+"""编译视图与适配层一致性回归。"""
 
 from __future__ import annotations
 

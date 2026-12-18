@@ -101,7 +101,7 @@ def _fmt(value: float | None, format_str: str) -> str:
 
 
 def _conc_value(text: str) -> float:
-    """解析浓度；TP5 浓度范围 0–1（小数分数）。"""
+    """解析浓度；浓度范围 0–1（小数分数）。"""
     try:
         value = float(text)
         validate_concentration(value)
@@ -303,14 +303,13 @@ def build_parser() -> argparse.ArgumentParser:
         prog="egasp",
         description=(
             "[i]乙二醇水溶液物性查询：密度/比热容/焓/熵/导热系数/动力粘度，附冰点、沸点。[/]\n"
-            "[i]体积/质量浓度 0~1，温度 -50~125°C；默认数据源 EGW-TP5，可选 SR-1。[/]"
+            "[i]体积/质量浓度 0~1，温度 -50~125°C。[/]"
         ),
         formatter_class=RawDescriptionRichHelpFormatter,
         epilog=(
             "示例:\n"
             "  egasp                            # 无参数，进入交互查询\n"
             "  egasp 25                         # 体积浓度 50%，25°C\n"
-            "  egasp -d sr1 25                  # 使用 SR-1 数据源\n"
             "  egasp -qt mass -qv 0.3 10 20 30  # 质量浓度 30%，多温度查询\n"
             "  egasp -u K --format json 298.15  # 开尔文输入，JSON 输出\n"
             "  egasp -vb 25                     # 查询并输出 DEBUG 日志"
@@ -321,13 +320,6 @@ def build_parser() -> argparse.ArgumentParser:
     g_output = parser.add_argument_group("输出选项")
     g_other = parser.add_argument_group("其他")
 
-    g_input.add_argument(
-        "-d",
-        "--dataset",
-        choices=["tp5", "sr1"],
-        default="tp5",
-        help="数据源：tp5 = EGW-TP5（默认）/ sr1 = EGW-SR1",
-    )
     g_input.add_argument(
         "-qt",
         "--query-type",
@@ -401,7 +393,6 @@ def cli_main(args: argparse.Namespace, eg: EGASP) -> int:
     banner_console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
     banner_console.print("-----+--------------------------------------------+-----")
     banner_console.print(f"查询类型: {normalize_query_type(args.query_type)}")
-    banner_console.print(f"数据源: {eg.dataset}")
     banner_console.print(f"查询浓度: {args.query_value}（小数分数）")
     banner_console.print(f"查询温度: {args.query_temp} {_TEMP_UNIT_SUFFIX[unit]}")
     banner_console.print("-----+--------------------------------------------+-----")
@@ -502,7 +493,7 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(raw)
-    eg = EGASP(dataset=args.dataset)
+    eg = EGASP()
 
     setup_logger(args.verbose)
 
