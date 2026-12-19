@@ -120,7 +120,9 @@ def test_cli_error_output_goes_to_stderr(capsys: pytest.CaptureFixture[str]) -> 
     captured = capsys.readouterr()
     assert rc == 1
     assert captured.out == ""
-    assert "错误" in captured.err
+    error = json.loads(captured.err)
+    assert error["error"]["code"] == "out_of_range"
+    assert "200" in error["error"]["message"]
 
 
 def test_cli_boundary_temp_is_not_rounded() -> None:
@@ -129,9 +131,45 @@ def test_cli_boundary_temp_is_not_rounded() -> None:
     assert main(["-qv", "0", "125.0000004"]) == 1
 
 
-def test_cli_missing_temp() -> None:
-    rc = main(["--verbose"])
-    assert rc == 1
+def test_cli_omitted_temp_defaults_to_25c_like_excel(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--format", "json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["query"]["temperature"] == 25.0
+    assert payload["results"][0]["rho"] == 1064.7333959645464
+
+    assert main(["--format", "json", "-u", "K"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["query"]["temperature"] == 298.15
+    assert payload["results"][0]["rho"] == 1064.7333959645464
+
+
+def test_cli_internal_error_uses_exit_code_3(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def boom(*args, **kwargs):
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr("egasp.__main__.EGASP", boom)
+    assert main(["--format", "json", "25"]) == 3
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert json.loads(captured.err)["error"]["code"] == "internal_error"
+
+
+def test_cli_interactive_mode_rejects_non_tty(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("egasp.__main__.sys.stdin.isatty", lambda: False)
+    assert main([]) == 1
+
+
+def test_cli_json_usage_error_is_structured(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["--format", "json", "-qt", "m", "-qv", "1.01", "25"])
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    error = json.loads(captured.err)["error"]
+    assert error["code"] == "usage_error"
+    assert error["message"]
 
 
 # ---------------------------------------------------------------------------

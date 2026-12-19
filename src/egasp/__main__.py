@@ -13,19 +13,24 @@ import sys
 from typing import Any
 
 from egasp.core import EGASP
-from egasp.exceptions import EGASPError, InvalidInputError, PropertyOutOfRangeError
+from egasp.exceptions import EGASPError, InvalidInputError
 from egasp.validate import (
     TEMP_MAX,
     TEMP_MIN,
     normalize_query_type,
     normalize_temp_unit,
+    temperature_offset,
     validate_concentration,
     validate_temperature,
 )
 from egasp.version import __project_name__, __version__
 
 # JSON 结构版本号；字段一旦不兼容变更需递增。
-JSON_SCHEMA_VERSION = 1
+JSON_SCHEMA_VERSION = 2
+# 退出码约定：1 输入/范围等用户错误，2 argparse 用法错误，3 内部错误，130 中断。
+EXIT_USER_ERROR = 1
+EXIT_INTERNAL_ERROR = 3
+EXIT_INTERRUPTED = 130
 
 
 class _LazyConsole:
@@ -122,6 +127,12 @@ _MULTI_COLS: list[tuple[str, str]] = [
 
 _TEMP_UNIT_SUFFIX = {"C": "°C", "K": "K"}
 
+# JSON 记录字段顺序：温度/相态自描述 + State 的统一六物性顺序
+_PAYLOAD_KEYS = ("temperature", "phase", "mass", "volume", "freezing", "boiling", "rho", "mu", "cp", "k", "h", "s")
+
+_BANNER_RULE = "-----+--------------------------------------------+-----"
+_BANNER_WIDTH = 59
+
 
 def _fmt(value: float | None, format_str: str) -> str:
     """None/NaN/Inf 统一显示为 N/A，否则按格式串渲染。"""
@@ -139,9 +150,10 @@ def _conc_value(text: str) -> float:
     """解析浓度；浓度范围 0–1（小数分数）。"""
     try:
         value = float(text)
-        validate_concentration(value)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"浓度必须是数字，得到 {text!r}") from exc
+    try:
+        validate_concentration(value)
     except EGASPError as exc:
         raise argparse.ArgumentTypeError(f"浓度 {text!r} 非法：{exc!s}") from exc
     return value
@@ -157,7 +169,7 @@ def _temp_value(text: str) -> float:
 
 def _validate_temps(temps: list[float], unit: str) -> None:
     """按温度单位把输入折算回 °C 后做有效域检查。"""
-    offset = 273.15 if unit == "K" else 0.0
+    offset = temperature_offset(unit)
     for temp in temps:
         validate_temperature(temp - offset)
 
@@ -169,13 +181,8 @@ def _validate_temps(temps: list[float], unit: str) -> None:
 
 def _result_units(unit: str) -> dict[str, str]:
     """生成属性 → 单位映射；温度类属性随单位切换。"""
-    units: dict[str, str] = {}
-    for key, (_label, u) in _DISPLAY.items():
-        if key in ("freezing", "boiling"):
-            units[key] = _TEMP_UNIT_SUFFIX[unit]
-        else:
-            units[key] = u
-    return units
+    temp_unit = _TEMP_UNIT_SUFFIX[unit]
+    return {key: temp_unit if key in ("freezing", "boiling") else u for key, (_label, u) in _DISPLAY.items()}
 
 
 def print_single_table(result: dict[str, Any], unit: str) -> None:
@@ -196,21 +203,14 @@ def print_single_table(result: dict[str, Any], unit: str) -> None:
 
     units = _result_units(unit)
     for left, right in _SINGLE_ROWS:
-        left_label, left_unit = _DISPLAY[left]
-        left_value = _fmt(result[left], _SINGLE_FORMATS[left])
-        if right:
-            right_label, right_unit = _DISPLAY[right]
-            right_value = _fmt(result[right], _SINGLE_FORMATS[right])
-            table.add_row(
-                left_label,
-                units[left] if left in ("freezing", "boiling") else left_unit,
-                left_value,
-                right_label,
-                units[right] if right in ("freezing", "boiling") else right_unit,
-                right_value,
-            )
-        else:
-            table.add_row(left_label, left_unit, left_value, "", "", "")
+        table.add_row(
+            _DISPLAY[left][0],
+            units[left],
+            _fmt(result[left], _SINGLE_FORMATS[left]),
+            _DISPLAY[right][0],
+            units[right],
+            _fmt(result[right], _SINGLE_FORMATS[right]),
+        )
 
     console.print(table)
     console.print(
@@ -230,7 +230,7 @@ def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit:
 
     normalized = normalize_query_type(query_type)
     conc_label = "质量浓度" if normalized == "volume" else "体积浓度"
-    conc_value = results[0]["mass"] * 100 if normalized == "volume" else results[0]["volume"] * 100
+    conc_value = results[0]["mass" if normalized == "volume" else "volume"] * 100
     freezing = results[0]["freezing"]
     boiling = results[0]["boiling"]
 
@@ -247,7 +247,7 @@ def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit:
         table.add_column(f"{label}\n{u}", justify="right", style="cyan", no_wrap=True)
 
     for res in results:
-        row = [_fmt(res["temp"], ".2f")]
+        row = [_fmt(res["temperature"], ".2f")]
         for prop, spec in _MULTI_COLS:
             row.append(_fmt(res[prop], spec))
         table.add_row(*row)
@@ -283,22 +283,7 @@ def _build_payload(
 ) -> dict[str, Any]:
     """构造机器可读的结构化结果。"""
     normalized = normalize_query_type(query_type)
-    records = []
-    for res in results:
-        records.append(
-            {
-                "mass": _clean(res["mass"]),
-                "volume": _clean(res["volume"]),
-                "freezing": _clean(res["freezing"]),
-                "boiling": _clean(res["boiling"]),
-                "rho": _clean(res["rho"]),
-                "cp": _clean(res["cp"]),
-                "h": _clean(res["h"]),
-                "k": _clean(res["k"]),
-                "mu": _clean(res["mu"]),
-                "s": _clean(res["s"]),
-            }
-        )
+    records = [{key: res[key] if key == "phase" else _clean(res[key]) for key in _PAYLOAD_KEYS} for res in results]
     return {
         "schema_version": JSON_SCHEMA_VERSION,
         "dataset": dataset,
@@ -319,22 +304,26 @@ def _build_payload(
 
 
 def _query_one(eg: EGASP, temp: float, query_type: str, conc: float, unit: str) -> dict[str, Any]:
-    """单次查询并组装结果字典。"""
+    """单次查询并组装结果字典（含温度与相态，来自同一次 State 查询）。"""
     if _verbose:
         _logger().debug("物性查询，浓度类型=%s，浓度分数=%g，温度=%g %s", query_type, conc, temp, unit)
-    mass, volume, freezing, boiling, rho, cp, k, mu, h, s = eg.props(temp, query_type, conc, temp_unit=unit)
+    state = eg.state(temp, query_type, conc, temp_unit=unit)
+    offset = temperature_offset(unit)
+    freezing = None if state.freezing_c is None else state.freezing_c + offset
+    boiling = None if state.boiling_c is None else state.boiling_c + offset
     return {
-        "temp": temp,
-        "mass": mass,
-        "volume": volume,
+        "temperature": temp,
+        "phase": state.phase,
+        "mass": state.mass_fraction,
+        "volume": state.volume_fraction,
         "freezing": freezing,
         "boiling": boiling,
-        "rho": rho,
-        "cp": cp,
-        "k": k,
-        "mu": mu,
-        "h": h,
-        "s": s,
+        "rho": state.rho,
+        "mu": state.mu,
+        "cp": state.cp,
+        "k": state.k,
+        "h": state.h,
+        "s": state.s,
     }
 
 
@@ -343,7 +332,34 @@ def _query_one(eg: EGASP, temp: float, query_type: str, conc: float, unit: str) 
 # ---------------------------------------------------------------------------
 
 
-def build_parser(*, rich_help: bool = True) -> argparse.ArgumentParser:
+class _ArgumentParser(argparse.ArgumentParser):
+    """argparse 解析器：JSON 模式下把用法错误也输出为结构化错误。"""
+
+    def __init__(self, *args: Any, json_errors: bool = False, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._json_errors = json_errors
+
+    def error(self, message: str) -> None:
+        if self._json_errors:
+            print(
+                json.dumps({"error": {"code": "usage_error", "message": message}}, ensure_ascii=False),
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
+        super().error(message)
+
+
+def _json_requested(argv: list[str]) -> bool:
+    for index, arg in enumerate(argv):
+        if arg == "--format":
+            if index + 1 < len(argv) and argv[index + 1] == "json":
+                return True
+        elif arg == "--format=json":
+            return True
+    return False
+
+
+def build_parser(*, rich_help: bool = True, json_errors: bool = False) -> argparse.ArgumentParser:
     """构造参数解析器；``rich_help=False`` 用标准库帮助格式（不导入 rich）。"""
     if rich_help:
         from rich_argparse import RawDescriptionRichHelpFormatter
@@ -351,20 +367,26 @@ def build_parser(*, rich_help: bool = True) -> argparse.ArgumentParser:
         formatter_class: type[argparse.HelpFormatter] = RawDescriptionRichHelpFormatter
     else:
         formatter_class = argparse.RawDescriptionHelpFormatter
-    parser = argparse.ArgumentParser(
+    parser = _ArgumentParser(
         prog="egasp",
         description=(
             "[i]乙二醇水溶液物性查询：密度/比热容/焓/熵/导热系数/动力粘度，附冰点、沸点。[/]\n"
             "[i]体积/质量浓度 0~1，温度 -50~125°C。[/]"
         ),
         formatter_class=formatter_class,
+        json_errors=json_errors,
         epilog=(
             "示例:\n"
             "  egasp                            # 无参数，进入交互查询\n"
             "  egasp 25                         # 体积浓度 50%，25°C\n"
             "  egasp -qt mass -qv 0.3 10 20 30  # 质量浓度 30%，多温度查询\n"
             "  egasp -u K --format json 298.15  # 开尔文输入，JSON 输出\n"
-            "  egasp -vb 25                     # 查询并输出 DEBUG 日志"
+            "  egasp --format json              # 省略温度默认 25°C（K 模式 298.15 K）\n"
+            "  egasp -vb 25                     # 查询并输出 DEBUG 日志\n"
+            "\n"
+            "退出码: 0 成功 / 1 输入或范围错误 / 2 命令行用法错误 / 3 内部错误 / 130 中断\n"
+            "JSON 输出: schema_version=2，results 每项含 temperature、phase 与全部物性；"
+            '失败时 stderr 输出 {"error":{"code","message"}}。'
         ),
     )
 
@@ -401,7 +423,8 @@ def build_parser(*, rich_help: bool = True) -> argparse.ArgumentParser:
         nargs="*",
         type=_temp_value,
         metavar="TEMP",
-        help="查询温度，可传多个；单温度出双栏表，多温度出多温度表（°C -50~125，K 模式 223.15~398.15）",
+        help="查询温度，可传多个；省略时默认 25°C（K 模式 298.15 K）；"
+        "单温度出双栏表，多温度出多温度表（°C -50~125，K 模式 223.15~398.15）",
     )
 
     g_output.add_argument(
@@ -428,28 +451,33 @@ def build_parser(*, rich_help: bool = True) -> argparse.ArgumentParser:
     return parser
 
 
+def _banner_console() -> Any:
+    """创建横幅控制台并打印品牌名与分隔线（rich 在此按需导入）。"""
+    from rich.console import Console
+
+    banner = Console(width=_BANNER_WIDTH)
+    banner.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
+    banner.print(_BANNER_RULE)
+    return banner
+
+
 def cli_main(args: argparse.Namespace, eg: EGASP) -> int:
     unit = normalize_temp_unit(args.unit)
-    if not args.query_temp:
-        raise InvalidInputError("请提供至少一个查询温度（见 egasp -h）")
-
-    _validate_temps(args.query_temp, unit)
-    results = [_query_one(eg, temp, args.query_type, args.query_value, unit) for temp in args.query_temp]
+    # 与 Excel 保持一致：省略温度时默认 25 °C（K 模式 298.15 K）。
+    temps = args.query_temp or [25.0 + temperature_offset(unit)]
+    _validate_temps(temps, unit)
+    results = [_query_one(eg, temp, args.query_type, args.query_value, unit) for temp in temps]
 
     if args.format == "json":
-        payload = _build_payload(results, args.query_type, args.query_value, args.query_temp, unit, eg.dataset)
+        payload = _build_payload(results, args.query_type, args.query_value, temps, unit, eg.dataset)
         print(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
 
-    from rich.console import Console
-
-    banner_console = Console(width=59)
-    banner_console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
-    banner_console.print("-----+--------------------------------------------+-----")
+    banner_console = _banner_console()
     banner_console.print(f"查询类型: {normalize_query_type(args.query_type)}")
     banner_console.print(f"查询浓度: {args.query_value}（小数分数）")
-    banner_console.print(f"查询温度: {args.query_temp} {_TEMP_UNIT_SUFFIX[unit]}")
-    banner_console.print("-----+--------------------------------------------+-----")
+    banner_console.print(f"查询温度: {temps} {_TEMP_UNIT_SUFFIX[unit]}")
+    banner_console.print(_BANNER_RULE)
 
     if len(results) > 1:
         print_multi_temp_table(results, args.query_type, unit)
@@ -473,44 +501,60 @@ def _ask_query_type() -> str:
             console.print("[red]无效类型，请输入 volume/v/mass/m[/red]")
 
 
-def _ask_concentration() -> float:
+def _ask_validated(prompt: str, label: str, check: Any, *, default: str | None = None) -> float:
+    """循环提示输入数字直到 check 通过，返回用户输入的原始数值。"""
     while True:
-        raw = Prompt.ask("[bold]2. 输入浓度 [dim](小数分数，0.5 即 50%)[/]", default="0.5")
+        raw = Prompt.ask(prompt) if default is None else Prompt.ask(prompt, default=default)
         try:
-            return validate_concentration(float(raw))
+            value = float(raw)
         except ValueError:
-            console.print("[red]浓度必须是数字，请重新输入[/red]")
-        except InvalidInputError as exc:
+            console.print(f"[red]{label}必须是数字，请重新输入[/red]")
+            continue
+        try:
+            check(value)
+        except EGASPError as exc:
             console.print(f"[red]{exc!s}，请重新输入[/red]")
-        except PropertyOutOfRangeError as exc:
-            console.print(f"[red]{exc!s}，请重新输入[/red]")
+            continue
+        return value
+
+
+def _ask_concentration() -> float:
+    return _ask_validated(
+        "[bold]2. 输入浓度 [dim](小数分数，0.5 即 50%)[/]",
+        "浓度",
+        validate_concentration,
+        default="0.5",
+    )
+
+
+def _ask_unit() -> str:
+    while True:
+        value = Prompt.ask("[bold]0. 温度单位 [dim](C/K)[/]", default="C")
+        try:
+            return normalize_temp_unit(value)
+        except InvalidInputError:
+            console.print("[red]无效单位，请输入 C 或 K[/red]")
 
 
 def _ask_temperature(unit: str) -> float:
-    lo, hi = (TEMP_MIN, TEMP_MAX) if unit == "C" else (TEMP_MIN + 273.15, TEMP_MAX + 273.15)
-    while True:
-        raw = Prompt.ask(f"[bold]3. 输入温度 [dim]({lo:g}~{hi:g} {_TEMP_UNIT_SUFFIX[unit]})[/]")
-        try:
-            temp = float(raw)
-            validate_temperature(temp - (273.15 if unit == "K" else 0.0))
-            return temp
-        except ValueError:
-            console.print("[red]温度必须是数字，请重新输入[/red]")
-        except InvalidInputError as exc:
-            console.print(f"[red]{exc!s}，请重新输入[/red]")
-        except PropertyOutOfRangeError as exc:
-            console.print(f"[red]{exc!s}，请重新输入[/red]")
+    offset = temperature_offset(unit)
+    lo, hi = TEMP_MIN + offset, TEMP_MAX + offset
+
+    def _check(value: float) -> None:
+        validate_temperature(value - offset)
+
+    prompt = f"[bold]3. 输入温度 [dim]({lo:g}~{hi:g} {_TEMP_UNIT_SUFFIX[unit]})[/]"
+    return _ask_validated(prompt, "温度", _check)
 
 
 def input_main(eg: EGASP) -> int:
-    from rich.console import Console
+    if not sys.stdin.isatty():
+        raise InvalidInputError("非交互环境不支持无参数交互模式；请传入查询参数（见 egasp -h）")
+    input_console = _banner_console()
 
-    input_console = Console(width=59)
-    input_console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
-    input_console.print("-----+--------------------------------------------+-----")
-
-    unit = "C"
     try:
+        unit = _ask_unit()
+        input_console.print(f"[green]✓ 温度单位: {unit}（{_TEMP_UNIT_SUFFIX[unit]}）[/]")
         while True:
             query_type = _ask_query_type()
             input_console.print(f"[green]✓ 已选择类型: {query_type}[/]")
@@ -520,7 +564,7 @@ def input_main(eg: EGASP) -> int:
             input_console.print(f"[green]✓ 温度已确认: {query_temp}{_TEMP_UNIT_SUFFIX[unit]}[/]\n")
 
             result = _query_one(eg, query_temp, query_type, query_value, unit)
-            input_console.print("-----+--------------------------------------------+-----\n")
+            input_console.print(f"{_BANNER_RULE}\n")
             print_single_table(result, unit)
 
             again = Prompt.ask("[green]是否继续查询？[dim](y/N)[/]", default="n").strip().lower()
@@ -531,11 +575,11 @@ def input_main(eg: EGASP) -> int:
         return 0
     except KeyboardInterrupt:
         error_console.input("\n[yellow]已中断，按回车退出...[/]")
-        return 130
+        return EXIT_INTERRUPTED
     except Exception:
         _logger().exception("程序发生异常:")
         error_console.input("[red]程序运行出错，按回车退出...[/red]")
-        return 2
+        return EXIT_INTERNAL_ERROR
 
 
 # ---------------------------------------------------------------------------
@@ -549,30 +593,41 @@ def main(argv: list[str] | None = None) -> int:
     raw = sys.argv[1:] if argv is None else argv
 
     want_help = any(arg in ("-h", "--help") for arg in raw)
-    parser = build_parser(rich_help=want_help)
+    json_requested = _json_requested(raw)
+    parser = build_parser(rich_help=want_help, json_errors=json_requested)
     args = parser.parse_args(raw)
     _verbose = bool(args.verbose)
-    eg = EGASP()
+    json_mode = args.format == "json" and bool(raw)
 
     if args.verbose:
         from egasp.logger_config import setup_logger
 
         setup_logger(True)
 
+    def _emit_error(code: str, message: str) -> None:
+        if json_mode:
+            print(json.dumps({"error": {"code": code, "message": message}}, ensure_ascii=False), file=sys.stderr)
+        else:
+            error_console.print(f"[red]错误:[/red] {message}")
+
     try:
+        eg = EGASP()
         if not raw:
             return input_main(eg)
         return cli_main(args, eg)
     except EGASPError as exc:
-        error_console.print(f"[red]错误:[/red] {exc!s}")
-        return 1
+        _emit_error(exc.code, str(exc))
+        return EXIT_USER_ERROR
     except KeyboardInterrupt:
-        error_console.print("\n[yellow]已中断[/yellow]")
-        return 130
+        if json_mode:
+            _emit_error("interrupted", "已中断")
+        else:
+            error_console.print("\n[yellow]已中断[/yellow]")
+        return EXIT_INTERRUPTED
     except Exception:
         _logger().exception("内部错误:")
-        error_console.print("[red]内部错误：详情见日志（加 -vb 可查看调试输出）[/red]")
-        return 2
+        _emit_error("internal_error", "内部错误：详情见日志（加 -vb 可查看调试输出）")
+        return EXIT_INTERNAL_ERROR
 
 
 if __name__ == "__main__":
