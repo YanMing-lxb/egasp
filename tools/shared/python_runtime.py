@@ -6,11 +6,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON_VERSION = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
-_PYTHON_VERSION_PARTS = tuple(int(part) for part in PYTHON_VERSION.split("."))
-if len(_PYTHON_VERSION_PARTS) < 2:
+PYTHON_VERSION_PARTS = tuple(int(part) for part in PYTHON_VERSION.split("."))
+if len(PYTHON_VERSION_PARTS) < 2:
     raise ValueError(f".python-version 格式无效：{PYTHON_VERSION!r}")
-PYTHON_XY = f"{_PYTHON_VERSION_PARTS[0]}.{_PYTHON_VERSION_PARTS[1]}"
-PYTHON_TAG = f"python{_PYTHON_VERSION_PARTS[0]}{_PYTHON_VERSION_PARTS[1]}"
+PYTHON_XY = f"{PYTHON_VERSION_PARTS[0]}.{PYTHON_VERSION_PARTS[1]}"
+PYTHON_TAG = f"python{PYTHON_VERSION_PARTS[0]}{PYTHON_VERSION_PARTS[1]}"
 PYTHON_DLL = f"{PYTHON_TAG}.dll"
 PYTHON_ZIP = f"{PYTHON_TAG}.zip"
 PYTHON_LIB = f"{PYTHON_TAG}.lib"

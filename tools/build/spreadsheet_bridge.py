@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
-import runpy
 import shutil
 import struct
 import subprocess
@@ -20,20 +19,20 @@ from packaging.markers import Marker
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from shared.config import __version__  # noqa: E402
 from shared.payload import PACKAGE_IGNORE_PATTERNS  # noqa: E402
 from shared.python_runtime import (  # noqa: E402
     PYTHON_DLL,
     PYTHON_LIB,
     PYTHON_PTH,
     PYTHON_VERSION,
+    PYTHON_VERSION_PARTS,
     PYTHON_XY,
     PYTHON_ZIP,
 )
+from shared.utils import ok, step  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-# 运行时 Python 版本与文件名统一由 .python-version 派生（与 CI、uv 构建环境一致）。
-_PYTHON_VERSION_PARTS = tuple(int(part) for part in PYTHON_VERSION.split("."))
-_PYTHON_XY = PYTHON_XY
 # 表格桥接只做标量数值查询，不需要 rich 的可选高亮/ Markdown 依赖；
 # mdurl 只是 markdown-it-py 的传递依赖，跳过 markdown-it-py 后同样无需打包。
 _SKIP_DISTRIBUTIONS = {"pygments", "markdown-it-py", "mdurl"}
@@ -133,7 +132,7 @@ _TARGET_MARKER_ENV = {
     "platform_system": "Windows",
     "platform_version": "",
     "python_full_version": PYTHON_VERSION,
-    "python_version": _PYTHON_XY,
+    "python_version": PYTHON_XY,
     "sys_platform": "win32",
     "extra": "",
 }
@@ -159,14 +158,6 @@ def egasp_query(prop, basis, fraction, temperature, unit, out_value):
         out_value[0] = value
     return status
 """
-
-
-def _step(message: str) -> None:
-    print(f"==> {message}", flush=True)
-
-
-def _ok(message: str) -> None:
-    print(f"✓ {message}", flush=True)
 
 
 def create_builder() -> FFI:
@@ -210,7 +201,7 @@ def default_runtime_archive(*, offline: bool) -> Path:
         )
 
     archive.parent.mkdir(parents=True, exist_ok=True)
-    _step(f"本地缺少嵌入运行时，正在从 python.org 下载 {RUNTIME_NAME}…")
+    step(f"本地缺少嵌入运行时，正在从 python.org 下载 {RUNTIME_NAME}…")
     with TemporaryDirectory(dir=archive.parent, prefix="cpython-") as folder:
         downloaded = Path(folder) / RUNTIME_NAME
         with urlopen(RUNTIME_URL, timeout=30) as source, downloaded.open("wb") as target:
@@ -251,18 +242,17 @@ def stdlib_member_kept(name: str) -> bool:
 
 def prune_stdlib_archive(archive: Path) -> int:
     """重写标准库 ZIP，剔除 egasp 私有运行时用不到的标准库模块。"""
-    removed = 0
     with ZipFile(archive) as source:
-        kept = [info for info in source.infolist() if stdlib_member_kept(info.filename)]
-        removed = len(source.infolist()) - len(kept)
+        infos = source.infolist()
+        kept = [info for info in infos if stdlib_member_kept(info.filename)]
+        removed = len(infos) - len(kept)
         temporary = archive.with_name(archive.name + ".tmp")
         with ZipFile(temporary, "w", compression=ZIP_DEFLATED, compresslevel=9) as target:
             for info in kept:
-                data = source.read(info.filename)
                 if info.is_dir():
                     target.writestr(info, b"")
                 else:
-                    target.writestr(info.filename, data)
+                    target.writestr(info.filename, source.read(info.filename))
     temporary.replace(archive)
     return removed
 
@@ -343,7 +333,7 @@ def build_cli(compiler: str, output: Path) -> None:
     )
     version = subprocess.check_output([str(executable), "--version"], cwd=work, text=True, errors="replace", timeout=30)
     result = subprocess.check_output([str(executable), "--format", "json", "25"], cwd=work, timeout=30)
-    expected = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
+    expected = __version__
     if version.strip().split()[-1] != expected:
         raise RuntimeError("egasp.exe 自检未通过：版本号与源码版本不一致")
     payload = json.loads(result)
@@ -382,7 +372,7 @@ def verify_failures(probe: Path, output: Path) -> None:
         shutil.copytree(output, bundle, ignore=shutil.ignore_patterns("build", "__pycache__"))
         command = [str(probe), str(bundle / "egasp_bridge.dll")]
         subprocess.run(command, cwd=folder, check=True, timeout=30)
-        _ok("路径兼容性：移到含中文和空格的目录后，私有运行时加载及密度计算通过。")
+        ok("路径兼容性：移到含中文和空格的目录后，私有运行时加载及密度计算通过。")
         failures = {"egasp_bridge.dll": 2, PYTHON_DLL: 2}
         for relative, expected in failures.items():
             path = bundle / relative
@@ -396,7 +386,7 @@ def verify_failures(probe: Path, output: Path) -> None:
                         f"隔离验证未通过：缺少 {relative} 时预期退出码 {expected}，实际为 {result.returncode}\n"
                         f"探针诊断：{diagnostic or '无输出'}"
                     )
-                _ok(f"缺文件检查：移除 {relative} 后，探针按预期拒绝运行（退出码 {expected}）。")
+                ok(f"缺文件检查：移除 {relative} 后，探针按预期拒绝运行（退出码 {expected}）。")
             finally:
                 disabled.rename(path)
 
@@ -415,7 +405,7 @@ def main() -> None:
         output.mkdir(parents=True, exist_ok=True)
         builder.emit_c_code(str(output / "egasp_bridge.c"))
         return
-    if sys.platform != "win32" or struct.calcsize("P") != 8 or sys.version_info[:3] != _PYTHON_VERSION_PARTS:
+    if sys.platform != "win32" or struct.calcsize("P") != 8 or sys.version_info[:3] != PYTHON_VERSION_PARTS:
         parser.error(f"仅支持 Windows x64 + CPython {PYTHON_VERSION}，当前运行环境不符")
     compiler = shutil.which("cl.exe")
     if compiler is None:
@@ -424,21 +414,21 @@ def main() -> None:
         parser.error(f"输出目录必须为空：{output}")
 
     try:
-        _step("准备 CPython 私有运行时（嵌入包 + 源码与锁定依赖）…")
+        step("准备 CPython 私有运行时（嵌入包 + 源码与锁定依赖）…")
         archive = args.runtime_archive or default_runtime_archive(offline=args.offline)
         output.mkdir(parents=True, exist_ok=True)
         stage_runtime(archive, args.runtime_site, output)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"✗ 私有运行时准备失败：{exc}\n")
-    _ok(f"私有运行时已就绪：{output}")
+    ok(f"私有运行时已就绪：{output}")
 
-    _step("编译桥接 DLL egasp_bridge.dll…")
+    step("编译桥接 DLL egasp_bridge.dll…")
     builder.compile(tmpdir=str(output / "build"), target=str(output / "egasp_bridge.dll"), verbose=True)
 
-    _step("编译命令行 egasp.exe 并自检版本与物性查询…")
+    step("编译命令行 egasp.exe 并自检版本与物性查询…")
     build_cli(compiler, output)
 
-    _step("编译探针并运行桥接 DLL 自检…")
+    step("编译探针并运行桥接 DLL 自检…")
     probe = output / "build/egasp_probe.exe"
     subprocess.run(
         [
@@ -453,10 +443,10 @@ def main() -> None:
         check=True,
     )
     subprocess.run([str(probe), str(output / "egasp_bridge.dll")], check=True, timeout=30)
-    _ok("原始载荷：ABI 和私有 Python 路径正确，25 °C、乙二醇体积分数 50% 的密度为 1064.73 kg/m³。")
-    _ok("异常输入：超范围温度返回预期错误，保留原输出值。")
+    ok("原始载荷：ABI 和私有 Python 路径正确，25 °C、乙二醇体积分数 50% 的密度为 1064.73 kg/m³。")
+    ok("异常输入：超范围温度返回预期错误，保留原输出值。")
     verify_failures(probe, output)
-    _ok(f"桥接载荷构建完成：{output}")
+    ok(f"桥接载荷构建完成：{output}")
 
 
 if __name__ == "__main__":

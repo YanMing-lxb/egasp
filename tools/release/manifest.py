@@ -3,12 +3,15 @@
 import argparse
 import hashlib
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from shared.config import __version__  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILES = {"excel-only": {"excel"}, "wps-only": {"wps"}, "both": {"excel", "wps"}}
@@ -39,12 +42,8 @@ def write_json(path: Path, data: dict) -> None:
 
 
 def identity() -> dict:
-    source = (ROOT / "src/egasp/version.py").read_text(encoding="utf-8")
-    version = re.search(r'^__version__ = "(\d+\.\d+\.\d+)"$', source, re.MULTILINE)
-    if version is None:
-        raise ValueError("无法读取 EGASP 版本")
     head = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True, errors="replace").strip()
-    return {"schema": 2, "version": version[1], "commit": head}
+    return {"schema": 2, "version": __version__, "commit": head}
 
 
 def base_names(version: str) -> set[str]:

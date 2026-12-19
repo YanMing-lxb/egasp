@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import runpy
 import shutil
 import sys
 import webbrowser
@@ -22,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from egasp.data.egw_tp5 import TP5Runtime  # noqa: E402
+from egasp.version import __version__  # noqa: E402
 
 LOGO_SOURCE = ROOT / "addin" / "egasp-logo.bmp"
 DEFAULT_OUTPUT = ROOT / "build" / "preview" / "query-panel-preview.html"
@@ -58,7 +58,7 @@ def build_preview_data() -> dict[str, object]:
             phase.append([1] * len(temperatures))
         else:
             phase.append([0 if freezing - 1e-9 <= float(t) <= boiling + 1e-9 else 1 for t in temperatures])
-    version = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
+    version = __version__
     return {
         "version": str(version),
         "vol": preview_vols,

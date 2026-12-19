@@ -1,7 +1,6 @@
 """从 VBA 源码生成 EGASP 表格加载项。"""
 
 import argparse
-import runpy
 import shutil
 import struct
 import sys
@@ -15,7 +14,9 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from shared.config import __version__  # noqa: E402
 from shared.python_runtime import PYTHON_DLL  # noqa: E402
+from shared.utils import ok, step  # noqa: E402
 
 ADDIN_SOURCE = ROOT / "addin"
 HELP_SOURCE = ROOT / "docs/EGASP-Spreadsheet-Help.html"
@@ -23,14 +24,6 @@ LOGO_SOURCE = ADDIN_SOURCE / "egasp-logo.bmp"
 STD_PICTURE_GUID = UUID("0BE35204-8F91-11CE-9DE3-00AA004BB851").bytes_le
 PICTURE_PREAMBLE = 0x0000746C
 IMAGE_PICTURE_BIT = 10
-
-
-def _step(message: str) -> None:
-    print(f"==> {message}", flush=True)
-
-
-def _ok(message: str) -> None:
-    print(f"✓ {message}", flush=True)
 
 
 REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -638,7 +631,7 @@ def check_ribbon(path: Path) -> None:
 def build_xlam(output: Path) -> None:
     from pyopenvba import ExcelFile
 
-    version = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
+    version = __version__
     if not LOGO_SOURCE.is_file():
         raise ValueError(f"缺少加载项 Logo：{LOGO_SOURCE}，请先运行 generate_icon.py --logo-only")
     with TemporaryDirectory(dir=output.parent) as staging:
@@ -681,7 +674,7 @@ def main() -> None:
         parser.error(f"请指定已有载荷目录下的 EGASP.xlam：{output}")
     if output.exists() and not args.replace:
         parser.error(f"EGASP.xlam 已存在，替换已有文件需使用 --replace：{output}")
-    _step(f"使用 pyOpenVBA {installed_version('pyopenvba')} 生成 EGASP.xlam（VBA 模块 + 功能区）…")
+    step(f"使用 pyOpenVBA {installed_version('pyopenvba')} 生成 EGASP.xlam（VBA 模块 + 功能区）…")
     try:
         if args.replace and (output.parent / "egasp_bridge.dll").is_file():
             from spreadsheet_candidate import validate_bridge_payload
@@ -690,7 +683,7 @@ def main() -> None:
         build_xlam(output)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"✗ 生成 EGASP.xlam 失败：{exc}\n")
-    _ok(f"加载项已写入：{output}")
+    ok(f"加载项已写入：{output}")
 
 
 if __name__ == "__main__":

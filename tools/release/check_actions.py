@@ -143,16 +143,22 @@ def collect_references() -> dict[str, dict[str, list[tuple[Path, int]]]]:
     return used
 
 
+def resolve_token() -> str:
+    """按 GH_TOKEN → GITHUB_TOKEN 顺序取首个非空 token；都没有返回空串（匿名 API）。"""
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value
+    return ""
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="检查 GitHub Action 版本并可选更新")
     parser.add_argument("--apply", action="store_true", help="把过期的 semver 引用改写为最新标签")
     parser.add_argument("--json", action="store_true", help="输出 JSON 报告")
     args = parser.parse_args()
 
-    token = next(
-        (os.environ.get(name, "").strip() for name in ("GH_TOKEN", "GITHUB_TOKEN") if os.environ.get(name, "").strip()),
-        "",
-    )
+    token = resolve_token()
 
     used = collect_references()
     report: list[dict[str, Any]] = []

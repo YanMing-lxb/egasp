@@ -9,15 +9,17 @@
 
 from __future__ import annotations
 
-import importlib.util
 import subprocess
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.config import ROOT_DIR, __version__  # noqa: E402
 from shared.utils import console, run_command  # noqa: E402
+
+from release.changelog_notes import extract  # noqa: E402
 
 
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
@@ -31,27 +33,19 @@ def _git(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _abort(message: str) -> None:
+def _abort(message: str) -> NoReturn:
     console.print(f"✗ {message}", style="error")
     sys.exit(1)
 
 
 def _extract_release_notes(tag_name: str) -> str:
-    notes_path = ROOT_DIR / "tools" / "release" / "changelog_notes.py"
-    spec = importlib.util.spec_from_file_location("changelog_notes", notes_path)
-    if spec is None or spec.loader is None:
-        _abort(f"无法加载发布说明提取器: {notes_path}")
-        raise AssertionError("unreachable")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
     changelog = ROOT_DIR / "CHANGELOG.md"
     if "## 未发布" in changelog.read_text(encoding="utf-8"):
         _abort("CHANGELOG.md 仍存在“未发布”章节，请先合并到当前版本")
     try:
-        body = module.extract(tag_name, changelog)
+        body = extract(tag_name, changelog)
     except ValueError as exc:
         _abort(f"无法从 CHANGELOG.md 提取 {tag_name} 发布说明: {exc}")
-        raise AssertionError("unreachable") from exc
     if not body.strip():
         _abort(f"{tag_name} 发布说明为空")
     return body

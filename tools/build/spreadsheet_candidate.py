@@ -13,19 +13,13 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from shared.config import __version__  # noqa: E402
 from shared.payload import is_ignored_package_path  # noqa: E402
 from shared.python_runtime import PYTHON_DLL, PYTHON_ZIP  # noqa: E402
+from shared.utils import ok, step  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DC_NS = "http://purl.org/dc/elements/1.1/"
-
-
-def _step(message: str) -> None:
-    print(f"==> {message}", flush=True)
-
-
-def _ok(message: str) -> None:
-    print(f"✓ {message}", flush=True)
 
 
 def _package_manifest(root: Path) -> dict[str, str]:
@@ -98,8 +92,8 @@ def main() -> None:
     compiler = shutil.which("ISCC.exe")
     if compiler is None:
         parser.error("未找到 ISCC.exe（Inno Setup 命令行编译器），请先安装 Inno Setup 6.5+ 并加入 PATH。")
-    version = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
-    _step("校验载荷文件与版本配套…")
+    version = __version__
+    step("校验载荷文件与版本配套…")
     validate_payload(payload, version)
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     size = sum(
@@ -110,7 +104,7 @@ def main() -> None:
         and not {"build", "__pycache__"}.intersection(path.relative_to(payload).parts[:-1])
     )
     output.mkdir(parents=True, exist_ok=True)
-    _step("调用 Inno Setup 打包 Windows 安装程序…")
+    step("调用 Inno Setup 打包 Windows 安装程序…")
     subprocess.run(
         [
             compiler,
@@ -131,8 +125,8 @@ def main() -> None:
     with installer.open("rb") as file:
         digest = hashlib.file_digest(file, "sha256").hexdigest()
     checksum.write_text(f"{digest}  {installer.name}\n", encoding="ascii")
-    _ok(f"安装程序：{installer}")
-    _ok(f"SHA-256 校验和：{checksum}")
+    ok(f"安装程序：{installer}")
+    ok(f"SHA-256 校验和：{checksum}")
 
 
 if __name__ == "__main__":

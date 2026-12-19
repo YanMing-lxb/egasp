@@ -43,6 +43,22 @@ _ERROR_DETAIL_LINES = 8
 # ======================
 
 
+def step(message: str) -> None:
+    """打印构建流程的步骤标题。"""
+    print(f"==> {message}", flush=True)
+
+
+def ok(message: str) -> None:
+    """打印构建流程的完成项。"""
+    print(f"✓ {message}", flush=True)
+
+
+def _tail_detail(recent_lines: list[str]) -> str:
+    """回显最近若干行输出并限制总长度。"""
+    detail = " | ".join(recent_lines[-_ERROR_DETAIL_LINES:])
+    return detail[-1200:] if len(detail) > 1200 else detail
+
+
 def _kill_process_tree(pid: int) -> None:
     """终止进程及其子进程；Windows 走 taskkill /T，POSIX 杀整个进程组。"""
     try:
@@ -206,25 +222,16 @@ def run_command(
                     pass
             reader_thread.join(timeout=2)
 
-    except subprocess.CalledProcessError as exc:
-        detail = " | ".join(recent_lines[-_ERROR_DETAIL_LINES:])
-        if len(detail) > 1200:
-            detail = detail[-1200:]
+    except (subprocess.CalledProcessError, OSError) as exc:
+        detail = _tail_detail(recent_lines)
         message = f"✗ {error_msg}: {exc}"
         if detail:
             message += f"\n最近输出: {detail}"
-        if os.environ.get("GITHUB_ACTIONS") == "true":
+        if isinstance(exc, subprocess.CalledProcessError) and os.environ.get("GITHUB_ACTIONS") == "true":
             console.print(
                 f"::error::{error_msg}: exit={exc.returncode}; {detail or '<no output>'}",
                 markup=False,
             )
-        console.print(message, style="error", markup=False)
-        return False
-    except OSError as exc:
-        detail = " | ".join(recent_lines[-_ERROR_DETAIL_LINES:])
-        message = f"✗ {error_msg}: {exc}"
-        if detail:
-            message += f"\n最近输出: {detail}"
         console.print(message, style="error", markup=False)
         return False
 
