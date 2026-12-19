@@ -72,9 +72,9 @@ def test_props_baseline_25c_50vol() -> None:
     assert cp == pytest.approx(3368.830673953867)
     assert k == pytest.approx(0.3846166045226446)
     assert mu == pytest.approx(0.0034544592237238047)
-    # 总表 h 为 T0=25 °C 离线绝对基准 h0 + 显热 + 离线校正；回归锁定值（非独立物理验证）。
+    # 总表 h 为 T0=25 °C 离线绝对基准 h0（非零，随浓度变化）+ 显热 + 离线校正；回归锁定值（非独立物理验证）。
     assert h == pytest.approx(-187512.95765073207)
-    # s 以 25 °C 离线绝对基准 s0 为零点；回归锁定值（非独立物理验证）。
+    # 总表 s 为 T0=25 °C 离线绝对基准 s0（非零，随浓度变化）+ 显热/熵积分；回归锁定值（非独立物理验证）。
     assert s == pytest.approx(-289.31945874135545)
 
 

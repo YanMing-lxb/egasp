@@ -26,7 +26,8 @@ if TYPE_CHECKING:
 
 PROPERTY_NAMES: Final[tuple[str, ...]] = ("rho", "mu", "cp", "k", "h", "s")
 
-# 环境基准参考温度（与模型 metadata 的 h_reference_c / s_reference_c 对齐）。
+# 显热积分起点（与模型 metadata 的 h_reference_c / s_reference_c 对齐）；
+# h0/s0 是 25 °C 处随浓度变化的非零基准，不是把 25 °C 的 h/s 置零。
 _T0_C = 25.0
 _REF_TOL = 1.0
 _VOL_MIN = 0.0

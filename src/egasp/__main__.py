@@ -213,7 +213,9 @@ def print_single_table(result: dict[str, Any], unit: str) -> None:
             table.add_row(left_label, left_unit, left_value, "", "", "")
 
     console.print(table)
-    console.print("[dim]注：焓值与熵值为相对参考值（25 °C 基准），同一浓度下可取焓差/熵差计算吸放热与熵变。[/dim]")
+    console.print(
+        "[dim]注：焓/熵 = 25 °C 处非零基准 h0/s0 + 显热积分，25 °C 处不为 0；同浓度下取差值计算吸放热与熵变。[/dim]"
+    )
 
 
 def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit: str) -> None:

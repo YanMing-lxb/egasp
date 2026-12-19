@@ -58,8 +58,10 @@ class EGASP:
         """按指定属性名查询；conc 为体积分数（0–1）。
 
         temp_unit="C"（默认，摄氏度）/ "K"（开尔文）指定 temp 的单位。
-        单位: mu 返回 Pa·s，h 返回 J/kg，s 返回 J/(kg·K)。超范围 raise PropertyOutOfRangeError；
-        NaN/Inf raise InvalidInputError。表外/相态无效格返回 NaN。
+        单位: mu 返回 Pa·s，h 返回 J/kg，s 返回 J/(kg·K)。h/s 以 25 °C 处的非零
+        基准 h0/s0（随浓度变化）叠加显热积分，25 °C 处通常不为 0；同一浓度下取差值
+        才有物理意义。超范围 raise PropertyOutOfRangeError；NaN/Inf raise InvalidInputError。
+        表外/相态无效格返回 NaN。
         """
         egp_key = validate_prop_key(egp_key)
         temp_unit = normalize_temp_unit(temp_unit)
@@ -105,7 +107,8 @@ class EGASP:
         """一次性返回 (mass, volume, freezing, boiling, rho, cp, k, mu, h, s)。
 
         ``temp_unit`` 为 "C"（默认）/ "K"，决定温度输入以及冰点/沸点的输出单位。
-        h 的单位为 J/kg，s 的单位为 J/(kg·K)。
+        h 的单位为 J/kg，s 的单位为 J/(kg·K)；二者含 25 °C 处的非零浓度基准 h0/s0，
+        25 °C 处通常不为 0，同一浓度下取差值才有物理意义。
         """
         query_type = normalize_query_type(query_type)
         temp_unit = normalize_temp_unit(temp_unit)

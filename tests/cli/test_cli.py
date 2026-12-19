@@ -69,6 +69,13 @@ def test_cli_single_table_keeps_property_precision(capsys: pytest.CaptureFixture
     assert "0.5273" in out
 
 
+def test_cli_single_table_note_clarifies_nonzero_reference(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["25"]) == 0
+    out = capsys.readouterr().out.replace("\n", "").replace(" ", "")
+    assert "h0/s0" in out
+    assert "不为0" in out
+
+
 def test_cli_multi_temp() -> None:
     rc = main(["10", "20", "30"])
     assert rc == 0

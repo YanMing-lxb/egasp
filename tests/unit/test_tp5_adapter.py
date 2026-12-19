@@ -22,6 +22,22 @@ def test_metadata_and_names():
     assert rt.at(0.5, 25.0)["h"] == pytest.approx(-187512.95765073207)
 
 
+def test_25c_is_integral_origin_not_zero_baseline():
+    """25 °C 是显热积分起点，不是 h/s 零点；h0/s0 随浓度变化且非零。"""
+    rt = TP5Runtime()
+    at25 = rt.at(0.5, 25.0)
+    assert at25["h"] != 0.0 and at25["s"] != 0.0
+    assert at25["h"] == pytest.approx(-187512.95765073207)
+    assert at25["s"] == pytest.approx(-289.31945874135545)
+    w = rt.mass_fraction(0.5)
+    assert _egw_tp5.evaluate("dh", w, 25.0) == 0.0
+    assert _egw_tp5.evaluate("ds", w, 25.0) == 0.0
+    # 同浓度温差得到的显热/熵变与 dh/ds 一致。
+    at80 = rt.at(0.5, 80.0)
+    assert at80["h"] - at25["h"] == pytest.approx(_egw_tp5.evaluate("dh", w, 80.0), rel=1e-6, abs=1e-6)
+    assert at80["s"] - at25["s"] == pytest.approx(_egw_tp5.evaluate("ds", w, 80.0), rel=1e-6, abs=1e-9)
+
+
 def test_mass_volume_roundtrip():
     rt = TP5Runtime()
     assert abs(rt.mass_fraction(0.5) - 0.5272704841435676) < 1e-12
