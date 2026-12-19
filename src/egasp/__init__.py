@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from egasp.compiled import (
     CompiledMixture,
     compile_mixture,
+    compile_sr1_mixture,
     compile_tp5_mixture,
     normalize_dataset,
 )
@@ -21,12 +22,13 @@ from egasp.exceptions import (
     PropertyOutOfRangeError,
     RuntimeDataError,
 )
-from egasp.results import State
+from egasp.results import FBPropsResult, PropsResult, State
 from egasp.version import __version__
 
 if TYPE_CHECKING:
     import numpy as np
 
+    from egasp.data.egw_sr1 import SR1Runtime
     from egasp.data.egw_tp5 import TP5Runtime
 
 
@@ -41,10 +43,11 @@ def prop(
     egp_key: str,
     temp_unit: str = "C",
     *,
+    query_type: str = "volume",
     dataset: str = "tp5",
 ) -> float | np.ndarray:
-    """按物性名查询；等价于 ``EGASP(dataset).prop(temp, conc, egp_key, temp_unit)``。"""
-    return _get_eg(dataset).prop(temp, conc, egp_key, temp_unit)
+    """按物性名查询；等价于 ``EGASP(dataset).prop(temp, conc, egp_key, temp_unit, query_type=query_type)``。"""
+    return _get_eg(dataset).prop(temp, conc, egp_key, temp_unit, query_type=query_type)
 
 
 def props(
@@ -54,19 +57,8 @@ def props(
     temp_unit: str = "C",
     *,
     dataset: str = "tp5",
-) -> tuple[
-    float | None,
-    float | None,
-    float | None,
-    float | None,
-    float,
-    float,
-    float,
-    float,
-    float,
-    float,
-]:
-    """一次性返回 (mass, volume, freezing, boiling, rho, cp, k, mu, h, s)。"""
+) -> PropsResult:
+    """一次性返回 ``PropsResult(mass, volume, freezing, boiling, rho, cp, k, mu, h, s)``。"""
     return _get_eg(dataset).props(query_temp, query_type, query_value, temp_unit)
 
 
@@ -74,10 +66,11 @@ def fb_props(
     query: float,
     query_type: str = "volume",
     *,
+    temp_unit: str = "C",
     dataset: str = "tp5",
-) -> tuple[float | None, float | None, float | None, float | None]:
-    """按浓度查询 (mass, volume, freezing, boiling)。"""
-    return _get_eg(dataset).fb_props(query, query_type)
+) -> FBPropsResult:
+    """按浓度查询 ``FBPropsResult(mass, volume, freezing, boiling)``；``temp_unit`` 决定冰沸点单位。"""
+    return _get_eg(dataset).fb_props(query, query_type, temp_unit=temp_unit)
 
 
 def state(
@@ -124,11 +117,15 @@ def main() -> int:
 
 
 def __getattr__(name: str) -> Any:
-    """延迟导出 ``TP5Runtime``，保持 ``import egasp`` 不加载内嵌模型模块。"""
+    """延迟导出 ``TP5Runtime`` / ``SR1Runtime``，保持 ``import egasp`` 不加载内嵌模型模块。"""
     if name == "TP5Runtime":
         from egasp.data.egw_tp5 import TP5Runtime
 
         return TP5Runtime
+    if name == "SR1Runtime":
+        from egasp.data.egw_sr1 import SR1Runtime
+
+        return SR1Runtime
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -136,13 +133,17 @@ __all__ = [
     "CompiledMixture",
     "EGASP",
     "EGASPError",
+    "FBPropsResult",
     "InvalidInputError",
+    "PropsResult",
     "PropertyOutOfRangeError",
     "RuntimeDataError",
+    "SR1Runtime",
     "State",
     "TP5Runtime",
     "__version__",
     "compile_mixture",
+    "compile_sr1_mixture",
     "compile_tp5_mixture",
     "derived",
     "fb_props",

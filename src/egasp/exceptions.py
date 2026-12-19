@@ -32,7 +32,7 @@ class PropertyOutOfRangeError(EGASPError, ValueError):
 
 
 class InvalidInputError(EGASPError, ValueError):
-    """输入类型或取值非法（例如空字符串、未支持的 mode）。
+    """输入非法：NaN/Inf、未知物性、非法枚举或非标量输入等。
 
     同时继承 ``ValueError`` 以兼容历史上按 ValueError 捕获的调用方。
     """
