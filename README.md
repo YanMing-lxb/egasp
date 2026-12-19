@@ -23,21 +23,24 @@
 要求 CPython 3.15 或更新版本。
 
 ```powershell
-uv add egasp
+uv add egasp              # 标量查询、CLI 与表格桥接（仅标准库依赖）
+uv add "egasp[array]"     # 额外启用数组/批量接口（numpy）
 ```
 
 ```python
-import numpy as np
-from egasp import EGASP, compile_tp5_mixture
-
-cm = compile_tp5_mixture(0.5)  # 体积浓度 50%，摄氏度
-rho = dict(zip(cm.property_names, cm.evaluate(25.0)))["rho"]  # kg/m³，≈ 1064.73
+from egasp import EGASP, compile_tp5_mixture, phase, derived
 
 eg = EGASP()
-eg.prop(25.0, 0.5, "rho")
+eg.prop(25.0, 0.5, "rho")              # 标量快路径，kg/m³ ≈ 1064.73
+eg.state(25.0, "volume", 0.5).rho      # State 结果对象
+phase(25.0, "volume", 0.5)             # 相态：single_phase / phase_invalid
+derived(25.0, "volume", 0.5)["pr"]     # nu / alpha / pr 派生量
+
+cm = compile_tp5_mixture(0.5)    # 体积浓度 50%，摄氏度；数组查询需 numpy
+rho = dict(zip(cm.property_names, cm.evaluate(25.0)))["rho"]
 ```
 
-所有浓度参数统一使用 **0–1 小数分数**（`0.5` 表示 50%）。
+所有浓度参数统一使用 **0–1 小数分数**（`0.5` 表示 50%）。数组/批量查询（`np.ndarray` 输入、`evaluate_many`）需要安装 `egasp[array]`；完整接口见 [API 参考](docs/api_reference.md)，精度边界见 [精度包线](docs/accuracy.md)。
 
 ### 命令行（CLI）
 
@@ -74,6 +77,7 @@ egasp                                        # 不带参数进入交互模式
 
 - [CLI 与 Python 快速入门](docs/quickstart.md)
 - [Python API 参考](docs/api_reference.md)
+- [精度包线](docs/accuracy.md)
 - [Excel / WPS 公式参考](docs/spreadsheet_functions.md)
 
 ## 开发与发布
