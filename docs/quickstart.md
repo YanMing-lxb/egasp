@@ -17,7 +17,7 @@ egasp --help
 egasp --version
 ```
 
-`-qt` 选择 `volume`（默认）或 `mass`，也可写 `v` 或 `m`。`-qv` 使用小数分数，默认 `0.5`。`-u K` 同时指定输入温度和冰点、沸点的输出单位。若用 JSON 对接脚本，顶层带 `schema_version: 1`，`results` 始终是数组（单温度也是单元素数组）；`units` 字段给出各项单位；数值保留双精度原值不做十进制舍入；相态无效或超出物性覆盖范围时对应字段输出 `null`。出错时 stdout 为空、错误写到 stderr 并返回非 0 退出码。
+`-qt` 选择 `volume`（默认）或 `mass`，也可写 `v` 或 `m`。`-qv` 使用小数分数，默认 `0.5`。`-u K` 同时指定输入温度和冰点、沸点的输出单位；省略温度时默认 25 °C（K 模式 298.15 K），与 Excel 一致。若用 JSON 对接脚本，顶层带 `schema_version: 2`，`results` 始终是数组（单温度也是单元素数组），每条记录包含 `temperature`、`phase` 与全部物性；`units` 字段给出各项单位；数值保留双精度原值不做十进制舍入；相态无效或超出物性覆盖范围时对应字段输出 `null`。`--format json` 出错时 stdout 为空，stderr 输出 `{"error":{"code","message"}}`。退出码约定：0 成功、1 输入/范围错误、2 命令行用法错误、3 内部错误、130 中断。交互模式会先询问温度单位（C/K）。
 
 ## Python
 

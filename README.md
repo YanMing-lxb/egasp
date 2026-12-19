@@ -32,15 +32,20 @@ from egasp import EGASP, compile_tp5_mixture, phase, derived
 
 eg = EGASP()
 eg.prop(25.0, 0.5, "rho")              # 标量快路径，kg/m³ ≈ 1064.73
-eg.state(25.0, "volume", 0.5).rho      # State 结果对象
+eg.prop(25.0, 0.5272704841435676, "rho", query_type="mass")  # 也可按质量分数输入
+res = eg.props(25.0, "volume", 0.5)    # PropsResult 命名元组，可解包也可按名访问
+res.rho, res.mass                      # 1064.73 kg/m³，质量分数 ≈ 0.5273
+eg.state(25.0, "volume", 0.5).rho      # State 结果对象（含 phase）
+eg.fb_props(0.5, temp_unit="K")        # 冰点/沸点以 K 返回
 phase(25.0, "volume", 0.5)             # 相态：single_phase / phase_invalid
 derived(25.0, "volume", 0.5)["pr"]     # nu / alpha / pr 派生量
 
-cm = compile_tp5_mixture(0.5)    # 体积浓度 50%，摄氏度；数组查询需 numpy
-rho = dict(zip(cm.property_names, cm.evaluate(25.0)))["rho"]
+cm = compile_tp5_mixture(0.5)          # 体积浓度 50%，摄氏度；可用 temp_unit="K"
+cm.rho(25.0)                           # 标量快速路径
+cm.prop("density", 25.0)               # 支持 density/specific_heat/enthalpy/... 别名
 ```
 
-所有浓度参数统一使用 **0–1 小数分数**（`0.5` 表示 50%）。数组/批量查询（`np.ndarray` 输入、`evaluate_many`）需要安装 `egasp[array]`；完整接口见 [API 参考](docs/api_reference.md)，精度边界见 [精度包线](docs/accuracy.md)。
+所有浓度参数统一使用 **0–1 小数分数**（`0.5` 表示 50%）。`props` / `state` / `fb_props` / `phase` / `derived` 只接受标量输入，传数组会抛出清晰的 `InvalidInputError`；数组/批量查询（`np.ndarray` 输入、`prop()`、`CompiledMixture.evaluate()`/`to_dict()`）需要安装 `egasp[array]`。`dataset="sr1"` 仅在 Python 库 API 中提供；CLI 与 Excel/WPS 加载项固定使用 TP5。完整接口见 [API 参考](docs/api_reference.md)，精度边界见 [精度包线](docs/accuracy.md)。
 
 ### 命令行（CLI）
 

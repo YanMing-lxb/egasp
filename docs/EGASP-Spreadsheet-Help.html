@@ -143,7 +143,7 @@
             <tr><td><code>basis</code></td><td><code>"vf"</code> 表示体积分数（省略或留空时默认，别名 <code>volume</code>、<code>v</code>），<code>"mf"</code> 表示质量分数（别名 <code>mass</code>、<code>m</code>）。</td></tr>
             <tr><td><code>conc</code></td><td>必填，输入小数分数。单元格里的 <code>0.5</code> 和 <code>50%</code> 等价。</td></tr>
             <tr><td><code>temp</code></td><td>可选。所有物性均可省略，缺省按 25 °C 计算（K 模式为 298.15 K）。</td></tr>
-            <tr><td><code>unit</code></td><td><code>"C"</code>（默认）或 <code>"K"</code>。此参数决定输入温度和冰点、沸点的输出单位。</td></tr>
+            <tr><td><code>unit</code></td><td><code>"C"</code>（默认；留空或引用空白单元格同样按 <code>"C"</code>）或 <code>"K"</code>。此参数决定输入温度和冰点、沸点的输出单位。</td></tr>
           </tbody>
         </table></div>
         <p class="note">省略中间参数时保留它两侧的分隔符。<code>=EGASP("tb","vf",0.5,,"K")</code> 中的 <code>,,</code> 略过温度，返回 <strong>380.79 K</strong>。如果软件使用分号分隔参数，写成 <code>=EGASP("tb";"vf";0.5;;"K")</code>，数值的小数点按软件的区域设置输入。</p>
@@ -201,9 +201,9 @@
           <thead><tr><th scope="col">错误</th><th scope="col">先检查什么</th></tr></thead>
           <tbody>
             <tr><td><code>#NAME?</code></td><td>核对函数名，确认已启用 <code>EGASP.xlam</code> 且宿主允许加载项的 VBA 运行。加载项需要 x64 Excel 或支持 VBA 的 x64 WPS 表格。</td></tr>
-            <tr><td><code>#VALUE!</code></td><td>核对物性代码、浓度基准、温度单位、必填参数和单元格值。</td></tr>
-            <tr><td><code>#NUM!</code></td><td>浓度或温度超出相应物性的数据范围。50% 应输入 <code>0.5</code> 或 <code>50%</code>。</td></tr>
-            <tr><td><code>#N/A</code></td><td>该工况下模型没有可用数据，例如相态无效（冻结/沸腾）或超出对应物性的覆盖范围。</td></tr>
+            <tr><td><code>#VALUE!</code></td><td>核对物性代码、浓度基准、温度单位、必填参数和单元格值（含是否为空、非数字或 NaN/Inf）；加载项内部故障也会返回此错误。</td></tr>
+            <tr><td><code>#NUM!</code></td><td>浓度或热物性的温度超出相应数据范围（<code>tf</code>/<code>tb</code>/<code>mf</code>/<code>vf</code> 忽略温度，不校验温度范围）。50% 应输入 <code>0.5</code> 或 <code>50%</code>。</td></tr>
+            <tr><td><code>#N/A</code></td><td>该工况下模型没有可用数据，例如相态无效（冻结/沸腾）、无相界数据或超出对应物性的覆盖范围。</td></tr>
           </tbody>
         </table></div>
         <p class="note">EGASP 表格加载项使用内嵌连续系数模型：六项基础物性的标称温区为 −50 至 125 °C（223.15 至 398.15 K），浓度 0–100 vol%；实际可用范围随物性和浓度变化，覆盖外返回 <code>#N/A</code>。冰点、沸点和浓度换算同样由内嵌模型计算，覆盖 0–100 vol%。</p>
@@ -239,7 +239,7 @@
             <tr><td><code>basis</code></td><td><code>"vf"</code> for volume fraction (default when omitted or blank; aliases <code>volume</code>, <code>v</code>) or <code>"mf"</code> for mass fraction (aliases <code>mass</code>, <code>m</code>).</td></tr>
             <tr><td><code>conc</code></td><td>Required. A fractional concentration. Enter <code>0.5</code> or <code>50%</code> for the same value.</td></tr>
             <tr><td><code>temp</code></td><td>Optional. Available for every property; when omitted it defaults to 25 °C (298.15 K in K mode).</td></tr>
-            <tr><td><code>unit</code></td><td><code>"C"</code> (default) or <code>"K"</code>, for the input temperature and for freezing and boiling point results.</td></tr>
+            <tr><td><code>unit</code></td><td><code>"C"</code> (default; blank or a reference to an empty cell is also treated as <code>"C"</code>) or <code>"K"</code>, for the input temperature and for freezing and boiling point results.</td></tr>
           </tbody>
         </table></div>
         <p class="note">Keep both separators when skipping a middle argument. In <code>=EGASP("tb","vf",0.5,,"K")</code>, <code>,,</code> skips the temperature argument and the result is <strong>380.79 K</strong>. If your app uses semicolons, use <code>=EGASP("tb";"vf";0.5;;"K")</code> and enter numbers with your locale’s decimal mark.</p>
@@ -297,9 +297,9 @@
           <thead><tr><th scope="col">Error</th><th scope="col">What to check</th></tr></thead>
           <tbody>
             <tr><td><code>#NAME?</code></td><td>Check the function name, enable <code>EGASP.xlam</code>, and verify that the spreadsheet app allows its VBA code to run. The add-in requires x64 Excel or x64 WPS Spreadsheet with VBA support.</td></tr>
-            <tr><td><code>#VALUE!</code></td><td>Check the property code, basis, unit, required arguments, and referenced cell values.</td></tr>
-            <tr><td><code>#NUM!</code></td><td>Concentration or temperature falls outside the applicable data range. Enter 50% as <code>0.5</code> or <code>50%</code>.</td></tr>
-            <tr><td><code>#N/A</code></td><td>The model has no data for the requested conditions, such as an invalid phase state (frozen/boiling) or a point outside the property's coverage.</td></tr>
+            <tr><td><code>#VALUE!</code></td><td>Check the property code, basis, unit, required arguments, and referenced cell values (including blank, non-numeric, or NaN/Inf); an internal add-in failure also surfaces as this error.</td></tr>
+            <tr><td><code>#NUM!</code></td><td>Concentration or a thermal property's temperature falls outside the applicable data range (<code>tf</code>/<code>tb</code>/<code>mf</code>/<code>vf</code> ignore temperature and do not range-check it). Enter 50% as <code>0.5</code> or <code>50%</code>.</td></tr>
+            <tr><td><code>#N/A</code></td><td>The model has no data for the requested conditions, such as an invalid phase state (frozen/boiling), missing phase-boundary data, or a point outside the property's coverage.</td></tr>
           </tbody>
         </table></div>
         <p class="note">The EGASP add-in uses embedded continuous coefficient models: the six base properties have a nominal range of −50 to 125 °C (223.15 to 398.15 K) and 0–100 vol%; the usable range varies by property and concentration, and out-of-coverage points return <code>#N/A</code>. Freezing point, boiling point, and concentration conversions are also computed by the embedded models over 0–100 vol%.</p>
