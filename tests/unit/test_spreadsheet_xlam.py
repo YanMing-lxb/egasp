@@ -160,6 +160,17 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
             "SetButtonEnabled",
             "HandleShortcutKey",
             "txtConc_KeyDown",
+            "cboUnitSys_KeyDown",
+            "cboGroup_KeyDown",
+            "cboBasis_KeyDown",
+            "chkCellBasis_KeyDown",
+            "cboUnit_KeyDown",
+            "chkAbsolute_KeyDown",
+            "cboLayout_KeyDown",
+            "chkIncludeHeader_KeyDown",
+            "chkKeepOpen_KeyDown",
+            "chkProp0_KeyDown",
+            "chkProp9_KeyDown",
             "UpdatePropertyCards",
             "ResultUnitFromInputs",
             "ApplyResizableFrame",
@@ -200,6 +211,9 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         for button_name in xlam.BUTTON_NAMES:
             assert f"SyncButtonPair {button_name}, {button_name}Text" in code
         assert 'container.Controls(controlName & "Text")' not in code
+        assert 'Controls(btn.Name & "Text")' not in code
+        assert "SetButtonEnabled btnPickTemp, btnPickTempText, needTemp" in code
+        assert "SetButtonEnabled btnPickBasis, btnPickBasisText, useCell" in code
         # 展开单元格引用时应隐藏基准下拉框，避免禁用按钮和引用输入框同时出现。
         assert "cboBasis.Visible = Not expanded" in code
         # 不要用 Array(Me, ...) 包裹窗体自身与 Frame 控件再遍历；Excel 运行时会跳过整个循环，

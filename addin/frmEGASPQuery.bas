@@ -1066,12 +1066,12 @@ Private Sub UpdateControls()
     needUnit = SelectionNeedsUnit()
     batch = (SelectedCount() >= 2)
     txtTemp.Enabled = needTemp
-    SetButtonEnabled btnPickTemp, needTemp
+    SetButtonEnabled btnPickTemp, btnPickTempText, needTemp
     cboUnit.Enabled = needUnit And Not UnitSystemTempFixed()
     useCell = (chkCellBasis.Value = True)
     cboBasis.Enabled = Not useCell
     txtBasis.Enabled = useCell
-    SetButtonEnabled btnPickBasis, useCell
+    SetButtonEnabled btnPickBasis, btnPickBasisText, useCell
     cboLayout.Enabled = batch
     chkIncludeHeader.Enabled = batch
     LayoutInputRows
@@ -2331,11 +2331,9 @@ Private Sub SyncButtonLabels()
     SyncButtonPair btnInsert, btnInsertText
 End Sub
 
-Private Sub SetButtonEnabled(ByVal btn As Object, ByVal isEnabled As Boolean)
-    Dim textCtrl As Object
+Private Sub SetButtonEnabled(ByVal btn As Object, ByVal textCtrl As Object, ByVal isEnabled As Boolean)
     On Error Resume Next
     btn.Enabled = isEnabled
-    Set textCtrl = fraInput.Controls(btn.Name & "Text")
     If Not textCtrl Is Nothing Then
         textCtrl.Enabled = isEnabled
         If isEnabled Then
@@ -3219,6 +3217,82 @@ Private Sub txtTemp_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift 
 End Sub
 
 Private Sub txtTarget_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub cboUnitSys_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub cboGroup_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub cboBasis_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkCellBasis_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub cboUnit_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkAbsolute_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub cboLayout_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkIncludeHeader_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkKeepOpen_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkProp0_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkProp1_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkProp2_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkProp3_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkProp4_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkProp5_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkProp6_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkProp7_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkProp8_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub chkProp9_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
     HandleShortcutKey KeyCode, Shift
 End Sub
 
