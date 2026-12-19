@@ -21,7 +21,6 @@ keywords = ["ethylene glycol", "thermophysical properties", "aqueous solutions"]
 dependencies = [
     "rich>=15.0.0",
     "rich_argparse>=1.8.0",
-    "numpy>=2.5.5",
 ]
 
 readme = "README.md"
@@ -46,6 +45,13 @@ Documentation = "https://github.com/YanMing-lxb/egasp/blob/main/docs/quickstart.
 Changelog = "https://github.com/YanMing-lxb/egasp/blob/main/CHANGELOG.md"
 "Bug Tracker" = "https://github.com/YanMing-lxb/egasp/issues"
 
+[project.optional-dependencies]
+# 数组/批量查询接口（np.ndarray 温度、evaluate 等）需要 numpy；
+# 标量查询、CLI 与表格桥接只用标准库，不拉 numpy。
+array = [
+    "numpy>=2.5.5",
+]
+
 [project.scripts]
 egasp = "egasp:main"
 
@@ -69,6 +75,7 @@ namespaces = false
 # 运行期只使用内嵌系数模块；历史数据包保留在源码树供回归/溯源，不打入分发包。
 "egasp" = [
     "data/egasp.ico",
+    "py.typed",
 ]
 
 [dependency-groups]

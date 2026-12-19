@@ -1,10 +1,12 @@
-"""egasp 库级入口 — 轻量，仅导入 numpy/data/core/compiled。
+"""egasp 库级入口 — 轻量；不 eager 导入 numpy / rich。
 
 CLI 入口通过 ``python -m egasp`` 触发（即 ``__main__.py``），不在本文件 eager 导入。
 """
 
+from __future__ import annotations
+
 from functools import lru_cache
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from egasp.compiled import (
     CompiledMixture,
@@ -13,14 +15,19 @@ from egasp.compiled import (
     normalize_dataset,
 )
 from egasp.core import EGASP
-from egasp.data.egw_tp5 import TP5Runtime
 from egasp.exceptions import (
     EGASPError,
     InvalidInputError,
     PropertyOutOfRangeError,
     RuntimeDataError,
 )
+from egasp.results import State
 from egasp.version import __version__
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from egasp.data.egw_tp5 import TP5Runtime
 
 
 @lru_cache(maxsize=2)
@@ -28,16 +35,85 @@ def _get_eg(dataset: str = "tp5") -> EGASP:
     return EGASP(normalize_dataset(dataset))
 
 
-def prop(*args: Any, dataset: str = "tp5", **kwargs: Any) -> Any:
-    return _get_eg(dataset).prop(*args, **kwargs)
+def prop(
+    temp: float | np.ndarray,
+    conc: float,
+    egp_key: str,
+    temp_unit: str = "C",
+    *,
+    dataset: str = "tp5",
+) -> float | np.ndarray:
+    """按物性名查询；等价于 ``EGASP(dataset).prop(temp, conc, egp_key, temp_unit)``。"""
+    return _get_eg(dataset).prop(temp, conc, egp_key, temp_unit)
 
 
-def props(*args: Any, dataset: str = "tp5", **kwargs: Any) -> Any:
-    return _get_eg(dataset).props(*args, **kwargs)
+def props(
+    query_temp: float,
+    query_type: str = "volume",
+    query_value: float = 0.5,
+    temp_unit: str = "C",
+    *,
+    dataset: str = "tp5",
+) -> tuple[
+    float | None,
+    float | None,
+    float | None,
+    float | None,
+    float,
+    float,
+    float,
+    float,
+    float,
+    float,
+]:
+    """一次性返回 (mass, volume, freezing, boiling, rho, cp, k, mu, h, s)。"""
+    return _get_eg(dataset).props(query_temp, query_type, query_value, temp_unit)
 
 
-def fb_props(*args: Any, dataset: str = "tp5", **kwargs: Any) -> Any:
-    return _get_eg(dataset).fb_props(*args, **kwargs)
+def fb_props(
+    query: float,
+    query_type: str = "volume",
+    *,
+    dataset: str = "tp5",
+) -> tuple[float | None, float | None, float | None, float | None]:
+    """按浓度查询 (mass, volume, freezing, boiling)。"""
+    return _get_eg(dataset).fb_props(query, query_type)
+
+
+def state(
+    query_temp: float,
+    query_type: str = "volume",
+    query_value: float = 0.5,
+    temp_unit: str = "C",
+    *,
+    dataset: str = "tp5",
+) -> State:
+    """返回命名结果对象 ``State``。"""
+    return _get_eg(dataset).state(query_temp, query_type, query_value, temp_unit)
+
+
+def phase(
+    query_temp: float,
+    query_type: str = "volume",
+    query_value: float = 0.5,
+    temp_unit: str = "C",
+    *,
+    dataset: str = "tp5",
+) -> str:
+    """返回 ``single_phase`` / ``phase_invalid``。"""
+    return _get_eg(dataset).phase(query_temp, query_type, query_value, temp_unit)
+
+
+def derived(
+    query_temp: float,
+    query_type: str = "volume",
+    query_value: float = 0.5,
+    temp_unit: str = "C",
+    *,
+    dataset: str = "tp5",
+) -> dict[str, float]:
+    """按定义返回派生量 ``nu`` / ``alpha`` / ``pr``。"""
+    return _get_eg(dataset).derived(query_temp, query_type, query_value, temp_unit)
 
 
 def main() -> int:
@@ -47,6 +123,15 @@ def main() -> int:
     return _cli_main()
 
 
+def __getattr__(name: str) -> Any:
+    """延迟导出 ``TP5Runtime``，保持 ``import egasp`` 不加载内嵌模型模块。"""
+    if name == "TP5Runtime":
+        from egasp.data.egw_tp5 import TP5Runtime
+
+        return TP5Runtime
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "CompiledMixture",
     "EGASP",
@@ -54,12 +139,16 @@ __all__ = [
     "InvalidInputError",
     "PropertyOutOfRangeError",
     "RuntimeDataError",
+    "State",
     "TP5Runtime",
     "__version__",
     "compile_mixture",
     "compile_tp5_mixture",
+    "derived",
     "fb_props",
     "main",
+    "phase",
     "prop",
     "props",
+    "state",
 ]

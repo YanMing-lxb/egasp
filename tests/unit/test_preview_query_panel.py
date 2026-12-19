@@ -4,6 +4,8 @@ import json
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
+import pytest
+
 spec = spec_from_file_location(
     "preview_query_panel",
     Path(__file__).resolve().parents[2] / "tools/build/preview_query_panel.py",
@@ -24,7 +26,7 @@ def test_preview_data_contains_entropy_and_grid():
     assert len(data["properties"]["s"]) == 21
     assert len(data["properties"]["s"][0]) == 176
     # 50 vol%、25 °C 下的比熵（内嵌模型当前标定值）
-    assert data["properties"]["s"][10][75] == -289.3190911006973
+    assert data["properties"]["s"][10][75] == pytest.approx(-289.31945874135545, rel=1e-12)
 
 
 def test_preview_build_writes_self_contained_html(tmp_path):
@@ -60,7 +62,7 @@ def test_preview_embeds_data_as_valid_json(tmp_path, capsys):
     data_start = html.index(prefix) + len(prefix)
     data_end = html.index(";\nconst VERSION", data_start)
     payload = json.loads(html[data_start:data_end])
-    assert payload["properties"]["rho"][10][75] == 1064.7333959645464
+    assert payload["properties"]["rho"][10][75] == pytest.approx(1064.7333959645464, rel=1e-12)
 
 
 def test_makefile_exposes_preview_target():

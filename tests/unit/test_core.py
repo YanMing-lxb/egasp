@@ -70,12 +70,12 @@ def test_props_baseline_25c_50vol() -> None:
     assert boiling == pytest.approx(107.636)
     assert rho == pytest.approx(1064.7333959645464)
     assert cp == pytest.approx(3368.830673953867)
-    assert k == pytest.approx(0.3849307978678482)
+    assert k == pytest.approx(0.3846166045226446)
     assert mu == pytest.approx(0.0034544592237238047)
     # 总表 h 为 T0=25 °C 离线绝对基准 h0 + 显热 + 离线校正；回归锁定值（非独立物理验证）。
-    assert h == pytest.approx(-187512.9588412971)
+    assert h == pytest.approx(-187512.95765073207)
     # s 以 25 °C 离线绝对基准 s0 为零点；回归锁定值（非独立物理验证）。
-    assert s == pytest.approx(-289.3190911006973)
+    assert s == pytest.approx(-289.31945874135545)
 
 
 def test_fb_props_mass_non_finite_volume_raises(monkeypatch: pytest.MonkeyPatch) -> None:

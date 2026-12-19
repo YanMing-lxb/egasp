@@ -61,7 +61,7 @@ def test_release_rejects_wrong_tag(staged, monkeypatch, capsys):
             "--records",
             str(records),
             "--tag",
-            "v0.3.5",
+            "v0.9.9",
         ],
     )
     assert manifest.main() == 1

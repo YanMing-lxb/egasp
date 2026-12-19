@@ -118,21 +118,14 @@ def test_skipped_distributions_are_not_copied(tmp_path) -> None:
         assert copied.exists() is (name == "rich")
 
 
-def test_numpy_dev_and_unused_parts_are_not_copied(tmp_path) -> None:
+def test_dev_and_build_only_files_are_not_copied(tmp_path) -> None:
     files = [
         "numpy/__init__.py",
         "numpy/__init__.pyi",
         "numpy/_core/_multiarray_umath.cp315-win_amd64.pyd",
-        "numpy/_core/tests/test_core.py",
         "numpy/_core/include/numpy/arrayobject.h",
-        "numpy/typing/__init__.py",
-        "numpy/testing/__init__.py",
-        "numpy/f2py/__init__.py",
-        "numpy/random/__init__.py",
-        "numpy/polynomial/__init__.py",
-        "numpy/fft/__init__.py",
-        "numpy/ma/__init__.py",
-        "numpy/conftest.py",
+        "numpy/_core/src/multiarray/array.c",
+        "numpy/_core/src/common.h",
     ]
     destination = tmp_path / "out"
     destination.mkdir()

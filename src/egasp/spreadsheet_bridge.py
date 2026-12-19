@@ -47,8 +47,7 @@ def evaluate_property(
             fraction = volume
         validate_concentration(fraction)
         mixture = compile_tp5_mixture(fraction)
-        values = dict(zip(mixture.property_names, mixture.evaluate(temperature - offset), strict=False))
-        value = float(values[_THERMAL_BY_ID[prop]])
+        value = float(mixture.prop(_THERMAL_BY_ID[prop], temperature - offset))
         return (SUCCESS, value) if isfinite(value) else (NOT_AVAILABLE, None)
     except InvalidInputError:
         return INVALID_ARGUMENT, None

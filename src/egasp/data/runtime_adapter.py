@@ -1,21 +1,28 @@
 """内嵌系数模型的共享适配层。
 
 具体模型子类只配置内嵌模型模块与标签；浓度换算、输入校验、相界查询
-与批量求值统一收敛到这里。模型以质量分数与温度为原生坐标，适配层对外
+与求值统一收敛到这里。模型以质量分数与温度为原生坐标，适配层对外
 暴露 0–1 体积分数入口。
+
+标量路径（``at`` / ``prop_scalar`` / ``props_scalar`` / ``phase_limits`` /
+``mass_fraction`` / ``volume_fraction``）只用 Python 标准库，不导入 numpy；
+数组与批量路径（``at_many``）才按需加载 numpy。
 """
 
 from __future__ import annotations
 
+import bisect
 import math
+from numbers import Real
 from types import ModuleType
-from typing import Any, ClassVar, Final
-
-import numpy as np
+from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 from egasp.data import _runtime_core as core
-from egasp.exceptions import InvalidInputError, RuntimeDataError
+from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError, RuntimeDataError
 from egasp.validate import TEMP_MAX, TEMP_MIN, check_finite
+
+if TYPE_CHECKING:
+    import numpy as np
 
 PROPERTY_NAMES: Final[tuple[str, ...]] = ("rho", "mu", "cp", "k", "h", "s")
 
@@ -24,6 +31,21 @@ _T0_C = 25.0
 _REF_TOL = 1.0
 _VOL_MIN = 0.0
 _VOL_MAX = 1.0
+_NUMPY_HINT = "egasp 的数组/批量接口需要 numpy：请安装 egasp[array] 或 numpy"
+
+
+def _is_scalar_real(value: object) -> bool:
+    """普通实数（int/float/numpy 标量）算标量；bool 与数组不算。"""
+    return isinstance(value, Real) and not isinstance(value, bool)
+
+
+def require_numpy() -> Any:
+    """按需导入 numpy；缺失时给出明确的安装提示。"""
+    try:
+        import numpy as np
+    except Exception as exc:  # pragma: no cover - 取决于运行环境
+        raise ImportError(_NUMPY_HINT) from exc
+    return np
 
 
 def _finite_metadata_number(value: object, name: str, label: str) -> float:
@@ -36,22 +58,37 @@ def _finite_metadata_number(value: object, name: str, label: str) -> float:
     return number
 
 
-def _fraction_array(value: float | np.ndarray, *, name: str, upper: float) -> np.ndarray:
+def _fraction_array(np: Any, value: object, *, name: str, upper: float) -> Any:
     """把公开浓度入口统一成有限、在 [0, upper] 内的 float64 数组。"""
     arr = np.asarray(value, dtype=np.float64)
     if not np.all(np.isfinite(arr)):
         raise InvalidInputError(f"{name}必须是有限数值，得到 {value!r}")
     if np.any(arr < 0.0) or np.any(arr > upper):
-        raise ValueError(f"{name} {value!r} outside [0, {upper}]")
+        raise PropertyOutOfRangeError(float(np.min(arr) if np.any(arr < 0.0) else np.max(arr)), 0.0, upper, param=name)
     return arr
+
+
+def _interp_scalar(x: float, xs: tuple[float, ...], ys: tuple[float, ...]) -> float:
+    """纯 Python 分段线性插值；与 numpy.interp 一致地传播 NaN 锚点。"""
+    if x <= xs[0]:
+        return ys[0]
+    if x >= xs[-1]:
+        return ys[-1]
+    i = bisect.bisect_left(xs, x)
+    if xs[i] == x:
+        return ys[i]
+    x0, x1 = xs[i - 1], xs[i]
+    y0, y1 = ys[i - 1], ys[i]
+    if math.isnan(y0) or math.isnan(y1):
+        return float("nan")
+    return y0 + (x - x0) / (x1 - x0) * (y1 - y0)
 
 
 class RuntimeAdapter:
     """内嵌系数模型的只读适配层，由具体数据源子类绑定模型模块。
 
-    异常口径（适配层）：NaN/Inf 输入抛 ``InvalidInputError``；有限值越界抛
-    裸 ``ValueError``。上层 ``EGASP`` / CLI 入口把越界归一为
-    ``PropertyOutOfRangeError``，两层不要混作同一类型捕获。
+    异常口径（适配层）：NaN/Inf 或非法输入抛 ``InvalidInputError``；有限值越界抛
+    ``PropertyOutOfRangeError``（同时是 ``ValueError`` 与 ``EGASPError`` 子类）。
     """
 
     _MODEL_MODULE: ClassVar[ModuleType | None] = None
@@ -93,25 +130,25 @@ class RuntimeAdapter:
         if not isinstance(surface, dict):
             raise ValueError("metadata.phase_surface must be a mapping")
         try:
-            self.vol_pct = np.asarray(surface["vol_pct"], dtype=np.float64)
-            self.mass_pct = np.asarray(surface["mass_pct"], dtype=np.float64)
-            self.freezing_c = self._surface_values(surface["freezing_c"])
-            self.boiling_c = self._surface_values(surface["boiling_c"])
-        except (KeyError, TypeError) as exc:
+            self.vol_pct = self._surface_values(surface["vol_pct"], allow_none=False)
+            self.mass_pct = self._surface_values(surface["mass_pct"], allow_none=False)
+            self.freezing_c = self._surface_values(surface["freezing_c"], allow_none=True)
+            self.boiling_c = self._surface_values(surface["boiling_c"], allow_none=True)
+        except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("metadata.phase_surface missing vol_pct/mass_pct/freezing_c/boiling_c") from exc
         n_vol = len(self.vol_pct)
         if n_vol < 2:
             raise ValueError("phase_surface requires at least two anchors")
-        for name, arr in (
+        for name, values in (
             ("mass_pct", self.mass_pct),
             ("freezing_c", self.freezing_c),
             ("boiling_c", self.boiling_c),
         ):
-            if arr.shape != (n_vol,):
+            if len(values) != n_vol:
                 raise ValueError(f"phase_surface.{name} shape mismatch")
-        if not np.all(np.isfinite(self.vol_pct)) or not np.all(np.isfinite(self.mass_pct)):
+        if not all(math.isfinite(v) for v in self.vol_pct) or not all(math.isfinite(v) for v in self.mass_pct):
             raise ValueError("phase_surface concentration anchors must be finite")
-        if not np.all(np.diff(self.vol_pct) > 0):
+        if any(right <= left for left, right in zip(self.vol_pct, self.vol_pct[1:], strict=False)):
             raise ValueError("phase_surface.vol_pct must be strictly increasing")
 
         self.rho_w20, self.rho_eg20 = self._composition(model)
@@ -123,9 +160,17 @@ class RuntimeAdapter:
             raise ValueError(f"{self._LABEL} requires s_reference_c = {_T0_C}")
 
     @staticmethod
-    def _surface_values(values: Any) -> np.ndarray:
-        """phase_surface 数组允许 null 锚点，统一转成 NaN 的 float64 数组。"""
-        return np.asarray([np.nan if v is None else float(v) for v in values], dtype=np.float64)
+    def _surface_values(values: Any, *, allow_none: bool) -> tuple[float, ...]:
+        """phase_surface 数组统一成 float 元组；允许 null 锚点（转 NaN）。"""
+        out: list[float] = []
+        for value in values:
+            if value is None:
+                if not allow_none:
+                    raise ValueError("phase_surface anchor must not be null")
+                out.append(float("nan"))
+            else:
+                out.append(float(value))
+        return tuple(out)
 
     def _composition(self, model: dict[str, Any]) -> tuple[float, float]:
         composition = model.get("composition")
@@ -143,15 +188,36 @@ class RuntimeAdapter:
     # -- 浓度换算 ---------------------------------------------------------
     def mass_fraction(self, volume_fraction: float | np.ndarray) -> float | np.ndarray:
         """体积分数（0–1）→ 质量分数（0–1）。"""
-        phi = _fraction_array(volume_fraction, name="体积分数", upper=1.0)
+        if _is_scalar_real(volume_fraction):
+            phi = self._fraction_scalar(volume_fraction, name="体积分数", upper=1.0)
+            return float(core.mass_fraction(phi, self.rho_w20, self.rho_eg20))
+        if isinstance(volume_fraction, (str, bytes)) or volume_fraction is None:
+            raise InvalidInputError(f"体积分数必须是有限数值，得到 {volume_fraction!r}")
+        np = require_numpy()
+        phi = _fraction_array(np, volume_fraction, name="体积分数", upper=1.0)
         mass = core.mass_fraction(phi, self.rho_w20, self.rho_eg20)
-        return float(mass) if np.ndim(mass) == 0 else mass
+        return float(mass) if getattr(mass, "ndim", 0) == 0 else mass
 
     def volume_fraction(self, mass: float | np.ndarray) -> float | np.ndarray:
         """质量分数（0–1）→ 体积分数（0–1）。"""
-        m = _fraction_array(mass, name="质量分数", upper=1.0)
+        if _is_scalar_real(mass):
+            m = self._fraction_scalar(mass, name="质量分数", upper=1.0)
+            return float(core.volume_fraction(m, self.rho_w20, self.rho_eg20)) / 100.0
+        if isinstance(mass, (str, bytes)) or mass is None:
+            raise InvalidInputError(f"质量分数必须是有限数值，得到 {mass!r}")
+        np = require_numpy()
+        m = _fraction_array(np, mass, name="质量分数", upper=1.0)
         volume = core.volume_fraction(m, self.rho_w20, self.rho_eg20) / 100.0
-        return float(volume) if np.ndim(volume) == 0 else volume
+        return float(volume) if getattr(volume, "ndim", 0) == 0 else volume
+
+    @staticmethod
+    def _fraction_scalar(value: float, *, name: str, upper: float) -> float:
+        number = float(value)
+        if not math.isfinite(number):
+            raise InvalidInputError(f"{name}必须是有限数值，得到 {value!r}")
+        if number < 0.0 or number > upper:
+            raise PropertyOutOfRangeError(number, 0.0, upper, param=name)
+        return number
 
     # -- 输入校验 ---------------------------------------------------------
     def _require_property(self, name: str) -> None:
@@ -162,14 +228,14 @@ class RuntimeAdapter:
     def _validate_vol(volume_fraction: float) -> float:
         value = float(check_finite(volume_fraction, param="体积分数"))
         if value < _VOL_MIN or value > _VOL_MAX:
-            raise ValueError(f"volume_fraction {value} outside [{_VOL_MIN}, {_VOL_MAX}]")
+            raise PropertyOutOfRangeError(value, _VOL_MIN, _VOL_MAX, param="体积分数")
         return value
 
     @staticmethod
     def _validate_temp(value: float) -> float:
         temp = float(check_finite(value, param="温度"))
         if temp < TEMP_MIN or temp > TEMP_MAX:
-            raise ValueError(f"T {temp} outside [{TEMP_MIN}, {TEMP_MAX}]")
+            raise PropertyOutOfRangeError(temp, TEMP_MIN, TEMP_MAX, param="温度")
         return temp
 
     # -- 相界与求值 -------------------------------------------------------
@@ -177,8 +243,8 @@ class RuntimeAdapter:
         """任意体积分数的物理冻点 / 沸点（线性插值相界锚点，缺测锚点返回 NaN）。"""
         value = self._validate_vol(volume_fraction) * 100.0
         return (
-            float(np.interp(value, self.vol_pct, self.freezing_c)),
-            float(np.interp(value, self.vol_pct, self.boiling_c)),
+            _interp_scalar(value, self.vol_pct, self.freezing_c),
+            _interp_scalar(value, self.vol_pct, self.boiling_c),
         )
 
     def phase(self, volume_fraction: float, T: float) -> str:
@@ -191,13 +257,29 @@ class RuntimeAdapter:
             return "phase_invalid"
         return "single_phase"
 
+    def prop_scalar(self, name: str, volume_fraction: float, T: float) -> float:
+        """标量快速路径：单点单个物性；相态无效或覆盖外返回 NaN。"""
+        self._require_property(name)
+        volume = self._validate_vol(volume_fraction)
+        temp = self._validate_temp(T)
+        mass = float(core.mass_fraction(volume, self.rho_w20, self.rho_eg20))
+        return float(self._MODEL_MODULE.evaluate(name, mass, temp))
+
+    def props_scalar(self, volume_fraction: float, T: float) -> dict[str, float]:
+        """标量快速路径：单点六物性；相态无效或覆盖外返回 NaN。"""
+        volume = self._validate_vol(volume_fraction)
+        temp = self._validate_temp(T)
+        mass = float(core.mass_fraction(volume, self.rho_w20, self.rho_eg20))
+        values = self._MODEL_MODULE.evaluate_props(mass, temp)
+        return {name: float(values[name]) for name in self.property_names}
+
     def at(self, volume_fraction: float, T: float) -> dict[str, float]:
         """任意体积分数的六物性；相态无效或覆盖外返回 NaN。"""
-        values = self.at_many(volume_fraction, np.array([T], dtype=np.float64))
-        return {name: float(values[name][0]) for name in self.property_names}
+        return self.props_scalar(volume_fraction, T)
 
     def at_many(self, volume_fraction: float, T: np.ndarray | float) -> dict[str, np.ndarray]:
         """任意体积分数、批量温度的六物性；返回 dict[str, ndarray]。"""
+        np = require_numpy()
         volume = self._validate_vol(volume_fraction)
         temp = np.asarray(T, dtype=np.float64)
         if temp.ndim > 1:
@@ -206,7 +288,8 @@ class RuntimeAdapter:
         if not np.all(np.isfinite(temp)):
             raise InvalidInputError("温度数组中包含 NaN/Inf")
         if temp.size and (temp.min() < TEMP_MIN or temp.max() > TEMP_MAX):
-            raise ValueError(f"T outside [{TEMP_MIN}, {TEMP_MAX}]")
-        mass = float(self.mass_fraction(volume))
+            outlier = float(temp.min() if temp.min() < TEMP_MIN else temp.max())
+            raise PropertyOutOfRangeError(outlier, TEMP_MIN, TEMP_MAX, param="温度")
+        mass = float(core.mass_fraction(volume, self.rho_w20, self.rho_eg20))
         values = self._MODEL_MODULE.evaluate_all_many(mass, temp)
         return {name: np.asarray(values[name], dtype=np.float64) for name in self.property_names}

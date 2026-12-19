@@ -57,10 +57,10 @@ def test_mass_conversion_in_domain_accepted():
 
 
 def test_reference_density_and_temperature_precision():
-    assert evaluate_property(1, 1, 0.5, 25, 1) == (SUCCESS, _value(0.5, "rho", 25))
+    assert evaluate_property(1, 1, 0.5, 25, 1) == (SUCCESS, pytest.approx(_value(0.5, "rho", 25), rel=1e-12))
     status, value = evaluate_property(1, 1, 0.5, 25.0000001, 1)
     assert status == SUCCESS
-    assert value == _value(0.5, "rho", 25.0000001)
+    assert value == pytest.approx(_value(0.5, "rho", 25.0000001), rel=1e-12)
     assert value != _value(0.5, "rho", 25)
     status, value = evaluate_property(1, 1, 0.5, 25.001, 1)
     assert status == SUCCESS
@@ -93,10 +93,10 @@ def test_all_properties_against_python(kind, fraction, temperature, unit, offset
 def test_property_ranges_and_invalid_property_number():
     assert evaluate_property(1, 1, 0.8, -30, 1)[0] == SUCCESS
     assert evaluate_property(1, 1, 0.8, 238.15, 2)[0] == SUCCESS
-    assert evaluate_property(4, 1, 0.8, -30, 1) == (SUCCESS, _value(0.8, "k", -30))
+    assert evaluate_property(4, 1, 0.8, -30, 1) == (SUCCESS, pytest.approx(_value(0.8, "k", -30), rel=1e-12))
     assert evaluate_property(6, 1, 0.5, 187.15, 2)[0] == OUT_OF_RANGE
-    assert evaluate_property(10, 1, 0.5, 25, 1) == (SUCCESS, _value(0.5, "s", 25))
-    assert evaluate_property(10, 2, 0.5272704841435676, 25, 1)[1] == pytest.approx(-289.3190911006973)
+    assert evaluate_property(10, 1, 0.5, 25, 1) == (SUCCESS, pytest.approx(_value(0.5, "s", 25), rel=1e-12))
+    assert evaluate_property(10, 2, 0.5272704841435676, 25, 1)[1] == pytest.approx(-289.31945874135545)
     assert evaluate_property(11, 1, 0.5, 25, 1) == (INVALID_ARGUMENT, None)
     assert evaluate_property(1, 1, 0.5, 25, 0) == (INVALID_ARGUMENT, None)
 

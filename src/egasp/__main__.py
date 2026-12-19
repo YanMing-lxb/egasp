@@ -1,23 +1,19 @@
-"""命令行入口，支持交互式和非交互式查询。"""
+"""命令行入口，支持交互式和非交互式查询。
+
+rich（表格/颜色/交互提示）与 logging 都按需延迟导入：非交互 JSON 查询与标量
+计算路径不加载 rich。
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
-import logging
 import math
 import sys
 from typing import Any
 
-from rich import box
-from rich.console import Console
-from rich.prompt import Prompt
-from rich.table import Table
-from rich_argparse import RawDescriptionRichHelpFormatter
-
 from egasp.core import EGASP
 from egasp.exceptions import EGASPError, InvalidInputError, PropertyOutOfRangeError
-from egasp.logger_config import setup_logger
 from egasp.validate import (
     TEMP_MAX,
     TEMP_MIN,
@@ -28,9 +24,51 @@ from egasp.validate import (
 )
 from egasp.version import __project_name__, __version__
 
-logger = logging.getLogger("egasp")
-console = Console()  # 结果展示（stdout）
-error_console = Console(stderr=True)  # 错误与诊断（stderr），避免污染 JSON/管道输出
+# JSON 结构版本号；字段一旦不兼容变更需递增。
+JSON_SCHEMA_VERSION = 1
+
+
+class _LazyConsole:
+    """延迟加载 rich.console.Console 的代理：只有真正输出表格/横幅时才导入 rich。"""
+
+    def __init__(self, *, stderr: bool = False) -> None:
+        self._stderr = stderr
+        self._console: Any = None
+
+    def _load(self) -> Any:
+        if self._console is None:
+            from rich.console import Console
+
+            self._console = Console(stderr=self._stderr)
+        return self._console
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._load(), name)
+
+
+class _LazyPrompt:
+    """延迟加载 rich.prompt.Prompt；保留模块级 ``Prompt.ask`` 便于测试替换。"""
+
+    @staticmethod
+    def ask(*args: Any, **kwargs: Any) -> str:
+        from rich.prompt import Prompt
+
+        return Prompt.ask(*args, **kwargs)
+
+
+console = _LazyConsole()  # 结果展示（stdout）
+error_console = _LazyConsole(stderr=True)  # 错误与诊断（stderr），避免污染 JSON/管道输出
+Prompt = _LazyPrompt
+
+_verbose = False
+
+
+def _logger() -> Any:
+    """延迟导入 logging 并返回 egasp CLI 日志器。"""
+    import logging
+
+    return logging.getLogger("egasp")
+
 
 # ---------------------------------------------------------------------------
 # 展示层常量：属性中文标签 + 单位（CLI / 表格 / JSON 共用）
@@ -71,9 +109,6 @@ _SINGLE_FORMATS: dict[str, str] = {
     "h": ".2f",
     "s": ".2f",
 }
-
-# 保留足够小数位以消除浮点尾差，同时维持黏度等小量级字段的有效数字
-_JSON_DECIMALS = 12
 
 # 多温度表展示的属性与数值格式
 _MULTI_COLS: list[tuple[str, str]] = [
@@ -145,6 +180,9 @@ def _result_units(unit: str) -> dict[str, str]:
 
 def print_single_table(result: dict[str, Any], unit: str) -> None:
     """单温度查询结果 — 双栏 rich 表格。"""
+    from rich import box
+    from rich.table import Table
+
     table = Table(
         show_header=True,
         header_style="bold dark_orange",
@@ -185,6 +223,9 @@ def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit:
     脚注列出换算后的质量浓度（mass×100）；按质量浓度查询时列出
     换算后的体积浓度（volume×100）。标签与数值始终对应，请勿互换。
     """
+    from rich import box
+    from rich.table import Table
+
     normalized = normalize_query_type(query_type)
     conc_label = "质量浓度" if normalized == "volume" else "体积浓度"
     conc_value = results[0]["mass"] * 100 if normalized == "volume" else results[0]["volume"] * 100
@@ -223,11 +264,11 @@ def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit:
 
 
 def _clean(value: float | None) -> float | None:
-    """消除浮点尾差；保留 12 位小数以兼顾小量级物性精度，非有限值转为 null。"""
+    """保留 IEEE-754 双精度原值；None/NaN/Inf 转为 null（不引入十进制舍入误差）。"""
     if value is None:
         return None
     number = float(value)
-    return round(number, _JSON_DECIMALS) if math.isfinite(number) else None
+    return number if math.isfinite(number) else None
 
 
 def _build_payload(
@@ -257,6 +298,7 @@ def _build_payload(
             }
         )
     return {
+        "schema_version": JSON_SCHEMA_VERSION,
         "dataset": dataset,
         "query": {
             "concentration_type": normalized,
@@ -276,7 +318,8 @@ def _build_payload(
 
 def _query_one(eg: EGASP, temp: float, query_type: str, conc: float, unit: str) -> dict[str, Any]:
     """单次查询并组装结果字典。"""
-    logger.debug("物性查询，浓度类型=%s，浓度分数=%g，温度=%g %s", query_type, conc, temp, unit)
+    if _verbose:
+        _logger().debug("物性查询，浓度类型=%s，浓度分数=%g，温度=%g %s", query_type, conc, temp, unit)
     mass, volume, freezing, boiling, rho, cp, k, mu, h, s = eg.props(temp, query_type, conc, temp_unit=unit)
     return {
         "temp": temp,
@@ -298,14 +341,21 @@ def _query_one(eg: EGASP, temp: float, query_type: str, conc: float, unit: str) 
 # ---------------------------------------------------------------------------
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(*, rich_help: bool = True) -> argparse.ArgumentParser:
+    """构造参数解析器；``rich_help=False`` 用标准库帮助格式（不导入 rich）。"""
+    if rich_help:
+        from rich_argparse import RawDescriptionRichHelpFormatter
+
+        formatter_class: type[argparse.HelpFormatter] = RawDescriptionRichHelpFormatter
+    else:
+        formatter_class = argparse.RawDescriptionHelpFormatter
     parser = argparse.ArgumentParser(
         prog="egasp",
         description=(
             "[i]乙二醇水溶液物性查询：密度/比热容/焓/熵/导热系数/动力粘度，附冰点、沸点。[/]\n"
             "[i]体积/质量浓度 0~1，温度 -50~125°C。[/]"
         ),
-        formatter_class=RawDescriptionRichHelpFormatter,
+        formatter_class=formatter_class,
         epilog=(
             "示例:\n"
             "  egasp                            # 无参数，进入交互查询\n"
@@ -389,6 +439,8 @@ def cli_main(args: argparse.Namespace, eg: EGASP) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
 
+    from rich.console import Console
+
     banner_console = Console(width=59)
     banner_console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
     banner_console.print("-----+--------------------------------------------+-----")
@@ -449,6 +501,8 @@ def _ask_temperature(unit: str) -> float:
 
 
 def input_main(eg: EGASP) -> int:
+    from rich.console import Console
+
     input_console = Console(width=59)
     input_console.print(f"\n[bold green]{__project_name__}[/bold green]", justify="center")
     input_console.print("-----+--------------------------------------------+-----")
@@ -477,7 +531,7 @@ def input_main(eg: EGASP) -> int:
         error_console.input("\n[yellow]已中断，按回车退出...[/]")
         return 130
     except Exception:
-        logger.exception("程序发生异常:")
+        _logger().exception("程序发生异常:")
         error_console.input("[red]程序运行出错，按回车退出...[/red]")
         return 2
 
@@ -489,13 +543,19 @@ def input_main(eg: EGASP) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """按是否提供参数分发查询。"""
+    global _verbose
     raw = sys.argv[1:] if argv is None else argv
 
-    parser = build_parser()
+    want_help = any(arg in ("-h", "--help") for arg in raw)
+    parser = build_parser(rich_help=want_help)
     args = parser.parse_args(raw)
+    _verbose = bool(args.verbose)
     eg = EGASP()
 
-    setup_logger(args.verbose)
+    if args.verbose:
+        from egasp.logger_config import setup_logger
+
+        setup_logger(True)
 
     try:
         if not raw:
@@ -508,7 +568,7 @@ def main(argv: list[str] | None = None) -> int:
         error_console.print("\n[yellow]已中断[/yellow]")
         return 130
     except Exception:
-        logger.exception("内部错误:")
+        _logger().exception("内部错误:")
         error_console.print("[red]内部错误：详情见日志（加 -vb 可查看调试输出）[/red]")
         return 2
 

@@ -65,7 +65,7 @@ def test_cli_json_output() -> None:
 def test_cli_single_table_keeps_property_precision(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["25"]) == 0
     out = capsys.readouterr().out
-    assert "0.3849" in out
+    assert "0.3846" in out
     assert "0.5273" in out
 
 

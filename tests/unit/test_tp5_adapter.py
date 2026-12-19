@@ -12,14 +12,14 @@ from egasp.data.egw_tp5 import TP5Runtime
 
 def test_metadata_and_names():
     rt = TP5Runtime()
-    assert rt.metadata["version"] == "0.1.15"
+    assert rt.metadata["version"] == "0.1.16"
     assert rt.metadata["dataset"]["id"] == "egw.tp5"
     assert rt.metadata["h_reference_c"] == 25.0
     assert rt.property_names == ("rho", "mu", "cp", "k", "h", "s")
-    assert rt.vol_pct.shape == (21,)
+    assert len(rt.vol_pct) == 114
     assert len(rt.freezing_c) == len(rt.vol_pct)
-    assert rt.at(0.5, 25.0)["s"] == pytest.approx(-289.3190911006973)
-    assert rt.at(0.5, 25.0)["h"] == pytest.approx(-187512.9588412971)
+    assert rt.at(0.5, 25.0)["s"] == pytest.approx(-289.31945874135545)
+    assert rt.at(0.5, 25.0)["h"] == pytest.approx(-187512.95765073207)
 
 
 def test_mass_volume_roundtrip():
@@ -44,10 +44,12 @@ def test_pure_water_window():
 
 def test_65_70_freezing_and_high_vol_boiling():
     rt = TP5Runtime()
-    assert rt.freezing_c[13] < -40
-    assert rt.freezing_c[14] < -40
-    assert rt.boiling_c[17] > 125
-    assert rt.boiling_c[20] > 190
+    # 114 节点相界曲面中 65/70 vol% 的冻结温度低于 -40 °C，高浓度沸点 >125 / >190 °C。
+    for vol, freeze_lo, boil_lo in ((65.0, -40.0, 0.0), (70.0, -40.0, 0.0), (85.0, 0.0, 125.0), (100.0, 0.0, 190.0)):
+        freezing, boiling = rt.phase_limits(vol / 100.0)
+        assert freezing < freeze_lo, (vol, freezing)
+        if boil_lo:
+            assert boiling > boil_lo, (vol, boiling)
 
 
 def test_adapter_agrees_with_embedded_evaluator():
@@ -60,7 +62,12 @@ def test_adapter_agrees_with_embedded_evaluator():
             expected = _egw_tp5.evaluate(name, w, temp)
             assert at[name] == pytest.approx(expected, rel=1e-13, abs=1e-13)
     assert model["h_reference_c"] == 25.0
-    assert model["phase_surface"]["vol_pct"][10] == 50.0
+    surface = model["phase_surface"]
+    idx50 = surface["vol_pct"].index(50.0)
+    assert surface["vol_pct"][0] == 0.0 and surface["vol_pct"][-1] == 100.0
+    assert len(surface["vol_pct"]) > 21
+    assert surface["boiling_c"][idx50] == pytest.approx(107.636)
+    assert surface["freezing_c"][idx50] == pytest.approx(-37.491)
 
 
 def test_high_vol_endpoints_are_not_poisoned_by_nan_neighbours():
@@ -78,7 +85,7 @@ def test_95_vol_compiled_mixture_matches_adapter():
     values = dict(zip(cm.property_names, cm.evaluate(-15.0), strict=True))
     at = rt.at(0.95, -15.0)
     for name in cm.property_names:
-        assert values[name] == at[name]
+        assert values[name] == pytest.approx(at[name], rel=1e-12, abs=1e-15)
     assert np.isfinite(list(values.values())).all()
 
 

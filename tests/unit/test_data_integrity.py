@@ -17,8 +17,8 @@ from egasp.data.egw_tp5 import TP5Runtime
 DATA = Path(__file__).resolve().parents[2] / "src" / "egasp" / "data"
 
 CASES = (
-    ("egw-tp5", "0.1.15", _egw_tp5, TP5Runtime),
-    ("egw-sr1", "0.1.4", _egw_sr1, SR1Runtime),
+    ("egw-tp5", "0.1.16", _egw_tp5, TP5Runtime),
+    ("egw-sr1", "0.1.5", _egw_sr1, SR1Runtime),
 )
 
 

@@ -24,34 +24,34 @@ def test_sr1_is_internal_only_not_public_top_level() -> None:
 
 def test_sr1_metadata_and_contract():
     rt = SR1Runtime()
-    assert rt.metadata["version"] == "0.1.4"
+    assert rt.metadata["version"] == "0.1.5"
     assert rt.metadata["dataset"]["id"] == "egw.sr1"
     assert rt.metadata["h_reference_c"] == 25.0
     assert rt.metadata["model_type"] == "coefficient"
     assert rt.property_names == ("rho", "mu", "cp", "k", "h", "s")
-    assert rt.vol_pct.shape == (21,)
+    assert len(rt.vol_pct) == 21
     assert rt.metadata["coverage"]["properties"].keys() == {"rho", "mu", "cp", "k", "h", "s"}
-    assert rt.at(0.5, 25.0)["s"] == pytest.approx(-289.31815547751796)
+    assert rt.at(0.5, 25.0)["s"] == pytest.approx(-289.3194590254009)
 
 
 def test_sr1_50_vol_values_and_reference_state():
     rt = SR1Runtime()
     at = rt.at(0.5, 25.0)
-    assert at["rho"] == pytest.approx(1071.100834176477)
-    assert at["mu"] == pytest.approx(0.003396950539316716)
-    assert at["cp"] == pytest.approx(3300.01387274032)
-    assert at["k"] == pytest.approx(0.36990045645392033)
-    assert at["h"] == pytest.approx(-187512.75690335603)
-    assert at["s"] == pytest.approx(-289.31815547751796)
+    assert at["rho"] == pytest.approx(1071.1240129614823)
+    assert at["mu"] == pytest.approx(0.0033895228552614704)
+    assert at["cp"] == pytest.approx(3299.7686985273804)
+    assert at["k"] == pytest.approx(0.369510019616153)
+    assert at["h"] == pytest.approx(-187512.95764504935)
+    assert at["s"] == pytest.approx(-289.3194590254009)
 
 
 def test_sr1_90_vol_endpoint_and_temperature_bounds():
     """0.9 是模型覆盖上界，质量↔体积往返不能掉到覆盖外。"""
     rt = SR1Runtime()
-    assert rt.at(0.9, 25.0)["rho"] == pytest.approx(1118.3128583584803)
+    assert rt.at(0.9, 25.0)["rho"] == pytest.approx(1118.3306790769398)
     roundtrip = rt.volume_fraction(rt.mass_fraction(0.9))
-    assert rt.at(roundtrip, 25.0)["rho"] == pytest.approx(1118.3128583584803)
-    assert rt.at(0.1, 25.0)["rho"] == pytest.approx(1011.6800986585134)
+    assert rt.at(roundtrip, 25.0)["rho"] == pytest.approx(1118.3306790769398)
+    assert rt.at(0.1, 25.0)["rho"] == pytest.approx(1011.6808848281759)
     with pytest.raises(ValueError):
         rt.at(0.9, 130.0)
 
@@ -108,7 +108,7 @@ def test_sr1_fb_props_and_default():
 
     assert EGASP().dataset == "tp5"
     assert EGASP().prop(25.0, 0.5, "rho") == pytest.approx(1064.7333959645464)
-    assert sr1.prop(25.0, 0.5, "rho") == pytest.approx(1071.100834176477)
+    assert sr1.prop(25.0, 0.5, "rho") == pytest.approx(1071.1240129614823)
 
 
 def test_compile_mixture_dataset_selection():
@@ -117,8 +117,8 @@ def test_compile_mixture_dataset_selection():
     assert tp5.dataset == "tp5"
     assert sr1.dataset == "sr1"
     assert tp5.property_names == sr1.property_names == ("rho", "mu", "cp", "k", "h", "s")
-    assert sr1.s(25.0) == pytest.approx(-289.31815547751796)
-    assert dict(zip(sr1.property_names, sr1.evaluate(25.0), strict=False))["rho"] == pytest.approx(1071.100834176477)
+    assert sr1.s(25.0) == pytest.approx(-289.3194590254009)
+    assert dict(zip(sr1.property_names, sr1.evaluate(25.0), strict=False))["rho"] == pytest.approx(1071.1240129614823)
     assert compile_mixture(0.5) is tp5
     assert compile_mixture(0.5, "sr1") is sr1
     with pytest.raises(ValueError):

@@ -35,7 +35,9 @@ def test_at_many_accepts_scalar_and_empty(runtime_cls) -> None:
     rt = runtime_cls()
     scalar = rt.at_many(0.5, 25.0)
     assert scalar["rho"].shape == (1,)
-    assert scalar["rho"][0] == rt.at(0.5, 25.0)["rho"]
+    # 标量快路径（纯 Python Chebyshev）与向量路径（numpy einsum）求和次序不同，
+    # 允许 ~1e-10 相对浮点差；物理与下游数值不受影响。
+    assert scalar["rho"][0] == pytest.approx(rt.at(0.5, 25.0)["rho"], rel=1e-9)
     empty = rt.at_many(0.5, np.array([]))
     assert empty["rho"].shape == (0,)
     with pytest.raises(InvalidInputError):

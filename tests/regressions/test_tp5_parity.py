@@ -20,8 +20,8 @@ def test_fb_props_uses_tp5_phase_and_mass_conversion():
     mass, volume, freezing, boiling = egasp.fb_props(0.5)
     assert abs(mass - runtime.mass_fraction(0.5)) < 1e-12
     assert volume == 0.5
-    assert freezing == runtime.freezing_c[10]
-    assert boiling == runtime.boiling_c[10]
+    assert freezing == runtime.phase_limits(0.5)[0]
+    assert boiling == runtime.phase_limits(0.5)[1]
 
     mass, volume, _, _ = egasp.fb_props(mass, query_type="mass")
     assert abs(volume - 0.5) < 1e-12
@@ -73,4 +73,4 @@ def test_no_hardcoded_tp5_property_indices():
     assert "PROPERTY_NAMES" in source
     assert "evaluate_all_many" in source
     assert TP5Runtime._MODEL_MODULE is _egw_tp5
-    assert TP5Runtime._LABEL == "EGW-TP5 0.1.15"
+    assert TP5Runtime._LABEL == "EGW-TP5 0.1.16"

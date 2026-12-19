@@ -67,6 +67,18 @@ def test_runtime_deps_no_third_party_toml(pyproject: dict) -> None:
     assert "toml" not in bounds
 
 
+def test_numpy_is_optional_array_extra_with_lower_bound(pyproject: dict) -> None:
+    """numpy 只服务数组/批量接口，必须是带下限的 ``array`` 可选依赖，不进主依赖。"""
+    runtime = _lower_bounds(pyproject["project"]["dependencies"])
+    assert "numpy" not in runtime
+    extras = pyproject["project"].get("optional-dependencies", {})
+    assert "array" in extras
+    array_bounds = _lower_bounds(extras["array"])
+    assert set(array_bounds) == {"numpy"}
+    requirement = _requirements(extras["array"])["numpy"]
+    assert any(spec.operator in {">=", "~=", "=="} for spec in requirement.specifier), "array 可选依赖缺少版本下限"
+
+
 def test_uv_lock_matches_pyproject(pyproject: dict) -> None:
     """uv.lock 中 egasp 的依赖与 specifier 必须与 pyproject 完全一致。"""
     lock = tomllib.loads(UV_LOCK.read_text(encoding="utf-8"))

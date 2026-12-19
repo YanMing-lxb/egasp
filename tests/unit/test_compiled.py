@@ -43,7 +43,7 @@ def test_clear_runtime_cache_rebuilds() -> None:
     clear_runtime_cache()
     second = get_runtime("tp5")
     assert second is not first
-    assert second.metadata["version"] == "0.1.15"
+    assert second.metadata["version"] == "0.1.16"
 
 
 def test_evaluate_shapes(cm50: CompiledMixture) -> None:
@@ -55,8 +55,8 @@ def test_evaluate_shapes(cm50: CompiledMixture) -> None:
     assert values["mu"] == pytest.approx(0.0034544592237238047)
     assert values["cp"] > 3000
     # 总表 h/s 以 25 °C 环境参考态叠加离线绝对基准 h0/s0（非置零）。
-    assert values["h"] == pytest.approx(-187512.9588412971)
-    assert values["s"] == pytest.approx(-289.3190911006973)
+    assert values["h"] == pytest.approx(-187512.95765073207)
+    assert values["s"] == pytest.approx(-289.31945874135545)
 
 
 @pytest.mark.parametrize("prop", ["rho", "mu", "cp", "k", "h", "s"])
@@ -123,14 +123,14 @@ def test_egasp_props_tuple(eg: EGASP) -> None:
         (
             1064.7333959645464,
             3368.830673953867,
-            0.3849307978678482,
+            0.3846166045226446,
             0.0034544592237238047,
-            -187512.9588412971,
-            -289.3190911006973,
+            -187512.95765073207,
+            -289.31945874135545,
         )
     )
-    assert eg.prop(25.0, 0.5, "s") == pytest.approx(-289.3190911006973)
-    assert eg.prop(25.0, 0.5, "entropy") == pytest.approx(-289.3190911006973)
+    assert eg.prop(25.0, 0.5, "s") == pytest.approx(-289.31945874135545)
+    assert eg.prop(25.0, 0.5, "entropy") == pytest.approx(-289.31945874135545)
 
 
 def test_phase_invalid_returns_nan() -> None:

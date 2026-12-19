@@ -12,9 +12,16 @@ from typing import Any
 class EGASPError(Exception):
     """egasp 所有库级异常的基类。"""
 
+    code: str = "egasp_error"
 
-class PropertyOutOfRangeError(EGASPError):
-    """温度 / 浓度等输入超出数据库有效范围。"""
+
+class PropertyOutOfRangeError(EGASPError, ValueError):
+    """温度 / 浓度等输入超出数据库有效范围。
+
+    同时继承 ``ValueError`` 以兼容历史上按 ValueError 捕获的调用方。
+    """
+
+    code = "out_of_range"
 
     def __init__(self, value: float, lo: float, hi: float, *, param: str = "value") -> None:
         self.value = value
@@ -24,8 +31,13 @@ class PropertyOutOfRangeError(EGASPError):
         super().__init__(f"{param} {value} 超出有效范围 [{lo}, {hi}]")
 
 
-class InvalidInputError(EGASPError):
-    """输入类型或取值非法（例如空字符串、未支持的 mode）。"""
+class InvalidInputError(EGASPError, ValueError):
+    """输入类型或取值非法（例如空字符串、未支持的 mode）。
+
+    同时继承 ``ValueError`` 以兼容历史上按 ValueError 捕获的调用方。
+    """
+
+    code = "invalid_input"
 
     def __init__(self, message: str, *, value: Any | None = None) -> None:
         self.value = value
@@ -34,3 +46,5 @@ class InvalidInputError(EGASPError):
 
 class RuntimeDataError(EGASPError):
     """运行时数据包缺失、损坏或数组契约不符（库内部状态错误，非用户输入非法）。"""
+
+    code = "runtime_data"
