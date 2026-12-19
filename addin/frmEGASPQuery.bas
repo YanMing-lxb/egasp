@@ -153,9 +153,9 @@ Private Function Zh(ByVal key As String) As String
         Case "group"
             Zh = W(&H7269) & W(&H6027) & W(&H7EC4)
         Case "save_group"
-            Zh = W(&H4FDD) & W(&H5B58) & W(&H4E3A) & W(&H7EC4)
+            Zh = W(&H4FDD) & W(&H5B58)
         Case "delete_group"
-            Zh = W(&H5220) & W(&H9664) & W(&H7EC4)
+            Zh = W(&H5220) & W(&H9664)
         Case "select_all"
             Zh = W(&H5168) & W(&H9009)
         Case "reset"
@@ -225,7 +225,7 @@ Private Function Zh(ByVal key As String) As String
         Case "absolute"
             Zh = W(&H7EDD) & W(&H5BF9) & W(&H5F15) & W(&H7528) & " $A$1"
         Case "target"
-            Zh = W(&H76EE) & W(&H6807) & W(&H5355) & W(&H5143) & W(&H683C)
+            Zh = W(&H5199) & W(&H5165) & W(&H76EE) & W(&H6807)
         Case "keepopen"
             Zh = W(&H63D2) & W(&H5165) & W(&H540E) & W(&H4FDD) & W(&H6301) & W(&H9762) & W(&H677F) & W(&H6253) & W(&H5F00)
         Case "insert"
@@ -300,8 +300,8 @@ Private Function En(ByVal key As String) As String
         Case "formula_title_batch": En = "Live results & formulas"
         Case "batch_value": En = "Value"
         Case "batch_adjust_hint": En = "Select 2 or more to adjust"
-        Case "basis_vf": En = "vf " & W(&H00B7) & " Volume fraction"
-        Case "basis_mf": En = "mf " & W(&H00B7) & " Mass fraction"
+        Case "basis_vf": En = "vf " & W(&H00B7) & " Vol. frac."
+        Case "basis_mf": En = "mf " & W(&H00B7) & " Mass frac."
         Case "dimensionless": En = "unitless"
         Case "selected_items": En = "%1 selected"
         Case "group": En = "Group"
@@ -782,13 +782,13 @@ Private Sub ApplyLanguage()
     Me.Caption = L("title")
     lblBrand.Caption = L("solution")
     lblUnitSys.Caption = L("unit_system")
-    btnLang.Caption = L("lang")
+    btnLangText.Caption = L("lang")
     lblGroupTitle.Caption = L("group_card")
     lblGroup.Caption = L("group")
-    btnSaveGroup.Caption = L("save_group")
-    btnDeleteGroup.Caption = L("delete_group")
-    btnSelectAll.Caption = L("select_all")
-    btnReset.Caption = L("reset")
+    btnSaveGroupText.Caption = L("save_group")
+    btnDeleteGroupText.Caption = L("delete_group")
+    btnSelectAllText.Caption = L("select_all")
+    btnResetText.Caption = L("reset")
     For index = 0 To PROP_COUNT - 1
         PropCheckBox(index).Caption = ""
         PropNameLabel(index).Caption = PropName(index)
@@ -806,13 +806,13 @@ Private Sub ApplyLanguage()
     chkIncludeHeader.Caption = L("include_header")
     lblBatchHint.Caption = L("batch_adjust_hint")
     chkKeepOpen.Caption = L("keepopen")
-    btnInsert.Caption = L("insert")
-    btnInsertValue.Caption = L("insertvalue")
-    btnClose.Caption = L("close")
-    btnPickBasis.Caption = L("pick")
-    btnPickConc.Caption = L("pick")
-    btnPickTemp.Caption = L("pick")
-    btnPickTarget.Caption = L("pick")
+    btnInsertText.Caption = L("insert")
+    btnInsertValueText.Caption = L("insertvalue")
+    btnCloseText.Caption = L("close")
+    btnPickBasisText.Caption = L("pick")
+    btnPickConcText.Caption = L("pick")
+    btnPickTempText.Caption = L("pick")
+    btnPickTargetText.Caption = L("pick")
     RebuildBasisCombo
     RebuildUnitSystemCombo
     ApplyLayoutItems
@@ -950,8 +950,8 @@ Private Sub UpdatePropertyCards()
             On Error Resume Next
             Set card = PropCard(index)
             Set nameLabel = mPropNames(index)
-            card.BackColor = IIf(selected = 1, RGB(232, 243, 241), vbWhite)
-            card.BorderColor = IIf(selected = 1, RGB(122, 181, 173), RGB(200, 209, 218))
+            card.BackColor = IIf(selected = 1, RGB(228, 242, 239), RGB(243, 246, 248))
+            card.BorderColor = IIf(selected = 1, RGB(23, 107, 102), RGB(222, 229, 235))
             nameLabel.ForeColor = IIf(selected = 1, RGB(11, 59, 66), RGB(17, 24, 31))
             On Error GoTo 0
             mCardState(index) = selected
@@ -959,29 +959,58 @@ Private Sub UpdatePropertyCards()
     Next index
 End Sub
 
-Private Sub ApplyFontFamily(ByVal bodyFont As String)
-    Dim container As Object
+Private Sub ApplyFontToContainer(ByVal container As Object, ByVal bodyFont As String)
     Dim ctrl As Object
     Dim kind As String
     Dim name As String
     On Error Resume Next
-    For Each container In Array(Me, fraBanner, fraGroup, fraInput, fraPreview, fraFooter)
-        For Each ctrl In container.Controls
-            If InContainer(ctrl, container) Then
-                kind = TypeName(ctrl)
-                If kind = "Label" Or kind = "CommandButton" Or kind = "TextBox" Or kind = "ComboBox" Or kind = "CheckBox" Then
-                    name = CStr(ctrl.Name)
-                    If name <> "lblHeaderLine" And name <> "lblDivider" And name <> "lblBatchSep" Then
-                        If name = "txtPreview" Then
-                            ctrl.Font.Name = "Consolas"
-                        Else
-                            ctrl.Font.Name = bodyFont
-                        End If
-                    End If
+    For Each ctrl In container.Controls
+        kind = TypeName(ctrl)
+        If kind = "Label" Or kind = "CommandButton" Or kind = "TextBox" Or kind = "ComboBox" Or kind = "CheckBox" Then
+            name = CStr(ctrl.Name)
+            If name <> "lblHeaderLine" And name <> "lblDivider" And name <> "lblBatchSep" Then
+                If name = "txtPreview" Then
+                    ctrl.Font.Name = "Consolas"
+                Else
+                    ctrl.Font.Name = bodyFont
                 End If
             End If
-        Next ctrl
-    Next container
+        End If
+    Next ctrl
+End Sub
+
+Private Sub ApplyFontFamily(ByVal bodyFont As String)
+    On Error Resume Next
+    ApplyFontToContainer Me, bodyFont
+    ApplyFontToContainer fraBanner, bodyFont
+    ApplyFontToContainer fraGroup, bodyFont
+    ApplyFontToContainer fraInput, bodyFont
+    ApplyFontToContainer fraPreview, bodyFont
+    ApplyFontToContainer fraFooter, bodyFont
+End Sub
+
+Private Sub ApplyThemeToContainer(ByVal container As Object)
+    Dim ctrl As Object
+    Dim kind As String
+    Dim name As String
+    On Error Resume Next
+    For Each ctrl In container.Controls
+        kind = TypeName(ctrl)
+        name = CStr(ctrl.Name)
+        If kind = "Label" Then
+            If Left$(name, 3) = "btn" Then
+                If Right$(name, 4) = "Text" Then
+                    ctrl.BackStyle = 0
+                    ctrl.TextAlign = 2
+                End If
+            ElseIf Not IsCardBackdrop(name) And name <> "lblHeaderLine" _
+                And name <> "lblDivider" And name <> "lblBatchSep" Then
+                ctrl.BackStyle = 0
+            End If
+        ElseIf kind = "CheckBox" Then
+            ctrl.BackStyle = 0
+        End If
+    Next ctrl
 End Sub
 
 Private Sub ApplyTheme()
@@ -990,14 +1019,10 @@ Private Sub ApplyTheme()
     ' touched here, avoiding a full theme rewrite on every open.
     Dim bodyFont As String
     Dim index As Long
-    Dim container As Object
-    Dim ctrl As Object
-    Dim kind As String
-    Dim name As String
     On Error Resume Next
     bodyFont = IIf(mChinese, "Microsoft YaHei UI", "Segoe UI")
     mThemeError = ""
-    Me.BackColor = RGB(245, 246, 248)
+    Me.BackColor = RGB(236, 240, 243)
     lblHeaderLine.BackStyle = 1
     lblDivider.BackStyle = 1
     lblBatchSep.BackStyle = 1
@@ -1010,22 +1035,12 @@ Private Sub ApplyTheme()
         PropCard(index).BackStyle = 1
         PropCard(index).ZOrder 1
     Next index
-    For Each container In Array(Me, fraBanner, fraGroup, fraInput, fraPreview, fraFooter)
-        For Each ctrl In container.Controls
-            If InContainer(ctrl, container) Then
-                kind = TypeName(ctrl)
-                name = CStr(ctrl.Name)
-                If kind = "Label" Then
-                    If Not IsCardBackdrop(name) And name <> "lblHeaderLine" _
-                        And name <> "lblDivider" And name <> "lblBatchSep" Then
-                        ctrl.BackStyle = 0
-                    End If
-                ElseIf kind = "CheckBox" Then
-                    ctrl.BackStyle = 0
-                End If
-            End If
-        Next ctrl
-    Next container
+    ApplyThemeToContainer Me
+    ApplyThemeToContainer fraBanner
+    ApplyThemeToContainer fraGroup
+    ApplyThemeToContainer fraInput
+    ApplyThemeToContainer fraPreview
+    ApplyThemeToContainer fraFooter
     ApplyFontFamily bodyFont
     UpdatePropertyCards
 End Sub
@@ -1051,12 +1066,12 @@ Private Sub UpdateControls()
     needUnit = SelectionNeedsUnit()
     batch = (SelectedCount() >= 2)
     txtTemp.Enabled = needTemp
-    btnPickTemp.Enabled = needTemp
+    SetButtonEnabled btnPickTemp, needTemp
     cboUnit.Enabled = needUnit And Not UnitSystemTempFixed()
     useCell = (chkCellBasis.Value = True)
     cboBasis.Enabled = Not useCell
     txtBasis.Enabled = useCell
-    btnPickBasis.Enabled = useCell
+    SetButtonEnabled btnPickBasis, useCell
     cboLayout.Enabled = batch
     chkIncludeHeader.Enabled = batch
     LayoutInputRows
@@ -1075,9 +1090,11 @@ Private Sub LayoutInputRows()
     mLastInputExpanded = stateValue
     txtBasis.Visible = expanded
     btnPickBasis.Visible = expanded
+    btnPickBasisText.Visible = expanded
+    cboBasis.Visible = Not expanded
     lblBasis.Left = 6
     lblBasis.Width = 46
-    lblBasis.Top = 23
+    lblBasis.Top = 22
     lblBasis.Height = 16
     cboBasis.Top = 20
     cboBasis.Height = 20
@@ -1091,12 +1108,12 @@ Private Sub LayoutInputRows()
         rowTop = 100
         rowStep = 40
     Else
-        rowTop = 63
-        rowStep = 52
+        rowTop = 70
+        rowStep = 50
     End If
     lblConc.Left = 6
     lblConc.Width = 46
-    lblConc.Top = rowTop + 4
+    lblConc.Top = rowTop + 2
     lblConc.Height = 16
     txtConc.Top = rowTop
     txtConc.Height = 20
@@ -1104,7 +1121,7 @@ Private Sub LayoutInputRows()
     btnPickConc.Height = 20
     lblTemp.Left = 6
     lblTemp.Width = 46
-    lblTemp.Top = rowTop + rowStep + 4
+    lblTemp.Top = rowTop + rowStep + 2
     lblTemp.Height = 16
     txtTemp.Top = rowTop + rowStep
     txtTemp.Height = 20
@@ -1114,7 +1131,7 @@ Private Sub LayoutInputRows()
     btnPickTemp.Height = 20
     lblTarget.Left = 6
     lblTarget.Width = 46
-    lblTarget.Top = rowTop + rowStep * 2 + 4
+    lblTarget.Top = rowTop + rowStep * 2 + 2
     lblTarget.Height = 16
     txtTarget.Top = rowTop + rowStep * 2
     txtTarget.Height = 20
@@ -1122,6 +1139,7 @@ Private Sub LayoutInputRows()
     btnPickTarget.Height = 20
     chkAbsolute.Top = rowTop + rowStep * 3
     chkAbsolute.Height = 18
+    SyncButtonLabels
 End Sub
 
 Private Sub UpdateBatchHintText()
@@ -1774,7 +1792,7 @@ Private Function ApplyLogo(ByVal path As String) As String
         mLogoErrorNumber = 0
         mLogoErrorDescription = ""
         imgLogo.Visible = True
-        lblBrand.Left = 50
+        lblBrand.Left = 58
         ApplyLogo = mLogoState
         Exit Function
     End If
@@ -1798,14 +1816,14 @@ Private Function ApplyLogo(ByVal path As String) As String
     If mLogoErrorNumber = 0 Then
         mLogoState = "loaded"
         imgLogo.Visible = True
-        lblBrand.Left = 50
+        lblBrand.Left = 58
     Else
         mLogoState = "fallback"
         On Error Resume Next
         Set imgLogo.Picture = Nothing
         On Error GoTo 0
         imgLogo.Visible = False
-        lblBrand.Left = 10
+        lblBrand.Left = 8
     End If
     ApplyLogo = mLogoState
 End Function
@@ -1827,12 +1845,7 @@ Private Sub ApplyTabOrder()
     fraPreview.TabIndex = 3
     fraFooter.TabIndex = 4
     cboUnitSys.TabIndex = 0
-    btnLang.TabIndex = 1
     cboGroup.TabIndex = 0
-    btnSaveGroup.TabIndex = 1
-    btnDeleteGroup.TabIndex = 2
-    btnSelectAll.TabIndex = 3
-    btnReset.TabIndex = 4
     For index = 0 To PROP_COUNT - 1
         PropCard(index).TabIndex = 5 + index
         PropCheckBox(index).TabIndex = 0
@@ -1840,21 +1853,14 @@ Private Sub ApplyTabOrder()
     cboBasis.TabIndex = 0
     chkCellBasis.TabIndex = 1
     txtBasis.TabIndex = 2
-    btnPickBasis.TabIndex = 3
     txtConc.TabIndex = 4
-    btnPickConc.TabIndex = 5
     txtTemp.TabIndex = 6
     cboUnit.TabIndex = 7
-    btnPickTemp.TabIndex = 8
     txtTarget.TabIndex = 9
-    btnPickTarget.TabIndex = 10
     chkAbsolute.TabIndex = 11
     cboLayout.TabIndex = 0
     chkIncludeHeader.TabIndex = 1
     chkKeepOpen.TabIndex = 0
-    btnClose.TabIndex = 1
-    btnInsertValue.TabIndex = 2
-    btnInsert.TabIndex = 3
     On Error GoTo 0
 End Sub
 
@@ -2078,43 +2084,43 @@ Private Sub ApplyLayout()
     fraBanner.Left = 0
     fraBanner.Top = 0
     fraBanner.Width = widthValue
-    fraBanner.Height = 44
+    fraBanner.Height = 52
     lblHeaderLine.Left = 0
-    lblHeaderLine.Top = 43
+    lblHeaderLine.Top = 51
     lblHeaderLine.Width = widthValue
     lblHeaderLine.Height = 1
 
-    imgLogo.Left = 10
-    imgLogo.Top = 3
-    imgLogo.Width = 32
-    imgLogo.Height = 32
+    imgLogo.Left = 8
+    imgLogo.Top = 4
+    imgLogo.Width = 44
+    imgLogo.Height = 44
     btnLang.Width = 42
     btnLang.Height = 20
-    btnLang.Top = 9
+    btnLang.Top = 16
     btnLang.Left = widthValue - 8 - btnLang.Width
     cboUnitSys.Width = 114
     cboUnitSys.Height = 20
-    cboUnitSys.Top = 9
+    cboUnitSys.Top = 16
     cboUnitSys.Left = btnLang.Left - 8 - cboUnitSys.Width
     lblUnitSys.Width = 48
     lblUnitSys.Height = 16
-    lblUnitSys.Top = 11
+    lblUnitSys.Top = 18
     lblUnitSys.Left = cboUnitSys.Left - 6 - lblUnitSys.Width
-    brandLeft = 50
-    If mLogoState = "fallback" Then brandLeft = 10
+    brandLeft = 58
+    If mLogoState = "fallback" Then brandLeft = 8
     lblBrand.Left = brandLeft
-    lblBrand.Top = 10
+    lblBrand.Top = 14
     lblBrand.Width = lblUnitSys.Left - brandLeft - 8
-    lblBrand.Height = 18
+    lblBrand.Height = 22
 
     fraGroup.Left = margin
-    fraGroup.Top = 50
+    fraGroup.Top = 56
     fraGroup.Width = groupWidth
-    fraGroup.Height = 260
+    fraGroup.Height = 254
     fraInput.Left = margin + groupWidth + gap
-    fraInput.Top = 50
+    fraInput.Top = 56
     fraInput.Width = inputWidth
-    fraInput.Height = 260
+    fraInput.Height = 254
 
     lblGroupTitle.Left = 6
     lblGroupTitle.Top = 4
@@ -2125,21 +2131,21 @@ Private Sub ApplyLayout()
     lblGroupHint.Top = 5
     lblGroupHint.Height = 14
     lblGroup.Left = 6
-    lblGroup.Width = 28
+    lblGroup.Width = 30
     lblGroup.Top = 23
     lblGroup.Height = 16
-    cboGroup.Left = 36
+    cboGroup.Left = 40
     cboGroup.Top = 20
     cboGroup.Height = 20
-    btnSaveGroup.Width = 40
+    btnSaveGroup.Width = 34
     btnDeleteGroup.Width = 28
-    btnSelectAll.Width = 24
-    btnReset.Width = 24
+    btnSelectAll.Width = 28
+    btnReset.Width = 28
     btnReset.Left = groupWidth - 7 - btnReset.Width
     btnSelectAll.Left = btnReset.Left - 2 - btnSelectAll.Width
     btnDeleteGroup.Left = btnSelectAll.Left - 2 - btnDeleteGroup.Width
     btnSaveGroup.Left = btnDeleteGroup.Left - 2 - btnSaveGroup.Width
-    cboGroup.Width = btnSaveGroup.Left - 3 - cboGroup.Left
+    cboGroup.Width = btnSaveGroup.Left - 4 - cboGroup.Left
     btnSaveGroup.Top = 20
     btnDeleteGroup.Top = 20
     btnSelectAll.Top = 20
@@ -2277,8 +2283,8 @@ Private Sub ApplyLayout()
     fraFooter.Width = widthValue
     fraFooter.Height = footerHeight
     btnClose.Width = 58
-    btnInsertValue.Width = 86
-    btnInsert.Width = 88
+    btnInsertValue.Width = 92
+    btnInsert.Width = 92
     btnClose.Height = 24
     btnInsertValue.Height = 24
     btnInsert.Height = 24
@@ -2286,13 +2292,59 @@ Private Sub ApplyLayout()
     btnInsertValue.Top = 10
     btnInsert.Top = 10
     btnInsert.Left = widthValue - 8 - btnInsert.Width
-    btnInsertValue.Left = btnInsert.Left - 5 - btnInsertValue.Width
-    btnClose.Left = btnInsertValue.Left - 5 - btnClose.Width
+    btnInsertValue.Left = btnInsert.Left - 6 - btnInsertValue.Width
+    btnClose.Left = btnInsertValue.Left - 6 - btnClose.Width
     chkKeepOpen.Left = 8
     chkKeepOpen.Top = 13
     chkKeepOpen.Height = 18
     chkKeepOpen.Width = btnClose.Left - 8 - 8
     LayoutInputRows
+    SyncButtonLabels
+End Sub
+
+Private Sub SyncButtonPair(ByVal btn As Object, ByVal textCtrl As Object)
+    Dim textHeight As Single
+    On Error Resume Next
+    textHeight = 14
+    textCtrl.Left = btn.Left
+    textCtrl.Width = btn.Width
+    textCtrl.Height = textHeight
+    textCtrl.Top = btn.Top + (btn.Height - textHeight) / 2
+    On Error GoTo 0
+End Sub
+
+Private Sub SyncButtonLabels()
+    ' Direct pairs: do not rely on Frame.Controls(name) lookup, which can
+    ' silently fail on some hosts and leave button captions behind the
+    ' button backdrop when the form is resized.
+    SyncButtonPair btnLang, btnLangText
+    SyncButtonPair btnSaveGroup, btnSaveGroupText
+    SyncButtonPair btnDeleteGroup, btnDeleteGroupText
+    SyncButtonPair btnSelectAll, btnSelectAllText
+    SyncButtonPair btnReset, btnResetText
+    SyncButtonPair btnPickBasis, btnPickBasisText
+    SyncButtonPair btnPickConc, btnPickConcText
+    SyncButtonPair btnPickTemp, btnPickTempText
+    SyncButtonPair btnPickTarget, btnPickTargetText
+    SyncButtonPair btnClose, btnCloseText
+    SyncButtonPair btnInsertValue, btnInsertValueText
+    SyncButtonPair btnInsert, btnInsertText
+End Sub
+
+Private Sub SetButtonEnabled(ByVal btn As Object, ByVal isEnabled As Boolean)
+    Dim textCtrl As Object
+    On Error Resume Next
+    btn.Enabled = isEnabled
+    Set textCtrl = fraInput.Controls(btn.Name & "Text")
+    If Not textCtrl Is Nothing Then
+        textCtrl.Enabled = isEnabled
+        If isEnabled Then
+            textCtrl.ForeColor = btn.ForeColor
+        Else
+            textCtrl.ForeColor = RGB(120, 133, 147)
+        End If
+    End If
+    On Error GoTo 0
 End Sub
 
 Private Function RectsOverlap(ByVal a As Object, ByVal b As Object) As Boolean
@@ -2310,6 +2362,14 @@ End Function
 
 Private Function IsCardBackdrop(ByVal controlName As String) As Boolean
     IsCardBackdrop = (Left$(controlName, 11) = "lblPropCard")
+End Function
+
+Private Function IsButtonLabelPair(ByVal firstName As String, ByVal secondName As String) As Boolean
+    If Left$(firstName, 3) = "btn" And Right$(firstName, 4) <> "Text" And secondName = firstName & "Text" Then
+        IsButtonLabelPair = True
+    ElseIf Left$(secondName, 3) = "btn" And Right$(secondName, 4) <> "Text" And firstName = secondName & "Text" Then
+        IsButtonLabelPair = True
+    End If
 End Function
 
 Private Function AuditContainer(ByVal parent As Object, ByVal prefix As String, ByRef checkedCount As Long) As String
@@ -2344,7 +2404,8 @@ Private Function AuditContainer(ByVal parent As Object, ByVal prefix As String, 
                         If controlName <> "lblHeaderLine" And CStr(second.Name) <> "lblHeaderLine" _
                             And controlName <> "lblDivider" And CStr(second.Name) <> "lblDivider" _
                             And controlName <> "lblBatchSep" And CStr(second.Name) <> "lblBatchSep" _
-                            And Not IsCardBackdrop(controlName) And Not IsCardBackdrop(CStr(second.Name)) Then
+                            And Not IsCardBackdrop(controlName) And Not IsCardBackdrop(CStr(second.Name)) _
+                            And Not IsButtonLabelPair(controlName, CStr(second.Name)) Then
                             If RectsOverlap(first, second) Then
                                 issues = issues & "|" & prefix & controlName & "~" & CStr(second.Name)
                             End If
@@ -2376,8 +2437,6 @@ Private Sub ConfigureRuntime()
     txtPreview.ScrollBars = 2
     txtPreview.Locked = True
     txtPreview.TabStop = False
-    btnInsert.Default = True
-    btnClose.Cancel = True
     chkCellBasis.WordWrap = False
     On Error GoTo 0
     ApplyTheme
@@ -2456,12 +2515,28 @@ Private Sub UserForm_Initialize()
     mLoading = False
     mNeedPreview = True
     mOpenFresh = True
+    CenterBeforeWpsAutoShow
     Exit Sub
 Failed:
     ResetUiUpdate
     mInitError = CStr(Err.Number) & "|" & Err.Description
     mOpenFresh = False
     mLoading = False
+End Sub
+
+Private Sub CenterBeforeWpsAutoShow()
+    ' WPS displays a UserForm as soon as Load returns, before modal Show applies
+    ' StartUpPosition. Pre-position it at the window center so the first frame
+    ' does not flash at the top-left. Microsoft Excel keeps CenterOwner.
+    On Error Resume Next
+    If InStr(1, Application.Path, "Kingsoft", vbTextCompare) > 0 Then
+        Dim formW As Single, formH As Single
+        formW = Me.Width
+        formH = Me.Height
+        Me.StartUpPosition = 0
+        Me.Left = Application.Left + (Application.Width - formW) / 2
+        Me.Top = Application.Top + (Application.Height - formH) / 2
+    End If
 End Sub
 
 Public Sub PrepareForOpen()
@@ -3121,6 +3196,80 @@ Private Sub btnClose_Click()
     RequestClose
 End Sub
 
+Private Sub HandleShortcutKey(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    If KeyCode = vbKeyEscape Then
+        KeyCode = 0
+        btnClose_Click
+    ElseIf KeyCode = vbKeyReturn And Shift = 0 Then
+        KeyCode = 0
+        btnInsert_Click
+    End If
+End Sub
+
+Private Sub txtBasis_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub txtConc_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub txtTemp_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub txtTarget_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
+    HandleShortcutKey KeyCode, Shift
+End Sub
+
+Private Sub btnLangText_Click()
+    btnLang_Click
+End Sub
+
+Private Sub btnSelectAllText_Click()
+    btnSelectAll_Click
+End Sub
+
+Private Sub btnResetText_Click()
+    btnReset_Click
+End Sub
+
+Private Sub btnSaveGroupText_Click()
+    btnSaveGroup_Click
+End Sub
+
+Private Sub btnDeleteGroupText_Click()
+    btnDeleteGroup_Click
+End Sub
+
+Private Sub btnPickBasisText_Click()
+    btnPickBasis_Click
+End Sub
+
+Private Sub btnPickConcText_Click()
+    btnPickConc_Click
+End Sub
+
+Private Sub btnPickTempText_Click()
+    btnPickTemp_Click
+End Sub
+
+Private Sub btnPickTargetText_Click()
+    btnPickTarget_Click
+End Sub
+
+Private Sub btnInsertText_Click()
+    btnInsert_Click
+End Sub
+
+Private Sub btnInsertValueText_Click()
+    btnInsertValue_Click
+End Sub
+
+Private Sub btnCloseText_Click()
+    btnClose_Click
+End Sub
+
 Private Sub RequestClose()
     SaveWindowSize
     mCloseRequested = True
@@ -3308,7 +3457,7 @@ Private Sub AuditFonts(ByVal parent As Object, ByRef issues As String, ByRef che
                     expected = 400
                     If name = "lblBrand" Or name = "lblGroupTitle" Or name = "lblInputTitle" _
                         Or name = "lblPreviewTitle" Or name = "lblResultValue" Or name = "btnInsert" _
-                        Or Left$(name, 11) = "lblPropName" Then
+                        Or name = "btnInsertText" Or Left$(name, 11) = "lblPropName" Then
                         expected = 700
                     End If
                     On Error Resume Next

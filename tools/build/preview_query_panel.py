@@ -81,17 +81,31 @@ TEMPLATE = r"""<!doctype html>
 <title>EGASP 物性查询面板 · 交互预览</title>
 <style>
   :root {
-    --bg: #F5F6F8;
+    /* 色板与 VBA 设计时常量一一对应；调整时同步 spreadsheet_xlam.py / frmEGASPQuery.bas */
+    --bg: #ECF0F3;
     --white: #FFFFFF;
+    --surface: #FFFFFF;
+    --surface-2: #F3F6F8;
+    --surface-3: #E7EDF2;
     --text: #11181F;
+    --text-soft: #2B3640;
     --muted: #343D47;
+    --faint: #788593;
     --border: #C8D1DA;
+    --border-soft: #DEE5EB;
     --result: #0B3B42;
     --primary: #176B66;
-    --selected-bg: #E8F3F1;
-    --selected-border: #7AB5AD;
+    --primary-strong: #115753;
+    --primary-soft: #E4F2EF;
+    --primary-soft-2: #CFE6E1;
+    --selected-bg: #E4F2EF;
+    --selected-border: #176B66;
     --disabled: #8B949E;
     --danger: #C00000;
+    --radius-card: 8px;
+    --radius-ctrl: 5px;
+    --shadow-card: 0 1px 2px rgba(15, 32, 39, .05), 0 5px 16px rgba(15, 32, 39, .08);
+    --shadow-pop: 0 12px 34px rgba(15, 32, 39, .18);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
@@ -443,6 +457,103 @@ TEMPLATE = r"""<!doctype html>
   @media (max-width: 780px) {
     .layout { padding: 10px; }
   }
+
+  /* ============================================================
+     Visual refresh · 现代浅色卡片主题（色值与 VBA 设计时样式同源）
+     ============================================================ */
+  body {
+    background:
+      radial-gradient(1100px 560px at 12% -12%, #f5f9fb 0%, rgba(245, 249, 251, 0) 60%),
+      linear-gradient(180deg, #eef2f5 0%, #e1e7ec 100%);
+  }
+  .app-window { border: 1px solid #c2cdd7; border-radius: 10px; box-shadow: var(--shadow-pop); }
+  .titlebar { background: #fbfcfd; border-bottom: 1px solid var(--border-soft); letter-spacing: .2px; }
+  .client { background: var(--bg); }
+
+  /* 大分区：去掉生硬直角描边，改为柔和白色卡片（VBA 端为平面直角白块） */
+  #fraGroup, #fraInput, #fraPreview {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+  #fraBanner { background: var(--surface); border-bottom: 0; }
+  #fraFooter {
+    background: var(--surface);
+    border: 0;
+    border-top: 1px solid var(--border-soft);
+    border-radius: 0 0 10px 10px;
+  }
+
+  /* 分区标题使用品牌主色，建立层级 */
+  #lblGroupTitle, #lblInputTitle, #lblPreviewTitle {
+    color: var(--primary);
+    font-size: 10pt;
+    letter-spacing: .3px;
+  }
+  #lblBrand { color: var(--result); font-size: 12pt; letter-spacing: .3px; }
+  #lblGroupHint, #lblPreviewName, #lblFormulaTitle, #lblResultUnit { color: var(--faint); }
+  #lblGroup, #lblLayout { color: var(--muted); }
+  .sep { background: var(--border-soft); }
+
+  /* 按钮：与 Excel 端扁平 Label 按钮保持一致的直角色块 */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    border-color: var(--border-soft);
+    background: var(--surface);
+    color: var(--text-soft);
+    letter-spacing: .2px;
+    transition: background .13s ease, border-color .13s ease, color .13s ease;
+  }
+  .btn:hover { background: var(--surface-2); border-color: #c2ced8; }
+  .btn:active { background: var(--surface-3); }
+  .btn.muted, #btnLang, #btnClose { background: var(--surface-2); border-color: transparent; color: var(--muted); }
+  .btn.muted:hover, #btnLang:hover, #btnClose:hover { background: var(--surface-3); color: var(--text); border-color: transparent; }
+  #btnInsertValue { background: var(--primary-soft); border-color: transparent; color: var(--primary); }
+  #btnInsertValue:hover { background: var(--primary-soft-2); color: var(--primary-strong); border-color: transparent; }
+  .btn.primary, #btnInsert {
+    background: var(--primary);
+    border-color: var(--primary);
+    border-radius: 3px;
+    letter-spacing: .6px;
+    box-shadow: none;
+  }
+  .btn.primary:hover, #btnInsert:hover { background: var(--primary-strong); box-shadow: none; }
+  .btn.primary:active, #btnInsert:active { background: #0e4d49; box-shadow: none; }
+
+  /* 拾取与组操作小按钮：轻量化，降低视觉噪音 */
+  [id^="btnPick"] { background: var(--surface-2); border-color: transparent; color: var(--muted); }
+  [id^="btnPick"]:hover { background: var(--surface-3); color: var(--text); border-color: transparent; }
+  #btnSaveGroup, #btnDeleteGroup, #btnSelectAll, #btnReset { font-size: 8.5pt; border-radius: 3px; border-color: transparent; }
+  #btnSaveGroup { background: var(--primary-soft); color: var(--primary); }
+  #btnSaveGroup:hover { background: var(--primary-soft-2); color: var(--primary-strong); border-color: transparent; }
+  #btnDeleteGroup { background: var(--surface-2); color: var(--muted); }
+  #btnDeleteGroup:hover { background: #f6e3e0; color: #b3261e; border-color: transparent; }
+  #btnSelectAll, #btnReset { background: var(--surface-2); color: var(--muted); }
+  #btnSelectAll:hover, #btnReset:hover { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
+
+  /* 输入控件 */
+  .input, .combo-wrap select { border-radius: var(--radius-ctrl); border-color: var(--border); padding-left: 5pt; }
+  .input:focus, .combo-wrap:focus-within select { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(23, 107, 102, .13); }
+  .input:disabled, .combo-wrap.disabled select { background: var(--surface-2); }
+
+  /* 物性卡片：内嵌 chip 质感，选中态用主色实边强化 */
+  .prop-card { background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: 6px; transition: background .13s ease, border-color .13s ease, box-shadow .13s ease; }
+  .prop-card:hover { border-color: var(--primary-soft-2); background: #fff; box-shadow: 0 2px 8px rgba(15, 32, 39, .07); }
+  .prop-card.selected { background: var(--primary-soft); border-color: var(--selected-border); box-shadow: inset 0 0 0 1px rgba(23, 107, 102, .10); }
+  .prop-card.selected:hover { background: #dcf0ec; }
+  .prop-code { color: var(--faint); }
+
+  /* 公式代码框与结果数字 */
+  .preview-box { background: #f7fafb; border: 1px solid var(--border-soft); border-radius: 6px; color: #22303a; line-height: 1.5; padding: 5pt 6pt; }
+  .result-number { letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+  input[type="checkbox"].check { accent-color: var(--primary); }
+
+  .mock-panel { border-radius: 10px; box-shadow: var(--shadow-card); }
+  .devbar { box-shadow: 0 1px 0 var(--border-soft), 0 4px 14px rgba(15, 32, 39, .05); }
 </style>
 </head>
 <body>
@@ -511,8 +622,8 @@ const L = {
     group_card: "物性与分组", input_card: "工况与写入位置", preview_card: "实时预览",
     formula_title: "写入公式", formula_title_batch: "实时结果与公式", batch_value: "数值",
     batch_adjust_hint: "选择至少 2 项后可调整", basis_vf: "vf · 体积分数", basis_mf: "mf · 质量分数",
-    dimensionless: "无量纲", selected_items: "已选 %1 项", group: "物性组", save_group: "保存为组",
-    delete_group: "删除组", select_all: "全选", reset: "重置", layout: "批量排列",
+    dimensionless: "无量纲", selected_items: "已选 %1 项", group: "物性组", save_group: "保存",
+    delete_group: "删除", select_all: "全选", reset: "重置", layout: "批量排列",
     layout_vertical: "纵向（按行）", layout_horizontal: "横向（按列）", include_header: "附带名称与单位",
     group_all: "全部物性 10 项", group_thermal: "热物性 6 项", group_phase: "相变与浓度 4 项", group_single: "单物性",
     group_none: "请至少勾选一项物性", group_single_mode: "已选 %1 项 · 单物性",
@@ -523,7 +634,7 @@ const L = {
     batch_written: "已写入 %1 项，跳过 %2 项，异常 %3 项",
     hint: "勾选物性并填写工况，预览会实时更新。", batch_hint: "批量模式：可一次预览并写入所选物性。",
     single_hint: "单物性模式：公式与结果实时更新。", basis: "浓度基准", cellref: "单元格引用",
-    conc: "浓度值", temp: "温度", unit: "温度单位", absolute: "绝对引用 $A$1", target: "目标单元格",
+    conc: "浓度值", temp: "温度", unit: "温度单位", absolute: "绝对引用 $A$1", target: "写入目标",
     keepopen: "插入后保持面板打开", insert: "插入公式", insertvalue: "仅插入数值", close: "关闭",
     pick: "拾取", lang: "EN", err_num: "超出范围 (#NUM!)", err_value: "输入无效 (#VALUE!)",
     err_na: "无可用数据 (#N/A)", incomplete: "参数不完整，无法计算。", temp_missing: "该物性需要温度。",
@@ -537,7 +648,7 @@ const L = {
     unit_system: "Units", title: "EGASP Property Query", solution: "Ethylene glycol solution",
     group_card: "Properties & groups", input_card: "Conditions & target", preview_card: "Live preview",
     formula_title: "Write formula", formula_title_batch: "Live results & formulas", batch_value: "Value",
-    batch_adjust_hint: "Select 2 or more to adjust", basis_vf: "vf · Volume fraction", basis_mf: "mf · Mass fraction",
+    batch_adjust_hint: "Select 2 or more to adjust", basis_vf: "vf · Vol. frac.", basis_mf: "mf · Mass frac.",
     dimensionless: "unitless", selected_items: "%1 selected", group: "Group", save_group: "Save",
     delete_group: "Delete", select_all: "All", reset: "Reset", layout: "Batch layout",
     layout_vertical: "Vertical (by row)", layout_horizontal: "Horizontal (by column)", include_header: "Names & units",
@@ -676,27 +787,27 @@ function buildDom() {
   byId("titleCloseX").style.fontSize = u(11);
 
   // Banner
-  const banner = frame(client, 0, 0, CW, 44, "fraBanner", true);
-  const logo = place(make("img", "", banner), banner, 10, 3, 32, 32, "imgLogo");
+  const banner = frame(client, 0, 0, CW, 52, "fraBanner", true);
+  const logo = place(make("img", "", banner), banner, 8, 4, 44, 44, "imgLogo");
   logo.src = "egasp-logo.bmp";
   logo.alt = "";
-  label(banner, 50, 10, 184, 18, "lblBrand", "bold").style.fontSize = "10.5pt";
-  label(banner, 242, 11, 48, 16, "lblUnitSys", "muted").style.fontSize = "8.5pt";
-  const cboUnitSys = combo(banner, 296, 9, 114, 20, "cboUnitSys");
-  const btnLang = button(banner, 418, 9, 42, 20, "btnLang", "muted");
-  sep(client, 0, 43, CW, 1, "lblHeaderLine");
+  label(banner, 58, 14, 176, 22, "lblBrand", "bold").style.fontSize = "12pt";
+  label(banner, 242, 18, 48, 16, "lblUnitSys", "muted").style.fontSize = "8.5pt";
+  const cboUnitSys = combo(banner, 296, 16, 114, 20, "cboUnitSys");
+  const btnLang = button(banner, 418, 16, 42, 20, "btnLang", "muted");
+  sep(client, 0, 51, CW, 1, "lblHeaderLine");
 
   // Group frame
-  const group = frame(client, 4, 50, 250, 260, "fraGroup");
+  const group = frame(client, 4, 56, 250, 254, "fraGroup");
   label(group, 6, 4, 100, 14, "lblGroupTitle", "bold title");
   label(group, 130, 5, 112, 14, "lblGroupHint", "muted").style.fontSize = "8.5pt";
   refs.lblGroupHint.style.textAlign = "right";
-  label(group, 6, 23, 28, 16, "lblGroup").style.fontSize = "9pt";
-  combo(group, 36, 20, 82, 20, "cboGroup");
-  button(group, 121, 20, 40, 20, "btnSaveGroup");
-  button(group, 163, 20, 28, 20, "btnDeleteGroup");
-  button(group, 193, 20, 24, 20, "btnSelectAll");
-  button(group, 219, 20, 24, 20, "btnReset");
+  label(group, 6, 23, 30, 16, "lblGroup").style.fontSize = "9pt";
+  combo(group, 40, 20, 75, 20, "cboGroup");
+  button(group, 119, 20, 34, 20, "btnSaveGroup");
+  button(group, 155, 20, 28, 20, "btnDeleteGroup");
+  button(group, 185, 20, 28, 20, "btnSelectAll");
+  button(group, 215, 20, 28, 20, "btnReset");
   const cardWidth = 119, cardGap = 4;
   for (let i = 0; i < CODES.length; i++) {
     const col = i % 2, row = Math.floor(i / 2);
@@ -712,24 +823,24 @@ function buildDom() {
   }
 
   // Input frame
-  const inputFrame = frame(client, 258, 50, 206, 260, "fraInput");
+  const inputFrame = frame(client, 258, 56, 206, 254, "fraInput");
   label(inputFrame, 6, 4, 200, 14, "lblInputTitle", "bold title");
-  label(inputFrame, 6, 23, 46, 16, "lblBasis").style.fontSize = "9pt";
+  label(inputFrame, 6, 22, 46, 16, "lblBasis").style.fontSize = "9pt";
   combo(inputFrame, 52, 20, 72, 20, "cboBasis");
   check(inputFrame, 130, 20, 68, 20, "chkCellBasis", true);
   input(inputFrame, 52, 60, 104, 20, "txtBasis");
   button(inputFrame, 160, 60, 38, 20, "btnPickBasis");
-  label(inputFrame, 6, 67, 46, 16, "lblConc").style.fontSize = "9pt";
-  input(inputFrame, 52, 63, 104, 20, "txtConc");
-  button(inputFrame, 160, 63, 38, 20, "btnPickConc");
-  label(inputFrame, 6, 119, 46, 16, "lblTemp").style.fontSize = "9pt";
-  input(inputFrame, 52, 115, 58, 20, "txtTemp");
-  combo(inputFrame, 114, 115, 42, 20, "cboUnit");
-  button(inputFrame, 160, 115, 38, 20, "btnPickTemp");
-  label(inputFrame, 6, 171, 46, 16, "lblTarget").style.fontSize = "9pt";
-  input(inputFrame, 52, 167, 104, 20, "txtTarget");
-  button(inputFrame, 160, 167, 38, 20, "btnPickTarget");
-  check(inputFrame, 52, 219, 146, 18, "chkAbsolute", true);
+  label(inputFrame, 6, 72, 46, 16, "lblConc").style.fontSize = "9pt";
+  input(inputFrame, 52, 70, 104, 20, "txtConc");
+  button(inputFrame, 160, 70, 38, 20, "btnPickConc");
+  label(inputFrame, 6, 122, 46, 16, "lblTemp").style.fontSize = "9pt";
+  input(inputFrame, 52, 120, 58, 20, "txtTemp");
+  combo(inputFrame, 114, 120, 42, 20, "cboUnit");
+  button(inputFrame, 160, 120, 38, 20, "btnPickTemp");
+  label(inputFrame, 6, 172, 46, 16, "lblTarget").style.fontSize = "9pt";
+  input(inputFrame, 52, 170, 104, 20, "txtTarget");
+  button(inputFrame, 160, 170, 38, 20, "btnPickTarget");
+  check(inputFrame, 52, 220, 146, 18, "chkAbsolute", true);
 
   // Preview frame
   const preview = frame(client, 4, 314, 460, 129, "fraPreview");
@@ -749,10 +860,10 @@ function buildDom() {
 
   // Footer frame
   const footer = frame(client, 0, 447, 468, 44, "fraFooter");
-  check(footer, 8, 13, 202, 18, "chkKeepOpen", true);
-  button(footer, 218, 10, 58, 24, "btnClose", "muted");
-  button(footer, 281, 10, 86, 24, "btnInsertValue");
-  button(footer, 372, 10, 88, 24, "btnInsert", "primary");
+  check(footer, 8, 13, 190, 18, "chkKeepOpen", true);
+  button(footer, 206, 10, 58, 24, "btnClose", "muted");
+  button(footer, 270, 10, 92, 24, "btnInsertValue");
+  button(footer, 368, 10, 92, 24, "btnInsert", "primary");
 
   bindEvents();
   buildMockSheet();
@@ -1312,16 +1423,18 @@ function syncControls() {
   const expanded = state.cellBasis;
   refs.txtBasis.style.display = expanded ? "" : "none";
   refs.btnPickBasis.style.display = expanded ? "" : "none";
-  const rowStep = expanded ? 40 : 52;
-  const rowTop = expanded ? 100 : 63;
-  setRow(refs.lblConc, 6, rowTop + 4, 46, 16);
+  if (refs.cboBasis.parentElement) refs.cboBasis.parentElement.style.display = expanded ? "none" : "";
+  // 右栏各行等距排布：折叠态 50 pt 步进，展开单元格引用时整体下移并收紧为 40 pt 步进
+  const rowStep = expanded ? 40 : 50;
+  const rowTop = expanded ? 100 : 70;
+  setRow(refs.lblConc, 6, rowTop + 2, 46, 16);
   setRow(refs.txtConc, 52, rowTop, 104, 20);
   setRow(refs.btnPickConc, 160, rowTop, 38, 20);
-  setRow(refs.lblTemp, 6, rowTop + rowStep + 4, 46, 16);
+  setRow(refs.lblTemp, 6, rowTop + rowStep + 2, 46, 16);
   setRow(refs.txtTemp, 52, rowTop + rowStep, 58, 20);
   setRow(refs.cboUnit.parentElement, 114, rowTop + rowStep, 42, 20);
   setRow(refs.btnPickTemp, 160, rowTop + rowStep, 38, 20);
-  setRow(refs.lblTarget, 6, rowTop + rowStep * 2 + 4, 46, 16);
+  setRow(refs.lblTarget, 6, rowTop + rowStep * 2 + 2, 46, 16);
   setRow(refs.txtTarget, 52, rowTop + rowStep * 2, 104, 20);
   setRow(refs.btnPickTarget, 160, rowTop + rowStep * 2, 38, 20);
   setRow(refs.chkAbsoluteLabel, 52, rowTop + rowStep * 3, 146, 18);

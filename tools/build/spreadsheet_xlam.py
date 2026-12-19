@@ -54,22 +54,22 @@ PROPERTY_CODES = ("rho", "cp", "k", "mu", "h", "s", "tf", "tb", "vf", "mf")
 
 # (kind, name, container, left, top, width, height, caption-or-value)
 _GROUP_HEAD_CONTROLS = (
-    ("Frame", "fraBanner", None, 0, 0, 480, 44, None),
-    ("Image", "imgLogo", "fraBanner", 10, 3, 32, 32, None),
-    ("Label", "lblBrand", "fraBanner", 50, 10, 196, 18, ""),
-    ("Label", "lblUnitSys", "fraBanner", 254, 11, 48, 16, ""),
-    ("ComboBox", "cboUnitSys", "fraBanner", 308, 9, 114, 20, None),
-    ("CommandButton", "btnLang", "fraBanner", 430, 9, 42, 20, "EN"),
-    ("Label", "lblHeaderLine", None, 0, 43, 480, 1, ""),
-    ("Frame", "fraGroup", None, 4, 50, 250, 260, None),
+    ("Frame", "fraBanner", None, 0, 0, 480, 52, None),
+    ("Image", "imgLogo", "fraBanner", 8, 4, 44, 44, None),
+    ("Label", "lblBrand", "fraBanner", 58, 14, 190, 22, ""),
+    ("Label", "lblUnitSys", "fraBanner", 254, 18, 48, 16, ""),
+    ("ComboBox", "cboUnitSys", "fraBanner", 308, 16, 114, 20, None),
+    ("Label", "btnLang", "fraBanner", 430, 16, 42, 20, ""),
+    ("Label", "lblHeaderLine", None, 0, 51, 480, 1, ""),
+    ("Frame", "fraGroup", None, 4, 56, 250, 254, None),
     ("Label", "lblGroupTitle", "fraGroup", 6, 4, 100, 14, ""),
     ("Label", "lblGroupHint", "fraGroup", 130, 5, 112, 14, ""),
-    ("Label", "lblGroup", "fraGroup", 6, 23, 28, 16, ""),
-    ("ComboBox", "cboGroup", "fraGroup", 36, 20, 82, 20, None),
-    ("CommandButton", "btnSaveGroup", "fraGroup", 121, 20, 40, 20, ""),
-    ("CommandButton", "btnDeleteGroup", "fraGroup", 163, 20, 28, 20, ""),
-    ("CommandButton", "btnSelectAll", "fraGroup", 193, 20, 24, 20, ""),
-    ("CommandButton", "btnReset", "fraGroup", 219, 20, 24, 20, ""),
+    ("Label", "lblGroup", "fraGroup", 6, 23, 30, 16, ""),
+    ("ComboBox", "cboGroup", "fraGroup", 40, 20, 75, 20, None),
+    ("Label", "btnSaveGroup", "fraGroup", 119, 20, 34, 20, ""),
+    ("Label", "btnDeleteGroup", "fraGroup", 155, 20, 28, 20, ""),
+    ("Label", "btnSelectAll", "fraGroup", 185, 20, 28, 20, ""),
+    ("Label", "btnReset", "fraGroup", 215, 20, 28, 20, ""),
 )
 
 
@@ -96,24 +96,24 @@ FORM_CONTROLS = (
     _GROUP_HEAD_CONTROLS
     + _property_card_controls()
     + (
-        ("Frame", "fraInput", None, 258, 50, 206, 260, None),
+        ("Frame", "fraInput", None, 258, 56, 206, 254, None),
         ("Label", "lblInputTitle", "fraInput", 6, 4, 200, 14, ""),
-        ("Label", "lblBasis", "fraInput", 6, 23, 46, 16, ""),
+        ("Label", "lblBasis", "fraInput", 6, 22, 46, 16, ""),
         ("ComboBox", "cboBasis", "fraInput", 52, 20, 72, 20, None),
         ("CheckBox", "chkCellBasis", "fraInput", 130, 20, 68, 20, ""),
         ("TextBox", "txtBasis", "fraInput", 52, 60, 104, 20, ""),
-        ("CommandButton", "btnPickBasis", "fraInput", 160, 60, 38, 20, ""),
-        ("Label", "lblConc", "fraInput", 6, 67, 46, 16, ""),
-        ("TextBox", "txtConc", "fraInput", 52, 63, 104, 20, "0.5"),
-        ("CommandButton", "btnPickConc", "fraInput", 160, 63, 38, 20, ""),
-        ("Label", "lblTemp", "fraInput", 6, 119, 46, 16, ""),
-        ("TextBox", "txtTemp", "fraInput", 52, 115, 58, 20, "25"),
-        ("ComboBox", "cboUnit", "fraInput", 114, 115, 42, 20, None),
-        ("CommandButton", "btnPickTemp", "fraInput", 160, 115, 38, 20, ""),
-        ("Label", "lblTarget", "fraInput", 6, 171, 46, 16, ""),
-        ("TextBox", "txtTarget", "fraInput", 52, 167, 104, 20, ""),
-        ("CommandButton", "btnPickTarget", "fraInput", 160, 167, 38, 20, ""),
-        ("CheckBox", "chkAbsolute", "fraInput", 52, 219, 146, 18, ""),
+        ("Label", "btnPickBasis", "fraInput", 160, 60, 38, 20, ""),
+        ("Label", "lblConc", "fraInput", 6, 72, 46, 16, ""),
+        ("TextBox", "txtConc", "fraInput", 52, 70, 104, 20, "0.5"),
+        ("Label", "btnPickConc", "fraInput", 160, 70, 38, 20, ""),
+        ("Label", "lblTemp", "fraInput", 6, 122, 46, 16, ""),
+        ("TextBox", "txtTemp", "fraInput", 52, 120, 58, 20, "25"),
+        ("ComboBox", "cboUnit", "fraInput", 114, 120, 42, 20, None),
+        ("Label", "btnPickTemp", "fraInput", 160, 120, 38, 20, ""),
+        ("Label", "lblTarget", "fraInput", 6, 172, 46, 16, ""),
+        ("TextBox", "txtTarget", "fraInput", 52, 170, 104, 20, ""),
+        ("Label", "btnPickTarget", "fraInput", 160, 170, 38, 20, ""),
+        ("CheckBox", "chkAbsolute", "fraInput", 52, 220, 146, 18, ""),
         ("Frame", "fraPreview", None, 4, 314, 472, 129, None),
         ("Label", "lblPreviewTitle", "fraPreview", 8, 3, 70, 14, ""),
         ("Label", "lblPreviewName", "fraPreview", 80, 3, 104, 14, ""),
@@ -128,12 +128,45 @@ FORM_CONTROLS = (
         ("CheckBox", "chkIncludeHeader", "fraPreview", 178, 101, 88, 20, ""),
         ("Label", "lblBatchHint", "fraPreview", 274, 104, 190, 14, ""),
         ("Frame", "fraFooter", None, 0, 447, 480, 44, None),
-        ("CheckBox", "chkKeepOpen", "fraFooter", 8, 13, 214, 18, ""),
-        ("CommandButton", "btnClose", "fraFooter", 230, 10, 58, 24, ""),
-        ("CommandButton", "btnInsertValue", "fraFooter", 293, 10, 86, 24, ""),
-        ("CommandButton", "btnInsert", "fraFooter", 384, 10, 88, 24, ""),
+        ("CheckBox", "chkKeepOpen", "fraFooter", 8, 13, 202, 18, ""),
+        ("Label", "btnClose", "fraFooter", 218, 10, 58, 24, ""),
+        ("Label", "btnInsertValue", "fraFooter", 282, 10, 92, 24, ""),
+        ("Label", "btnInsert", "fraFooter", 380, 10, 92, 24, ""),
     )
 )
+
+# MSForms 的 CommandButton 始终由系统绘制 3D 斜面，无法在设计时压平；
+# 这里把按钮拆成「不透明色块 Label + 透明文字 Label」两层，保证 Excel 中也是扁平按钮。
+BUTTON_NAMES = frozenset(
+    {
+        "btnLang",
+        "btnSaveGroup",
+        "btnDeleteGroup",
+        "btnSelectAll",
+        "btnReset",
+        "btnPickBasis",
+        "btnPickConc",
+        "btnPickTemp",
+        "btnPickTarget",
+        "btnClose",
+        "btnInsertValue",
+        "btnInsert",
+    }
+)
+BUTTON_TEXT_HEIGHT = 14
+
+
+def _button_text_controls() -> tuple[tuple[object, ...], ...]:
+    controls: list[tuple[object, ...]] = []
+    for _kind, name, container, left, top, width, height, _text in FORM_CONTROLS:
+        if name in BUTTON_NAMES:
+            text_top = top + (height - BUTTON_TEXT_HEIGHT) // 2
+            initial = "EN" if name == "btnLang" else ""
+            controls.append(("Label", f"{name}Text", container, left, text_top, width, BUTTON_TEXT_HEIGHT, initial))
+    return tuple(controls)
+
+
+FORM_CONTROLS = FORM_CONTROLS + _button_text_controls()
 
 FORM_CONTROL_NAMES = tuple(control[1] for control in FORM_CONTROLS)
 CAPTIONED_KINDS = frozenset({"Label", "CommandButton", "CheckBox"})
@@ -141,6 +174,17 @@ CAPTIONED_KINDS = frozenset({"Label", "CommandButton", "CheckBox"})
 OPEN_EVENT = """Option Explicit
 
 Private Sub Workbook_Open()
+    ' Register formula help so Excel/WPS can show function and argument hints.
+    On Error Resume Next
+    Application.MacroOptions Macro:="EGASP", _
+        Description:="EGASP aqueous ethylene glycol properties: rho, cp, h, k, mu, s, tf, tb, vf, mf.", _
+        Category:="EGASP", _
+        ArgumentDescriptions:=Array( _
+            "Output property: rho, cp, h, k, mu, s, tf, tb, vf, mf", _
+            "Concentration basis: vf (volume fraction) or mf (mass fraction)", _
+            "Concentration as a decimal fraction, e.g. 0.5", _
+            "Temperature in the selected unit (default 25 C)", _
+            "Temperature unit: C (default) or K")
     ' Ask the host to resolve the macro before it binds worksheet formulas.
     On Error Resume Next
     Application.Run "EGASP", "rho", "vf", 0.5, 25
@@ -217,27 +261,82 @@ def _ole_color(red: int, green: int, blue: int) -> int:
     return red | (green << 8) | (blue << 16)
 
 
-WINDOW_BG = _ole_color(245, 246, 248)
+WINDOW_BG = _ole_color(236, 240, 243)
 WHITE = _ole_color(255, 255, 255)
 TEXT = _ole_color(17, 24, 31)
 MUTED = _ole_color(52, 61, 71)
 BORDER = _ole_color(200, 209, 218)
+BORDER_SOFT = _ole_color(222, 229, 235)
+SURFACE_2 = _ole_color(243, 246, 248)
+PRIMARY_SOFT = _ole_color(228, 242, 239)
+PRIMARY_SOFT_2 = _ole_color(207, 230, 225)
+FAINT = _ole_color(120, 133, 147)
 RESULT = _ole_color(11, 59, 66)
 PRIMARY = _ole_color(23, 107, 102)
+# MS-OFORMS VariousPropertyBits：bit3=BackStyle，bit23=WordWrap。
+# 默认 0x0080001B（Label）与 0x0000001B（CommandButton）均为不透明且允许换行；
+# 清掉 bit3 后 Label 真正透明，同时关闭 WordWrap 避免中文在窄标签里被折成两行。
+LABEL_OPAQUE_VPB = 0x0000001B
+LABEL_TRANSPARENT_VPB = 0x00000013
+# CheckBox 除 0x1B 外还要求 bit11/26/27/29（IntegralHeight/SelectionMargin/
+# AutoWordSelect/HideSelection）为 1，再清掉 bit3 得到透明底。
+CHECKBOX_TRANSPARENT_VPB = 0x2C000813
 BODY_FONT = "Segoe UI"
 BOLD_LABELS = frozenset({"lblBrand", "lblGroupTitle", "lblInputTitle", "lblPreviewTitle", "lblResultValue"})
+SECTION_TITLES = frozenset({"lblGroupTitle", "lblInputTitle", "lblPreviewTitle"})
 SEPARATOR_LABELS = frozenset({"lblHeaderLine", "lblDivider", "lblBatchSep"})
-MUTED_LABELS = frozenset(
+# 次级说明文字：比正文弱一档，用于标题旁计数、预览小标题与单位。
+FAINT_LABELS = frozenset(
     {
-        "lblUnitSys",
         "lblGroupHint",
-        "lblLayout",
         "lblPreviewName",
         "lblFormulaTitle",
-        "lblBatchHint",
         "lblResultUnit",
     }
 )
+# 仍需保持较高可读性的提示标签（运行时会被 Hint/UpdateBatchHintText 覆盖颜色）。
+MUTED_LABELS = frozenset(
+    {
+        "lblUnitSys",
+        "lblLayout",
+        "lblBatchHint",
+    }
+)
+# 浅底次级按钮：语言、关闭与四个单元格拾取。
+SOFT_BUTTONS = frozenset(
+    {
+        "btnLang",
+        "btnClose",
+        "btnPickBasis",
+        "btnPickConc",
+        "btnPickTemp",
+        "btnPickTarget",
+    }
+)
+# 左栏组操作里的非主按钮（保存为组单独走强调样式）。
+GROUP_SMALL_BUTTONS = frozenset({"btnDeleteGroup", "btnSelectAll", "btnReset"})
+
+
+def _set_paragraph_align(control, align: int) -> None:
+    """写入 TextProps.ParagraphAlign（1 左、2 中、3 右）。"""
+    text_props = getattr(control.record, "text_props", None)
+    if text_props is not None:
+        text_props.set_value("ParagraphAlign", align)
+
+
+def _button_style(name: str) -> tuple[int, int, float, bool]:
+    """返回按钮的 (底色, 字色, 字号, 是否粗体)。"""
+    if name == "btnInsert":
+        return PRIMARY, WHITE, 9, True
+    if name == "btnInsertValue":
+        return PRIMARY_SOFT, PRIMARY, 9, False
+    if name == "btnSaveGroup":
+        return PRIMARY_SOFT, PRIMARY, 8.5, False
+    if name in GROUP_SMALL_BUTTONS:
+        return SURFACE_2, MUTED, 8.5, False
+    if name in SOFT_BUTTONS:
+        return SURFACE_2, MUTED, 9, False
+    return WHITE, TEXT, 9, False
 
 
 def _style_design_control(control, kind: str, name: str) -> None:
@@ -246,11 +345,11 @@ def _style_design_control(control, kind: str, name: str) -> None:
         control.set_property("Caption", "")
         control.set_property("BackColor", WHITE)
         control.set_property("SpecialEffect", 0)
-        if name == "fraBanner":
+        if name in ("fraBanner", "fraFooter"):
             control.set_property("BorderStyle", 0)
         else:
             control.set_property("BorderStyle", 1)
-            control.set_property("BorderColor", BORDER)
+            control.set_property("BorderColor", BORDER_SOFT)
         return
     if kind == "Image":
         control.set_property("BackColor", WHITE)
@@ -259,66 +358,104 @@ def _style_design_control(control, kind: str, name: str) -> None:
         control.set_property("SpecialEffect", 0)
         return
     if kind == "Label":
+        if name in BUTTON_NAMES:
+            back, fore, size, bold = _button_style(name)
+            control.set_property("BackColor", back)
+            control.set_property("ForeColor", fore)
+            control.set_property("BorderStyle", 1 if name == "btnInsert" else 0)
+            if name == "btnInsert":
+                control.set_property("BorderColor", PRIMARY)
+            control.set_property("SpecialEffect", 0)
+            control.set_property("VariousPropertyBits", LABEL_OPAQUE_VPB)
+            control.set_font(BODY_FONT, size, bold=bold)
+            return
+        if name.endswith("Text") and name[:-4] in BUTTON_NAMES:
+            back, fore, size, bold = _button_style(name[:-4])
+            control.set_property("ForeColor", fore)
+            control.set_property("BackColor", back)
+            control.set_property("BorderStyle", 0)
+            control.set_property("SpecialEffect", 0)
+            control.set_property("VariousPropertyBits", LABEL_TRANSPARENT_VPB)
+            control.set_font(BODY_FONT, size, bold=bold)
+            _set_paragraph_align(control, 2)
+            return
         if name.startswith("lblPropCard"):
             control.set_property("BackColor", WHITE)
             control.set_property("BorderStyle", 1)
             control.set_property("BorderColor", BORDER)
             control.set_property("SpecialEffect", 0)
+            control.set_property("VariousPropertyBits", LABEL_OPAQUE_VPB)
             control.set_font(BODY_FONT, 9)
             return
         if name in SEPARATOR_LABELS:
-            control.set_property("BackColor", BORDER)
+            control.set_property("BackColor", BORDER_SOFT)
             control.set_property("BorderStyle", 0)
             control.set_property("SpecialEffect", 0)
+            control.set_property("VariousPropertyBits", LABEL_OPAQUE_VPB)
             return
         if name.startswith("lblPropName"):
             control.set_property("ForeColor", TEXT)
             control.set_property("SpecialEffect", 0)
+            control.set_property("VariousPropertyBits", LABEL_TRANSPARENT_VPB)
             control.set_font(BODY_FONT, 9, bold=True)
             return
         if name in BOLD_LABELS:
-            size, bold = (20 if name == "lblResultValue" else 10.5 if name == "lblBrand" else 9.5), True
-        elif name in MUTED_LABELS:
-            size, bold = (9.5 if name == "lblResultUnit" else 8.5), False
-        elif name.startswith("lblPropCode"):
+            if name == "lblResultValue":
+                size = 20
+            elif name == "lblBrand":
+                size = 12
+            else:  # 三个分区标题
+                size = 10
+            bold = True
+        elif name == "lblResultUnit":
+            size, bold = 9.5, False
+        elif name in MUTED_LABELS or name in FAINT_LABELS or name.startswith("lblPropCode"):
             size, bold = 8.5, False
         else:
             size, bold = 9, False
-        control.set_property(
-            "ForeColor",
-            RESULT
-            if name == "lblResultValue"
-            else MUTED
-            if name in MUTED_LABELS or name.startswith("lblPropCode")
-            else TEXT,
-        )
+
+        if name == "lblResultValue":
+            fore = RESULT
+        elif name in SECTION_TITLES:
+            fore = PRIMARY
+        elif name == "lblBrand":
+            fore = RESULT
+        elif name in FAINT_LABELS or name.startswith("lblPropCode"):
+            fore = FAINT
+        elif name in MUTED_LABELS:
+            fore = MUTED
+        else:
+            fore = TEXT
+        control.set_property("ForeColor", fore)
         control.set_property("SpecialEffect", 0)
+        control.set_property("VariousPropertyBits", LABEL_TRANSPARENT_VPB)
         control.set_font(BODY_FONT, size, bold=bold)
+        if name == "lblGroupHint":
+            _set_paragraph_align(control, 3)
         return
     if kind == "CommandButton":
-        if name == "btnInsert":
-            back, fore, size, bold = PRIMARY, WHITE, 9, True
-        elif name in ("btnLang", "btnClose"):
-            back, fore, size, bold = WHITE, MUTED, 9, False
-        else:
-            back, fore, size, bold = WHITE, TEXT, 9, False
+        back, fore, size, bold = _button_style(name)
         control.set_property("BackColor", back)
         control.set_property("ForeColor", fore)
         control.set_font(BODY_FONT, size, bold=bold)
         return
     if kind == "CheckBox":
         control.set_property("ForeColor", TEXT)
+        control.set_property("SpecialEffect", 0)
+        control.set_property("VariousPropertyBits", CHECKBOX_TRANSPARENT_VPB)
         control.set_font(BODY_FONT, 9)
         return
     if kind in ("TextBox", "ComboBox"):
-        control.set_property("BackColor", WHITE)
         control.set_property("ForeColor", TEXT)
         control.set_property("BorderStyle", 1)
-        control.set_property("BorderColor", BORDER)
         control.set_property("SpecialEffect", 0)
         if name == "txtPreview":
+            control.set_property("BackColor", SURFACE_2)
+            control.set_property("BorderColor", BORDER_SOFT)
             control.set_font("Consolas", 9)
         else:
+            control.set_property("BackColor", WHITE)
+            control.set_property("BorderColor", BORDER)
             control.set_font(BODY_FONT, 9)
         return
 

@@ -38,6 +38,9 @@ def test_preview_build_writes_self_contained_html(tmp_path):
     assert "熵值" in html
     assert "EGASP" in html
     assert "480×520" in html
+    assert "写入目标" in html
+    assert "保存为组" not in html
+    assert "cboBasis.parentElement.style.display" in html
     assert 'const CODES = ["rho", "cp", "k", "mu", "h", "s", "tf", "tb", "vf", "mf"];' in html
     # 内置物性组按“单物性 → 热物性 → 相变与浓度 → 全部”排序
     group_keys = ['key: "single"', 'key: "thermal"', 'key: "phase"', 'key: "all"']

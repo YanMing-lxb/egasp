@@ -125,6 +125,10 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert "EGASP_OpenQueryPanel" in native
         assert "EGASP_BuildFormula" not in native
         assert "Load frmEGASPQuery" in native and "frmEGASPQuery.ExecutePendingPick" in native
+        assert "If frmEGASPQuery.Visible Then frmEGASPQuery.Hide" in native
+        this_workbook = workbook.get_module("ThisWorkbook")
+        assert "Workbook_Open" in this_workbook
+        assert "MacroOptions" in this_workbook and "ArgumentDescriptions" in this_workbook
         helpers = workbook.get_module("EGASP_QueryHelpers")
         assert "Option Private Module" in helpers
         assert "Optional ByRef unitSystem As String" in helpers
@@ -152,6 +156,10 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
             "ApplyTheme",
             "ApplyLogo",
             "LayoutInputRows",
+            "SyncButtonLabels",
+            "SetButtonEnabled",
+            "HandleShortcutKey",
+            "txtConc_KeyDown",
             "UpdatePropertyCards",
             "ResultUnitFromInputs",
             "ApplyResizableFrame",
@@ -160,6 +168,7 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
             "UserForm_Resize",
             "SaveWindowSize",
             "RestoreWindowSize",
+            "CenterBeforeWpsAutoShow",
             "AuditFonts",
             "AuditTextFit",
             "chkProp0",
@@ -184,6 +193,25 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert "ctrl.Font.Weight = 400" in code
         assert "Font.Bold" not in code
         assert '"width_v3"' in code and '"height_v3"' in code
+        assert "btnInsertText.Caption" in code
+        assert "SyncButtonLabels" in code
+        # 按钮文字层使用显式配对，不依赖 Frame.Controls(name) 运行时查找，
+        # 避免调整窗体尺寸时文字层没有跟随按钮底板移动。
+        for button_name in xlam.BUTTON_NAMES:
+            assert f"SyncButtonPair {button_name}, {button_name}Text" in code
+        assert 'container.Controls(controlName & "Text")' not in code
+        # 展开单元格引用时应隐藏基准下拉框，避免禁用按钮和引用输入框同时出现。
+        assert "cboBasis.Visible = Not expanded" in code
+        # 不要用 Array(Me, ...) 包裹窗体自身与 Frame 控件再遍历；Excel 运行时会跳过整个循环，
+        # 导致按钮文字居中和字体族设置静默失效。
+        assert "Array(Me," not in code
+        assert "ApplyThemeToContainer Me" in code
+        assert "ApplyFontToContainer Me, bodyFont" in code
+        # Excel VBA 的 UserForm 没有 KeyPreview；Label 也没有 VBA 侧 TabIndex，
+        # 这两类成员若直接写入会触发编译错误。
+        assert "KeyPreview" not in code
+        for button_name in xlam.BUTTON_NAMES:
+            assert f"{button_name}.TabIndex" not in code
         assert "RGB(17, 24, 31)" in code and "RGB(52, 61, 71)" in code
         assert "RGB(11, 59, 66)" in code and "RGB(200, 209, 218)" in code
         assert "RGB(32, 38, 46)" not in code and "RGB(83, 94, 107)" not in code
@@ -244,7 +272,34 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
             assert form.control(f"lblPropCard{index}").kind == "MSForms.Label"
             assert form.control(f"lblPropCard{index}").get("Caption") in (None, "")
         assert "lblPropName9" in controls and "chkProp9" in controls
-        assert len(xlam.FORM_CONTROLS) == 92
+        assert len(xlam.FORM_CONTROLS) == 104
+        for button_name in xlam.BUTTON_NAMES:
+            assert f"{button_name}Text" in controls
+            assert form.control(button_name).kind == "MSForms.Label"
+            assert form.control(f"{button_name}Text").kind == "MSForms.Label"
+            assert form.control(button_name).get("Caption") in (None, "")
+        # MSForms.CommandButton 始终带系统 3D 斜面，所有按钮都改为扁平 Label 组合。
+        assert all(control.kind != "MSForms.CommandButton" for control in form.walk())
+        # 透明位写入设计属性：普通标签与复选框透明，卡片/分隔线/按钮底板保持不透明。
+        for control in form.walk():
+            if control.kind == "MSForms.Label":
+                bits = control.get("VariousPropertyBits") or 0
+                opaque = (
+                    control.name.startswith("lblPropCard")
+                    or control.name in xlam.SEPARATOR_LABELS
+                    or (control.name.startswith("btn") and not control.name.endswith("Text"))
+                )
+                assert bool(bits & 0x8) is opaque, control.name
+                assert not (bits & 0x00800000), control.name
+            elif control.kind == "MSForms.CheckBox":
+                assert control.get("VariousPropertyBits") == xlam.CHECKBOX_TRANSPARENT_VPB
+        assert xlam.LABEL_TRANSPARENT_VPB == 0x13
+        assert xlam.LABEL_OPAQUE_VPB == 0x1B
+        # 按钮文字层居中与品牌字号直接烘焙进 TextProps，不依赖运行时重写。
+        assert form.control("btnInsertText").record.text_props.values.get("ParagraphAlign") == 2
+        assert form.control("btnLangText").record.text_props.values.get("ParagraphAlign") == 2
+        assert form.control("lblGroupHint").record.text_props.values.get("ParagraphAlign") == 3
+        assert form.control("lblBrand").record.text_props.values.get("FontHeight") == 240
         assert {
             "cboOut",
             "txtFormula",
@@ -269,6 +324,32 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert basis[3:7] == (52, 20, 72, 20)
         assert cell[3:7] == (130, 20, 68, 20)
         assert cell[3] - (basis[3] + basis[5]) == 6
+        # 顶部 Banner 放大 Logo 并把右侧单位/语言控件垂直居中。
+        assert rows["fraBanner"][3:7] == (0, 0, 480, 52)
+        assert rows["imgLogo"][3:7] == (8, 4, 44, 44)
+        assert rows["lblBrand"][3:7] == (58, 14, 190, 22)
+        assert rows["lblUnitSys"][3:7] == (254, 18, 48, 16)
+        assert rows["cboUnitSys"][3:7] == (308, 16, 114, 20)
+        assert rows["btnLang"][3:7] == (430, 16, 42, 20)
+        assert rows["lblHeaderLine"][3:7] == (0, 51, 480, 1)
+        assert rows["fraGroup"][3:7] == (4, 56, 250, 254)
+        assert rows["fraInput"][3:7] == (258, 56, 206, 254)
+        # 左栏组行给标签和四个两字按钮留出均匀间隙，下拉框保持可用宽度。
+        assert rows["cboGroup"][3:7] == (40, 20, 75, 20)
+        assert rows["btnSaveGroup"][3:7] == (119, 20, 34, 20)
+        assert rows["btnDeleteGroup"][3:7] == (155, 20, 28, 20)
+        assert rows["btnSelectAll"][3:7] == (185, 20, 28, 20)
+        assert rows["btnReset"][3:7] == (215, 20, 28, 20)
+        # 全宽窗口下按钮文字层在 14 pt 高的透明条内垂直居中。
+        assert rows["btnLangText"][3:7] == (430, 19, 42, 14)
+        assert rows["btnInsert"][3:7] == (380, 10, 92, 24)
+        assert rows["btnInsertText"][3:7] == (380, 15, 92, 14)
+        assert rows["btnInsertValue"][3:7] == (282, 10, 92, 24)
+        assert rows["btnClose"][3:7] == (218, 10, 58, 24)
+        assert rows["chkKeepOpen"][3:7] == (8, 13, 202, 18)
+        # 收起单元格引用时右栏四行等距排布（50 pt 步距），绝对引用底边与卡片下沿对齐。
+        assert rows["txtConc"][3:7] == (52, 70, 104, 20)
+        assert rows["chkAbsolute"][3:7] == (52, 220, 146, 18)
 
         def himetric(points):
             return round(points * 2540 / 72)
@@ -290,9 +371,18 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         # being rewritten control by control every time the panel opens.
         assert form.get("BackColor") == xlam.WINDOW_BG
         assert form.control("fraGroup").get("BackColor") == xlam.WHITE
-        assert form.control("fraGroup").get("BorderColor") == xlam.BORDER
+        # 三大分区卡片使用柔和浅边；普通输入框保留标准边框以明确可编辑性。
+        for card_name in ("fraGroup", "fraInput", "fraPreview"):
+            assert form.control(card_name).get("BorderColor") == xlam.BORDER_SOFT
         assert form.control("txtConc").get("BorderColor") == xlam.BORDER
         assert form.control("btnInsert").get("BackColor") == xlam.PRIMARY
+        assert form.control("btnInsertValue").get("BackColor") == xlam.PRIMARY_SOFT
+        assert form.control("btnInsertValue").get("ForeColor") == xlam.PRIMARY
+        assert form.control("btnSaveGroup").get("BackColor") == xlam.PRIMARY_SOFT
+        for button_name in ("btnDeleteGroup", "btnSelectAll", "btnReset", "btnPickConc"):
+            assert form.control(button_name).get("BackColor") == xlam.SURFACE_2
+        assert form.control("txtPreview").get("BackColor") == xlam.SURFACE_2
+        assert form.control("lblGroupTitle").get("ForeColor") == xlam.PRIMARY
         assert form.control("lblResultValue").get("ForeColor") == xlam.RESULT
         assert form.control("cboBasis").tab_index == 0
         assert form.control("chkCellBasis").tab_index == 1

@@ -180,6 +180,9 @@ Public Sub EGASP_OpenQueryPanel(ByVal control As Object)
         Exit Sub
     End If
     Load frmEGASPQuery
+    ' WPS shows a UserForm as soon as it is loaded (Visible=True); a later modal
+    ' Show then fails with error 400. Hide it first so Show works on both hosts.
+    If frmEGASPQuery.Visible Then frmEGASPQuery.Hide
     frmEGASPQuery.PrepareForOpen
     Do
         frmEGASPQuery.Show
