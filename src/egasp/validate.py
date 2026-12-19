@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from typing import Final
+from numbers import Real
+from typing import Any, Final
 
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 
@@ -14,6 +15,7 @@ from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 # TP5 物性表覆盖的浓度与温度范围
 CONC_MIN: Final[float] = 0.0
 CONC_MAX: Final[float] = 1.0
+KELVIN_OFFSET: Final[float] = 273.15
 # 质量↔体积分数往返换算的浮点容差：端点附近 ulp 偏差在此范围内吸附回 [0,1]。
 FRACTION_EPS: Final[float] = 1e-12
 TEMP_MIN: Final[float] = -50.0
@@ -28,10 +30,15 @@ _VALID_TYPES: Final[dict[str, str]] = {
 
 _PROP_KEY_MAP: Final[dict[str, str]] = {
     "rho": "rho",
+    "density": "rho",
     "cp": "cp",
+    "specific_heat": "cp",
     "h": "h",
+    "enthalpy": "h",
     "k": "k",
+    "thermal_conductivity": "k",
     "mu": "mu",
+    "viscosity": "mu",
     "s": "s",
     "entropy": "s",
 }
@@ -62,8 +69,26 @@ def validate_prop_key(key: str) -> str:
     """规范化物性 key；非法值 raise InvalidInputError。"""
     raw = str(key).strip().lower()
     if raw not in _PROP_KEY_MAP:
-        raise InvalidInputError(f"无效物性参数 '{key}'，可选值: rho/cp/h/k/mu/s（别名 entropy）")
+        raise InvalidInputError(
+            f"无效物性参数 '{key}'，可选值: rho/cp/h/k/mu/s（别名 entropy/density/specific_heat/enthalpy/"
+            "thermal_conductivity/viscosity）",
+            value=key,
+        )
     return _PROP_KEY_MAP[raw]
+
+
+def require_scalar_real(value: object, *, param: str = "value") -> float:
+    """要求输入为标量实数（int/float/numpy 标量），返回 float。
+
+    数组、布尔、字符串与 None 一律抛 InvalidInputError；需要数组温度的入口
+    应使用 ``prop()`` 或 ``CompiledMixture.evaluate()``。
+    """
+    if not is_scalar_real(value):
+        raise InvalidInputError(
+            f"{param}必须是标量实数，得到 {value!r}；数组/批量查询请使用 prop() 或 CompiledMixture.evaluate()",
+            value=value,
+        )
+    return float(value)
 
 
 def normalize_temp_unit(temp_unit: str) -> str:
@@ -100,3 +125,25 @@ def validate_concentration(value: float) -> float:
 def validate_temperature(value: float) -> float:
     """校验温度 ∈ [-50, 125] °C，超范围 raise PropertyOutOfRangeError。"""
     return clamp_or_raise(value, TEMP_MIN, TEMP_MAX, param="温度")
+
+
+def temperature_offset(unit: str) -> float:
+    """返回已规范化温度单位的摄氏偏移量（单位须先经 normalize_temp_unit）。"""
+    return KELVIN_OFFSET if unit == "K" else 0.0
+
+
+def is_scalar_real(value: object) -> bool:
+    """普通实数（int/float/numpy 标量）算标量；bool 与数组不算。"""
+    return isinstance(value, Real) and not isinstance(value, bool)
+
+
+def validate_temperature_array(values: Any) -> Any:
+    """校验数组温度有限且位于有效域内；原样返回入参（不依赖 numpy 导入）。"""
+    if values.size:
+        low = float(values.min())
+        high = float(values.max())
+        if not (math.isfinite(low) and math.isfinite(high)):
+            raise InvalidInputError("温度必须是有限数值")
+        if low < TEMP_MIN or high > TEMP_MAX:
+            raise PropertyOutOfRangeError(low if low < TEMP_MIN else high, TEMP_MIN, TEMP_MAX, param="温度")
+    return values

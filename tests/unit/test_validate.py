@@ -28,7 +28,19 @@ def test_normalize_query_type_empty_uses_default() -> None:
 
 
 @pytest.mark.parametrize(
-    ("raw", "expected"), [(" RHO ", "rho"), ("Rho", "rho"), ("rho", "rho"), ("s", "s"), ("ENTROPY", "s")]
+    ("raw", "expected"),
+    [
+        (" RHO ", "rho"),
+        ("Rho", "rho"),
+        ("rho", "rho"),
+        ("density", "rho"),
+        ("specific_heat", "cp"),
+        ("enthalpy", "h"),
+        ("thermal_conductivity", "k"),
+        ("viscosity", "mu"),
+        ("s", "s"),
+        ("ENTROPY", "s"),
+    ],
 )
 def test_validate_prop_key_normalizes(raw: str, expected: str) -> None:
     assert validate_prop_key(raw) == expected
@@ -38,7 +50,7 @@ def test_invalid_keys_raise() -> None:
     with pytest.raises(InvalidInputError):
         normalize_query_type("concentration")
     with pytest.raises(InvalidInputError):
-        validate_prop_key("density")
+        validate_prop_key("pressure")
 
 
 def test_validate_concentration_accepts_bounds() -> None:

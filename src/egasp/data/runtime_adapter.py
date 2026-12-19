@@ -13,13 +13,21 @@ from __future__ import annotations
 
 import bisect
 import math
-from numbers import Real
+from collections.abc import Callable
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 from egasp.data import _runtime_core as core
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError, RuntimeDataError
-from egasp.validate import TEMP_MAX, TEMP_MIN, check_finite
+from egasp.validate import (
+    CONC_MAX,
+    CONC_MIN,
+    TEMP_MAX,
+    TEMP_MIN,
+    clamp_or_raise,
+    is_scalar_real,
+    validate_temperature_array,
+)
 
 if TYPE_CHECKING:
     import numpy as np
@@ -30,14 +38,7 @@ PROPERTY_NAMES: Final[tuple[str, ...]] = ("rho", "mu", "cp", "k", "h", "s")
 # h0/s0 是 25 °C 处随浓度变化的非零基准，不是把 25 °C 的 h/s 置零。
 _T0_C = 25.0
 _REF_TOL = 1.0
-_VOL_MIN = 0.0
-_VOL_MAX = 1.0
 _NUMPY_HINT = "egasp 的数组/批量接口需要 numpy：请安装 egasp[array] 或 numpy"
-
-
-def _is_scalar_real(value: object) -> bool:
-    """普通实数（int/float/numpy 标量）算标量；bool 与数组不算。"""
-    return isinstance(value, Real) and not isinstance(value, bool)
 
 
 def require_numpy() -> Any:
@@ -51,11 +52,12 @@ def require_numpy() -> Any:
 
 def _finite_metadata_number(value: object, name: str, label: str) -> float:
     """metadata 数值字段必须是有限 int/float（拒绝字符串与布尔）。"""
+    message = f"{label} metadata.{name} must be a finite number"
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{label} metadata.{name} must be a finite number")
+        raise ValueError(message)
     number = float(value)
     if not math.isfinite(number):
-        raise ValueError(f"{label} metadata.{name} must be a finite number")
+        raise ValueError(message)
     return number
 
 
@@ -65,7 +67,8 @@ def _fraction_array(np: Any, value: object, *, name: str, upper: float) -> Any:
     if not np.all(np.isfinite(arr)):
         raise InvalidInputError(f"{name}必须是有限数值，得到 {value!r}")
     if np.any(arr < 0.0) or np.any(arr > upper):
-        raise PropertyOutOfRangeError(float(np.min(arr) if np.any(arr < 0.0) else np.max(arr)), 0.0, upper, param=name)
+        outlier = np.min(arr) if np.any(arr < 0.0) else np.max(arr)
+        raise PropertyOutOfRangeError(float(outlier), CONC_MIN, upper, param=name)
     return arr
 
 
@@ -110,7 +113,6 @@ class RuntimeAdapter:
     def _init_model(self, model: dict[str, Any]) -> None:
         if not isinstance(model, dict):
             raise ValueError("embedded model must be a dict")
-        self._model = model
         self.metadata = model
         self.property_names = PROPERTY_NAMES
         self.model_version = str(model.get("version", ""))
@@ -187,38 +189,36 @@ class RuntimeAdapter:
         return rho_w, rho_eg
 
     # -- 浓度换算 ---------------------------------------------------------
+    def _convert_fraction(
+        self,
+        value: float | np.ndarray,
+        converter: Callable[[Any, float, float], Any],
+        *,
+        name: str,
+        divisor: float = 1.0,
+    ) -> float | np.ndarray:
+        """标量/数组统一入口：校验 [0, 1] 分数后按 converter 换算并缩放。"""
+        if is_scalar_real(value):
+            number = self._fraction_scalar(value, name=name, upper=1.0)
+            return float(converter(number, self.rho_w20, self.rho_eg20)) / divisor
+        if isinstance(value, (str, bytes)) or value is None:
+            raise InvalidInputError(f"{name}必须是有限数值，得到 {value!r}")
+        np = require_numpy()
+        arr = _fraction_array(np, value, name=name, upper=1.0)
+        result = converter(arr, self.rho_w20, self.rho_eg20) / divisor
+        return float(result) if getattr(result, "ndim", 0) == 0 else result
+
     def mass_fraction(self, volume_fraction: float | np.ndarray) -> float | np.ndarray:
         """体积分数（0–1）→ 质量分数（0–1）。"""
-        if _is_scalar_real(volume_fraction):
-            phi = self._fraction_scalar(volume_fraction, name="体积分数", upper=1.0)
-            return float(core.mass_fraction(phi, self.rho_w20, self.rho_eg20))
-        if isinstance(volume_fraction, (str, bytes)) or volume_fraction is None:
-            raise InvalidInputError(f"体积分数必须是有限数值，得到 {volume_fraction!r}")
-        np = require_numpy()
-        phi = _fraction_array(np, volume_fraction, name="体积分数", upper=1.0)
-        mass = core.mass_fraction(phi, self.rho_w20, self.rho_eg20)
-        return float(mass) if getattr(mass, "ndim", 0) == 0 else mass
+        return self._convert_fraction(volume_fraction, core.mass_fraction, name="体积分数")
 
     def volume_fraction(self, mass: float | np.ndarray) -> float | np.ndarray:
         """质量分数（0–1）→ 体积分数（0–1）。"""
-        if _is_scalar_real(mass):
-            m = self._fraction_scalar(mass, name="质量分数", upper=1.0)
-            return float(core.volume_fraction(m, self.rho_w20, self.rho_eg20)) / 100.0
-        if isinstance(mass, (str, bytes)) or mass is None:
-            raise InvalidInputError(f"质量分数必须是有限数值，得到 {mass!r}")
-        np = require_numpy()
-        m = _fraction_array(np, mass, name="质量分数", upper=1.0)
-        volume = core.volume_fraction(m, self.rho_w20, self.rho_eg20) / 100.0
-        return float(volume) if getattr(volume, "ndim", 0) == 0 else volume
+        return self._convert_fraction(mass, core.volume_fraction, name="质量分数", divisor=100.0)
 
     @staticmethod
     def _fraction_scalar(value: float, *, name: str, upper: float) -> float:
-        number = float(value)
-        if not math.isfinite(number):
-            raise InvalidInputError(f"{name}必须是有限数值，得到 {value!r}")
-        if number < 0.0 or number > upper:
-            raise PropertyOutOfRangeError(number, 0.0, upper, param=name)
-        return number
+        return clamp_or_raise(float(value), CONC_MIN, upper, param=name)
 
     # -- 输入校验 ---------------------------------------------------------
     def _require_property(self, name: str) -> None:
@@ -227,17 +227,11 @@ class RuntimeAdapter:
 
     @staticmethod
     def _validate_vol(volume_fraction: float) -> float:
-        value = float(check_finite(volume_fraction, param="体积分数"))
-        if value < _VOL_MIN or value > _VOL_MAX:
-            raise PropertyOutOfRangeError(value, _VOL_MIN, _VOL_MAX, param="体积分数")
-        return value
+        return clamp_or_raise(float(volume_fraction), CONC_MIN, CONC_MAX, param="体积分数")
 
     @staticmethod
     def _validate_temp(value: float) -> float:
-        temp = float(check_finite(value, param="温度"))
-        if temp < TEMP_MIN or temp > TEMP_MAX:
-            raise PropertyOutOfRangeError(temp, TEMP_MIN, TEMP_MAX, param="温度")
-        return temp
+        return clamp_or_raise(float(value), TEMP_MIN, TEMP_MAX, param="温度")
 
     # -- 相界与求值 -------------------------------------------------------
     def phase_limits(self, volume_fraction: float) -> tuple[float, float]:
@@ -254,23 +248,23 @@ class RuntimeAdapter:
         freezing, boiling = self.phase_limits(volume_fraction)
         if not (math.isfinite(freezing) and math.isfinite(boiling)):
             return "phase_invalid"
-        if temp < freezing - 1e-9 or temp > boiling + 1e-9:
-            return "phase_invalid"
-        return "single_phase"
+        return "single_phase" if freezing - 1e-9 <= temp <= boiling + 1e-9 else "phase_invalid"
+
+    def _prepare_scalar(self, volume_fraction: float, T: float) -> tuple[float, float]:
+        """校验体积分数与温度并换算质量分数，返回 (质量分数, 温度)。"""
+        volume = self._validate_vol(volume_fraction)
+        temp = self._validate_temp(T)
+        return float(core.mass_fraction(volume, self.rho_w20, self.rho_eg20)), temp
 
     def prop_scalar(self, name: str, volume_fraction: float, T: float) -> float:
         """标量快速路径：单点单个物性；相态无效或覆盖外返回 NaN。"""
         self._require_property(name)
-        volume = self._validate_vol(volume_fraction)
-        temp = self._validate_temp(T)
-        mass = float(core.mass_fraction(volume, self.rho_w20, self.rho_eg20))
+        mass, temp = self._prepare_scalar(volume_fraction, T)
         return float(self._MODEL_MODULE.evaluate(name, mass, temp))
 
     def props_scalar(self, volume_fraction: float, T: float) -> dict[str, float]:
         """标量快速路径：单点六物性；相态无效或覆盖外返回 NaN。"""
-        volume = self._validate_vol(volume_fraction)
-        temp = self._validate_temp(T)
-        mass = float(core.mass_fraction(volume, self.rho_w20, self.rho_eg20))
+        mass, temp = self._prepare_scalar(volume_fraction, T)
         values = self._MODEL_MODULE.evaluate_props(mass, temp)
         return {name: float(values[name]) for name in self.property_names}
 
@@ -285,12 +279,7 @@ class RuntimeAdapter:
         temp = np.asarray(T, dtype=np.float64)
         if temp.ndim > 1:
             raise InvalidInputError("温度必须是一维数组")
-        temp = np.atleast_1d(temp)
-        if not np.all(np.isfinite(temp)):
-            raise InvalidInputError("温度数组中包含 NaN/Inf")
-        if temp.size and (temp.min() < TEMP_MIN or temp.max() > TEMP_MAX):
-            outlier = float(temp.min() if temp.min() < TEMP_MIN else temp.max())
-            raise PropertyOutOfRangeError(outlier, TEMP_MIN, TEMP_MAX, param="温度")
+        temp = validate_temperature_array(np.atleast_1d(temp))
         mass = float(core.mass_fraction(volume, self.rho_w20, self.rho_eg20))
         values = self._MODEL_MODULE.evaluate_all_many(mass, temp)
         return {name: np.asarray(values[name], dtype=np.float64) for name in self.property_names}
