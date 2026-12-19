@@ -88,32 +88,32 @@ Public Function EGASP(ByVal hOut As String, Optional ByVal basis As Variant, Opt
     Dim fraction As Double
     Dim value As Double
 
-    Select Case LCase$(hOut)
-        Case "rho", "density": prop = 1
-        Case "cp", "specific_heat": prop = 2
-        Case "h", "enthalpy": prop = 3
-        Case "k", "thermal_conductivity": prop = 4
-        Case "mu", "viscosity": prop = 5
-        Case "s", "entropy": prop = 10
-        Case "tf", "freezing", "freezing_point": prop = 6
-        Case "tb", "boiling", "boiling_point": prop = 7
-        Case "mf", "wm", "mass", "mass_fraction", "mass_concentration": prop = 8
-        Case "vf", "vol", "phi", "volume", "volume_fraction", "volume_concentration": prop = 9
+    Select Case EGASP_CanonicalProperty(hOut)
+        Case "rho": prop = 1
+        Case "cp": prop = 2
+        Case "h": prop = 3
+        Case "k": prop = 4
+        Case "mu": prop = 5
+        Case "s": prop = 10
+        Case "tf": prop = 6
+        Case "tb": prop = 7
+        Case "mf": prop = 8
+        Case "vf": prop = 9
         Case Else: GoTo Failed
     End Select
 
     If IsMissing(basis) Or IsEmpty(basis) Or Len(Trim$(CStr(basis))) = 0 Then
         basisCode = 1
     Else
-        Select Case LCase$(CStr(basis))
-            Case "vf", "volume", "v": basisCode = 1
-            Case "mf", "mass", "m": basisCode = 2
+        Select Case EGASP_CanonicalBasis(CStr(basis))
+            Case "vf": basisCode = 1
+            Case "mf": basisCode = 2
             Case Else: GoTo Failed
         End Select
     End If
 
-    Select Case UCase$(unit)
-        Case "C": unitCode = 1
+    Select Case UCase$(Trim$(unit))
+        Case "", "C": unitCode = 1
         Case "K": unitCode = 2
         Case Else: GoTo Failed
     End Select

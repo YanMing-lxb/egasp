@@ -37,6 +37,15 @@ def test_empty_basis_falls_back_to_volume_fraction() -> None:
     assert "Len(Trim$(CStr(basis))) = 0" in source
 
 
+def test_empty_unit_falls_back_to_celsius_and_uses_shared_alias_table() -> None:
+    source = _bas()
+    assert 'Case "", "C": unitCode = 1' in source
+    assert "EGASP_CanonicalProperty(hOut)" in source
+    helpers = (ROOT / "addin" / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")
+    assert helpers.count("Public Function EGASP_BuildFormulaWithSystem") == 1
+    assert helpers.count("EGASP_BuildFormula = EGASP_BuildFormulaWithSystem(") == 1
+
+
 def test_numeric_and_finite_guards_present() -> None:
     source = _bas()
     assert "IsNumeric(conc)" in source
