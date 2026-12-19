@@ -59,7 +59,7 @@ int wmain(int argc, wchar_t **argv)
         fputs("Phase-invalid cell did not return NOT_AVAILABLE\n", stderr);
         return 8;
     }
-    if (query(10, 1, 0.5, 25.0, 1, &value) != 1 || fabs(value + 289.3190911006973) > 1e-9) {
+    if (query(10, 1, 0.5, 25.0, 1, &value) != 1 || fabs(value + 289.31945874135545) > 1e-9) {
         fprintf(stderr, "Unexpected entropy: value=%.12g\n", value);
         return 9;
     }

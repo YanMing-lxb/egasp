@@ -5,9 +5,9 @@
     "short_name": "EGW-TP5",
     "title": "Ethylene Glycol–Water Five-Property Thermophysical Dataset",
     "title_zh": "乙二醇–水五物性网格数据集",
-    "version": "0.1.15"
+    "version": "0.1.16"
   },
-  "version": "0.1.15",
+  "version": "0.1.16",
   "domain": {
     "mass_fraction": [
       0.0,
@@ -41,7 +41,7 @@
   },
   "files": {
     "README.md": {
-      "sha256": "525799E2BE41C7003DEA6A9BB03D8630122A9E99A44BF112229303B6E8A490BD",
+      "sha256": "9974E1D5EDCD4C98BF34D1C2CBDF1777949E4B02E97914B0B23C30B1A9B3D795",
       "bytes": 3771
     },
     "equation/evaluate.py": {
@@ -49,12 +49,12 @@
       "bytes": 12424
     },
     "equation/metrics.json": {
-      "sha256": "0A319C44628DB51A086A97D7C99936FA3133B4BBEEBE28510875282E0F6D1331",
-      "bytes": 4461
+      "sha256": "8B0C7AC0A9BF20B7BCFB997C4CA964A0DFE5DD0786FC6A1E2F651667CCF200DE",
+      "bytes": 5083
     },
     "equation/model.json": {
-      "sha256": "0851DB2853C265F3700B12D787B5085DA988B9CC1B3BD7A36ADE2BF61C3A1C95",
-      "bytes": 20072
+      "sha256": "84B84C5484356AF4B957E9BEEE64BA88D8914A60DA0EEA2F9C22EA9858C104E0",
+      "bytes": 29274
     },
     "schema.json": {
       "sha256": "4789C3F0DA9C21E0327C0A53E2F02A4B93F457D75943E4264C9FBAA747F9F3B2",

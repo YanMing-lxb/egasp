@@ -35,11 +35,16 @@ def _number(value: float) -> float | None:
 def build_preview_data() -> dict[str, object]:
     """从 EGW-TP5 内嵌模型按预览网格现算只读表数据。"""
     runtime = TP5Runtime()
+    # 预览表固定 5 vol% 步长的 21 行网格；相界仍由适配层按 114 节点相界曲面插值，
+    # 避免把加密后的相界采样点直接暴露到界面表格。
+    preview_vols = [float(v) for v in np.arange(0.0, 100.0 + 1e-9, 5.0)]
     temperatures = np.arange(-50.0, 126.0, 1.0)
     properties: dict[str, list[list[float | None]]] = {name: [] for name in runtime.property_names}
     valid: dict[str, list[list[int]]] = {name: [] for name in runtime.property_names}
     phase: list[list[int]] = []
-    for vol_pct in runtime.vol_pct:
+    freezing_row: list[float | None] = []
+    boiling_row: list[float | None] = []
+    for vol_pct in preview_vols:
         fraction = float(vol_pct) / 100.0
         values = runtime.at_many(fraction, temperatures)
         for name in runtime.property_names:
@@ -47,6 +52,8 @@ def build_preview_data() -> dict[str, object]:
             properties[name].append([_number(v) for v in row])
             valid[name].append([1 if math.isfinite(float(v)) else 0 for v in row])
         freezing, boiling = runtime.phase_limits(fraction)
+        freezing_row.append(_number(freezing))
+        boiling_row.append(_number(boiling))
         if not (math.isfinite(freezing) and math.isfinite(boiling)):
             phase.append([1] * len(temperatures))
         else:
@@ -54,11 +61,11 @@ def build_preview_data() -> dict[str, object]:
     version = runpy.run_path(str(ROOT / "src/egasp/version.py"))["__version__"]
     return {
         "version": str(version),
-        "vol": [float(v) for v in runtime.vol_pct],
+        "vol": preview_vols,
         "T": [float(v) for v in temperatures],
         "phase": phase,
-        "freezing": [_number(v) for v in runtime.freezing_c],
-        "boiling": [_number(v) for v in runtime.boiling_c],
+        "freezing": freezing_row,
+        "boiling": boiling_row,
         "rho_w": float(runtime.rho_w20),
         "rho_eg": float(runtime.rho_eg20),
         "properties": properties,

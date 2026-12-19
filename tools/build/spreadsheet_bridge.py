@@ -37,16 +37,14 @@ _PYTHON_XY = PYTHON_XY
 # 表格桥接只做标量数值查询，不需要 rich 的可选高亮/ Markdown 依赖；
 # mdurl 只是 markdown-it-py 的传递依赖，跳过 markdown-it-py 后同样无需打包。
 _SKIP_DISTRIBUTIONS = {"pygments", "markdown-it-py", "mdurl"}
-# 运行时不读取类型桩、C 头文件或 NumPy/F2PY 构建期源码。
+# 运行时不读取类型桩、C 头文件或构建期源码。
 _DEV_FILE_SUFFIXES = {".pyc", ".pyi", ".pxd", ".pyx", ".h", ".hpp", ".c", ".cpp"}
-# 私有运行时只提供 egasp CLI 与标量桥接，明确排除 NumPy 的自测与未用子模块。
-_NUMPY_SKIP_PARTS = {"tests", "testing", "f2py", "typing", "_pyinstaller", "doc", "random", "polynomial", "fft", "ma"}
 RUNTIME_NAME = f"python-{PYTHON_VERSION}-embed-amd64.zip"
 RUNTIME_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/{RUNTIME_NAME}"
 RUNTIME_SHA256 = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 RUNTIME_BUILD_FILES = {"python.exe", "pythonw.exe", "python3t.dll", "build-details.json"}
 # 私有运行时不需要的标准库子目录（调试/测试/网络/数据库等），保留核心解释器、
-# encodings、importlib、ctypes、rich 与 NumPy 运行所需模块。
+# encodings、importlib、ctypes 与 rich 运行所需模块。
 _STDLIB_SKIP_DIRS = frozenset(
     {
         "profiling",
@@ -188,11 +186,6 @@ def copy_distribution(distribution: importlib.metadata.Distribution, destination
         relative = Path(entry)
         if ".." in relative.parts or relative.suffix in _DEV_FILE_SUFFIXES:
             continue
-        # 保留 NumPy 运行期 API 与原生库，排除自测、未使用的可选子模块和开发文件。
-        if relative.parts[0] == "numpy" and (
-            relative.name == "conftest.py" or any(part in _NUMPY_SKIP_PARTS for part in relative.parts[1:-1])
-        ):
-            continue
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(distribution.locate_file(entry), target)
@@ -321,6 +314,8 @@ def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
         distribution = resolve_locked_distribution(entry, runtime_site)
         if distribution is not None:
             copy_distribution(distribution, packages)
+    if (packages / "numpy").exists():
+        raise ValueError("私有运行时不应包含 numpy：标量接口与表格桥接不依赖数组路径")
 
 
 def build_cli(compiler: str, output: Path) -> None:
@@ -356,10 +351,10 @@ def build_cli(compiler: str, output: Path) -> None:
     expected_values = {
         "rho": 1064.7333959645464,
         "cp": 3368.830673953867,
-        "k": 0.3849307978678482,
+        "k": 0.3846166045226446,
         "mu": 0.0034544592237238047,
-        "h": -187512.9588412971,
-        "s": -289.3190911006973,
+        "h": -187512.95765073207,
+        "s": -289.31945874135545,
     }
     for name, target in expected_values.items():
         actual = record.get(name)
@@ -388,7 +383,7 @@ def verify_failures(probe: Path, output: Path) -> None:
         command = [str(probe), str(bundle / "egasp_bridge.dll")]
         subprocess.run(command, cwd=folder, check=True, timeout=30)
         _ok("路径兼容性：移到含中文和空格的目录后，私有运行时加载及密度计算通过。")
-        failures = {"egasp_bridge.dll": 2, PYTHON_DLL: 2, "packages/numpy": 3}
+        failures = {"egasp_bridge.dll": 2, PYTHON_DLL: 2}
         for relative, expected in failures.items():
             path = bundle / relative
             disabled = path.with_name(f"{path.name}.disabled")
