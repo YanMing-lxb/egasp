@@ -72,6 +72,7 @@ array = [
 dev = [
     { name = "cffi" },
     { name = "jsonschema" },
+    { name = "numpy" },
     { name = "packaging" },
     { name = "pillow" },
     { name = "pyopenvba" },
@@ -93,6 +94,7 @@ provides-extras = ["array"]
 dev = [
     { name = "cffi", specifier = ">=2.1.1" },
     { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "numpy", specifier = ">=2.5.5" },
     { name = "packaging", specifier = ">=26.4" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "pyopenvba", specifier = ">=6.6.0" },

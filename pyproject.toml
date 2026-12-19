@@ -82,6 +82,7 @@ namespaces = false
 dev = [
     "cffi>=2.1.1",
     "jsonschema>=4.26.0",
+    "numpy>=2.5.5",
     "packaging>=26.4",
     "pillow>=13.0.0",
     "pyopenvba>=6.6.0",
