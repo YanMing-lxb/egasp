@@ -108,32 +108,51 @@ function Get-ExecutableMachine([string]$executable) {
     }
 }
 
+function Test-WpsExecutable([string]$executable) {
+    if (-not $executable) { return $false }
+    $name = [IO.Path]::GetFileName($executable.Trim().Trim('"'))
+    return $name -match '^(et|wps|ksolaunch)\.exe$'
+}
+
+function Get-AppPathsExecutable([string]$exeName) {
+    $appPath = "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$exeName"
+    foreach ($root in [Microsoft.Win32.Registry]::CurrentUser, [Microsoft.Win32.Registry]::LocalMachine) {
+        $path = Get-RegistryDefault $root $appPath
+        if (-not $path) { continue }
+        $clean = $path.Trim().Trim('"')
+        if (Test-WpsExecutable $clean) { continue }
+        if (Test-Path -LiteralPath $clean -PathType Leaf) { return $clean }
+    }
+}
+
 function Get-SpreadsheetApplications {
     foreach ($id in 'Excel.Application', 'ket.Application') {
         $exeName = if ($id -eq 'ket.Application') { 'et.exe' } else { 'excel.exe' }
         $native = Get-ComExecutable $id Registry64
+        $directRegistry = $false
+        if ($id -eq 'Excel.Application' -and (Test-WpsExecutable $native)) {
+            # WPS 接管 Excel.Application 时改从 App Paths 定位真正的 Excel，直接写启动项注册。
+            $native = Get-AppPathsExecutable $exeName
+            $directRegistry = [bool]$native
+        }
         $nativeMachine = if ($native) { Get-ExecutableMachine $native }
         $officeVersion = if ($nativeMachine -eq 0x8664) {
             $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($native)
             "$($info.ProductMajorPart).$($info.ProductMinorPart)"
         }
 
-        $wow = Get-ComExecutable $id Registry32
+        $wow = if ($directRegistry) { $null } else { Get-ComExecutable $id Registry32 }
         $wowMachine = if ($wow -and $wow -ne $native) { Get-ExecutableMachine $wow }
         $has32Bit = $nativeMachine -in @(0x014C, 0x01C4) -or $wowMachine -in @(0x014C, 0x01C4)
         if (-not ($nativeMachine -or $wowMachine)) {
             # 无 VBA 的宿主也可能通过 App Paths 登记启动程序。
-            $appPath = "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$exeName"
-            foreach ($root in [Microsoft.Win32.Registry]::CurrentUser, [Microsoft.Win32.Registry]::LocalMachine) {
-                $path = Get-RegistryDefault $root $appPath
-                if (-not $path) { continue }
-                $machine = Get-ExecutableMachine $path.Trim('"')
-                if (-not $machine) { continue }
-                $has32Bit = $machine -in @(0x014C, 0x01C4)
-                break
+            $path = Get-AppPathsExecutable $exeName
+            if ($path) {
+                $machine = Get-ExecutableMachine $path
+                if ($machine) { $has32Bit = $machine -in @(0x014C, 0x01C4) }
             }
         }
-        [pscustomobject]@{ Id = $id; OfficeVersion = $officeVersion; Has32Bit = $has32Bit }
+        [pscustomobject]@{ Id = $id; OfficeVersion = $officeVersion; Has32Bit = $has32Bit; DirectRegistry = $directRegistry }
     }
 }
 
@@ -197,6 +216,41 @@ function Remove-ExcelStartupRegistration([Microsoft.Win32.RegistryKey]$officeRoo
     return $removed
 }
 
+function Set-ExcelStartupRegistration([Microsoft.Win32.RegistryKey]$officeRoot, [string]$officeVersion, [string]$addin, [bool]$enabled) {
+    $optionsPath = "$officeVersion\Excel\Options"
+    $key = $officeRoot.OpenSubKey($optionsPath, $true)
+    if ($null -eq $key -and $enabled) { $key = $officeRoot.CreateSubKey($optionsPath) }
+    if ($null -eq $key) { return $false }
+    try {
+        $matchName = $null
+        foreach ($name in $key.GetValueNames()) {
+            if ($name -notmatch '^OPEN\d*$') { continue }
+            $value = $key.GetValue($name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            if ($value -isnot [string]) { continue }
+            $path = ($value -replace '^\s*/R\s+', '').Trim().Trim('"')
+            if ($path -ne $addin) { continue }
+            $matchName = $name
+            break
+        }
+        $before = ($null -ne $matchName)
+        if ($enabled) {
+            if ($null -eq $matchName) {
+                $names = @($key.GetValueNames())
+                $index = 0
+                while ($true) {
+                    $candidate = if ($index -eq 0) { 'OPEN' } else { "OPEN$index" }
+                    if ($names -notcontains $candidate) { $matchName = $candidate; break }
+                    $index++
+                }
+            }
+            $key.SetValue($matchName, '/R "' + $addin + '"', [Microsoft.Win32.RegistryValueKind]::String)
+        } elseif ($null -ne $matchName) {
+            $key.DeleteValue($matchName, $false)
+        }
+        return $before
+    } finally { $key.Dispose() }
+}
+
 function Set-Addin($id, $enabled) {
     if ($id -eq 'ket.Application') {
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($wpsMacroKey, $true)
@@ -225,6 +279,25 @@ function Set-Addin($id, $enabled) {
         } finally {
             $key.Dispose()
         }
+    }
+    if ($id -eq 'Excel.Application' -and (Test-WpsExecutable (Get-ComExecutable $id Registry64))) {
+        # Excel.Application 被 WPS 接管时不能走 COM，否则注册到的是 WPS 表格。
+        $executable = Get-AppPathsExecutable 'excel.exe'
+        if (-not $executable) {
+            if ($enabled) { throw 'Microsoft Excel was not found; Excel.Application is handled by WPS.' }
+            return $false
+        }
+        $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($executable)
+        $officeVersion = "$($info.ProductMajorPart).$($info.ProductMinorPart)"
+        if (-not $officeVersion -or $officeVersion -eq '0.0') { throw 'Cannot determine the Microsoft Excel version.' }
+        $officeRoot = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Office', $true)
+        if ($null -eq $officeRoot -and $enabled) {
+            $officeRoot = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Microsoft\Office')
+        }
+        if ($null -eq $officeRoot) { return $false }
+        try {
+            return Set-ExcelStartupRegistration $officeRoot $officeVersion $addin ([bool]$enabled)
+        } finally { $officeRoot.Dispose() }
     }
     $hostApp = New-Object -ComObject $id
     $workbook = $null

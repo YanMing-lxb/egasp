@@ -119,3 +119,62 @@ Write-Output "REMOVED=$removed"
         assert _value_exists(options15, "OPEN1")
     finally:
         _delete_tree(base)
+
+
+def test_set_excel_startup_registration_without_com() -> None:
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if shell is None:
+        pytest.skip("缺少 PowerShell")
+
+    base = rf"Software\EGASP-Installer-Test-{uuid.uuid4().hex}"
+    office = base + r"\Office"
+    options16 = office + r"\16.0\Excel\Options"
+    try:
+        _set_value(options16, "OPEN", '"C:\\Program Files (x86)\\REFPROP\\REFPROP.XLA"', winreg.REG_SZ)
+
+        script = r"""
+$ErrorActionPreference = 'Stop'
+$tokens = $null
+$errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile(
+    $env:EGASP_INSTALL_SCRIPT, [ref]$tokens, [ref]$errors
+)
+if ($errors.Count -gt 0) { throw ($errors | Out-String) }
+$function = $ast.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Set-ExcelStartupRegistration'
+}, $true)
+if ($null -eq $function) { throw 'Set-ExcelStartupRegistration not found' }
+Invoke-Expression $function.Extent.Text
+$root = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($env:EGASP_TEST_OFFICE_KEY, $true)
+if ($null -eq $root) { throw 'test registry key missing' }
+try {
+    $first = Set-ExcelStartupRegistration $root '16.0' $env:EGASP_TEST_ADDIN $true
+    $second = Set-ExcelStartupRegistration $root '16.0' $env:EGASP_TEST_ADDIN $true
+    $off = Set-ExcelStartupRegistration $root '16.0' $env:EGASP_TEST_ADDIN $false
+    $offAgain = Set-ExcelStartupRegistration $root '16.0' $env:EGASP_TEST_ADDIN $false
+} finally { $root.Dispose() }
+Write-Output "RESULTS=$first,$second,$off,$offAgain"
+"""
+        env = os.environ.copy()
+        env["EGASP_INSTALL_SCRIPT"] = str(SCRIPT)
+        env["EGASP_TEST_OFFICE_KEY"] = office
+        env["EGASP_TEST_ADDIN"] = ADDIN
+        encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+        completed = subprocess.run(
+            [shell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=env,
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert "RESULTS=False,True,True,False" in completed.stdout
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, options16) as key:
+            assert winreg.QueryValueEx(key, "OPEN")[0] == '"C:\\Program Files (x86)\\REFPROP\\REFPROP.XLA"'
+            assert not _value_exists(options16, "OPEN1")
+    finally:
+        _delete_tree(base)
