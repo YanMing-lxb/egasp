@@ -109,7 +109,9 @@ try {
         if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $runtimeSite -PathType Container)) {
             throw '未找到 uv 构建环境的 site-packages。'
         }
-        $command = 'call "' + (Join-Path $vs 'Common7\Tools\VsDevCmd.bat') + '" -arch=x64 -host_arch=x64' +
+        # 子进程用自己的隐藏控制台并固定为 UTF-8 代码页：MSVC 工具（GBK/UTF-8 随代码页变化）
+        # 与 Python 3.15（默认 UTF-8 模式，向管道写 UTF-8）输出一致，也避免改动用户终端代码页。
+        $command = 'chcp 65001>nul && call "' + (Join-Path $vs 'Common7\Tools\VsDevCmd.bat') + '" -arch=x64 -host_arch=x64' +
             ' && "' + $buildPython + '" tools\build\spreadsheet_bridge.py' +
             ' --output "%EGASP_BUILD_PAYLOAD%" --runtime-site "%EGASP_BUILD_RUNTIME_SITE%"' + $offlineArg
         if ($Archive) { $command += ' --runtime-archive "%EGASP_BUILD_ARCHIVE%"' }
@@ -117,8 +119,15 @@ try {
         $process.FileName = 'cmd.exe'
         $process.Arguments = '/d /v:off /s /c "' + $command + '"'
         $process.UseShellExecute = $false
+        $process.CreateNoWindow = $true
         $process.RedirectStandardOutput = $true
         $process.RedirectStandardError = $true
+        # 重定向管道也按 UTF-8 解码；Windows PowerShell 5.1 默认按控制台代码页（中文系统为 GBK）解码会乱码。
+        $utf8 = [System.Text.UTF8Encoding]::new($false)
+        $process.StandardOutputEncoding = $utf8
+        $process.StandardErrorEncoding = $utf8
+        $process.EnvironmentVariables['PYTHONUTF8'] = '1'
+        $process.EnvironmentVariables['PYTHONIOENCODING'] = 'utf-8'
         $process.EnvironmentVariables['EGASP_BUILD_PAYLOAD'] = $payloadPath
         $process.EnvironmentVariables['EGASP_BUILD_RUNTIME_SITE'] = $runtimeSite
         $process.EnvironmentVariables['UV_PROJECT_ENVIRONMENT'] = $buildEnv
