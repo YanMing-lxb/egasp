@@ -15,6 +15,17 @@ export UV_DEFAULT_INDEX := "https://pypi.org/simple"
 # Windows 下统一用 PowerShell 执行 recipe
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
+# 发布流程引导（dryrun / upload 共用，保证步骤与命令一致）
+release_guide := '''
+egasp 发布流程（共 6 步，完整说明见 docs/release.md）：
+  1) git push origin main    提交并推送 main（工作区干净，HEAD 与 origin/main 一致）
+  2) just dryrun             远端演练构建与无 Office 验收（只构建不发布）
+  3) just upload             创建并推送 v<版本> 标签，由 Release 工作流生成候选草稿
+  4) 下载工件到 records/、资产到 assets/，运行 manifest.py office-template
+  5) 用同一份 EXE 完成 Excel/WPS 单装与双宿主验收，运行 manifest.py verify
+  6) 在 GitHub Actions 手动运行 Release.yml（关闭 dry_run）晋升发布
+'''
+
 # 显示所有可用目标及说明（默认目标）
 default:
     @just --list
@@ -27,22 +38,27 @@ alias help := default
 # ------------------------------------------------------------------------------
 
 # 构建 Excel/WPS 安装程序（透传脚本参数，如：just build -Offline；-Archive <zip> 覆盖默认嵌入包）
+[group('构建')]
 build *args:
     @powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "tools/build/spreadsheet.ps1" {{ args }}
 
 # 使用 Inkscape 和 Pillow 重生成透明 PNG 和多尺寸 Windows ICO（手动操作；打包使用现成的 ICO）
+[group('构建')]
 icon:
     @uv run --locked python ./tools/build/generate_icon.py
 
 # 构建 Python 分发包（wheel 和 sdist，保留 dist 中已有构建产物）
+[group('构建')]
 whl:
     uv build --out-dir dist
 
 # 安装当前源码版本的本地 wheel（附加 --check 只检查文件，如：just inswhl --check）
+[group('开发')]
 inswhl *args:
     @uv run --no-project python ./tools/release/inswhl.py {{ args }}
 
 # 生成并打开查询面板离线交互预览（附加 --no-open 只生成不打开，如：just preview --no-open）
+[group('开发')]
 preview *args:
     @uv run --no-sync python ./tools/build/preview_query_panel.py {{ args }}
 
@@ -51,10 +67,12 @@ preview *args:
 # ------------------------------------------------------------------------------
 
 # 清理 dist/build、egg-info 与 pytest/ruff/__pycache__ 缓存
+[group('开发')]
 clean:
     @uv run --locked python ./tools/build/clean.py
 
 # 构建 Windows 安装程序及 Python 分发包
+[group('构建')]
 release-build: build whl
 
 # ------------------------------------------------------------------------------
@@ -67,41 +85,23 @@ release-build: build whl
 #   4) 下载工件到 records/ 与 assets/，按 docs/release.md 完成真机验收与手动晋升
 
 # 发布第 2 步：打印发布引导并触发 GitHub Actions 的 Release 工作流做一次 dry_run：只构建、不发布（附加 --check 只校验，--no-watch 立即返回，--no-spreadsheet 跳过安装器）
+[group('发布')]
 dryrun *args:
     @Write-Host ""
     @Write-Host "egasp 发布引导（当前：第 2 步 / 共 6 步 —— 演练构建 dryrun）" -ForegroundColor Cyan
+    @Write-Host "{{release_guide}}"
     @Write-Host "本命令只触发远端只构建不发布的演练，不会创建标签、草稿或公开发布。"
     @Write-Host "前置条件：工作区干净、HEAD 与 origin/main 一致、GH_TOKEN 或已登录 gh（需 actions:write）。"
-    @Write-Host ""
-    @Write-Host "  1) git push origin main                   提交并推送 main"
-    @Write-Host "  2) just dryrun                            ← 当前步骤：远端演练构建与无 Office 验收"
-    @Write-Host "  3) just upload                            演练通过后创建并推送版本标签，生成 Release 草稿"
-    @Write-Host "  4) 下载工件到 records/、资产到 assets/，运行 manifest.py office-template"
-    @Write-Host "  5) Excel/WPS 真机验收，运行 manifest.py verify"
-    @Write-Host "  6) 在 GitHub Actions 手动运行 Release.yml（关闭 dry_run）晋升发布"
     @Write-Host ""
     @uv run --no-project python ./tools/release/ci_dryrun.py {{ args }}
 
 # 检查 .github/workflows 与 .github/actions 引用的 action 版本（附加 --apply 升级可升级的 semver 引用）
+[group('开发')]
 actions *args:
     @uv run --no-project python ./tools/release/check_actions.py {{ args }}
 
-# 发布第 3 步：打印发布引导并显示 是/否 选项，选择“是”后打版本标签并推送，由远端 Release 工作流生成候选草稿
+# 发布第 3 步：先显示中文发布引导并用 just 原生确认（y 确认，回车取消），确认后打版本标签并推送，由远端 Release 工作流生成候选草稿
+[group('发布')]
+[confirm("egasp 发布引导（当前：第 3 步 / 共 6 步 —— 创建并推送版本标签）\n\n本步骤会创建并推送 v<版本> 标签（版本取自 src/egasp/version.py），触发 Release 工作流生成候选草稿。\n不会直接公开发布或上传 PyPI；前置条件：工作区干净、在 main、HEAD 与 origin/main 一致、远端无冲突标签。\n\n" + release_guide + "\n是否继续？输入 y 回车确认，直接回车取消 (y/N)")]
 upload:
-    @Write-Host ""
-    @Write-Host "egasp 发布引导（当前：第 3 步 / 共 6 步 —— 创建并推送版本标签）" -ForegroundColor Cyan
-    @Write-Host "本步骤会创建并推送 v<版本> 标签（版本取自 src/egasp/version.py），触发 Release 工作流生成候选草稿。"
-    @Write-Host "不会直接公开发布或上传 PyPI；前置条件：工作区干净、在 main、HEAD 与 origin/main 一致、远端无冲突标签。"
-    @Write-Host ""
-    @Write-Host "  1) git push origin main                   提交并推送 main"
-    @Write-Host "  2) just dryrun                            远端演练构建与无 Office 验收（不发布）"
-    @Write-Host "  3) just upload                            ← 当前步骤：创建并推送版本标签，生成 Release 草稿"
-    @Write-Host "  4) 下载工件到 records/、资产到 assets/，运行 manifest.py office-template"
-    @Write-Host "  5) Excel/WPS 真机验收，运行 manifest.py verify"
-    @Write-Host "  6) 在 GitHub Actions 手动运行 Release.yml（关闭 dry_run）晋升发布"
-    @Write-Host ""
-    @Write-Host "请选择是否继续：" -ForegroundColor Yellow
-    @Write-Host "  [1] 是 —— 创建并推送版本标签，触发 Release 草稿"
-    @Write-Host "  [2] 否 —— 取消（不创建标签、不推送）"
-    @Write-Host ""
-    @$ans = ''; try { $ans = (Read-Host '输入 1=是 / 2=否（直接回车默认 2=否）').Trim() } catch { $ans = '' }; if ($ans -in @('1','是','y','yes')) { uv run --locked python ./tools/release/upload.py; exit $LASTEXITCODE } else { Write-Host '已取消：未创建标签，也未推送。' -ForegroundColor DarkGray; exit 0 }
+    @uv run --locked python ./tools/release/upload.py
