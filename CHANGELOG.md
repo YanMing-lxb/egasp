@@ -75,6 +75,12 @@
 - 安装器在 `Excel.Application` 被 WPS 接管时从 App Paths 定位真实 Excel 并直接写入启动项注册；表格桥接构建子进程固定 UTF-8 输出，避免中文系统下日志乱码。
 - CLI 脚注、API 参考、README 与 docstring 澄清 `h`/`s` 的 25 °C 为显热积分起点而非零点，25 °C 处为随浓度变化的非零基准 `h0`/`s0`。
 
+### 构建入口迁移至 just（2026-12-20）
+
+- 用 `justfile` 替换根目录 `Makefile`：目标保持不变（`build / icon / whl / inswhl / clean / release-build / dryrun / actions / upload / preview`），`just` 默认列出全部目标，`just help` 保留为别名；参数直接透传（`just dryrun --check`、`just preview --no-open`、`just build -Offline`），不再经过 `ARGS=` 字符串转发与 cmd shell。
+- `upload` 增加交互确认（非交互环境用 `just --yes upload`）；Windows 下 recipe 统一由 PowerShell 执行。
+- 同步更新 README、AGENTS、构建/发布文档、脚本内提示语与预览入口单测中的 `make` 引用。
+
 ### 前期条目：端点修复、连续系数模型与跨平台确定性（2026-12-17）
 
 ### 新增功能

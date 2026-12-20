@@ -87,14 +87,14 @@ egasp                                        # 不带参数进入交互模式
 
 ## 开发与发布
 
-在本仓库准备开发环境：
+在本仓库准备开发环境（需要 `just`，如 `scoop install just` 或 `winget install Casey.Just`）：
 
 ```powershell
 uv sync --locked --dev
-make help        # 查看可用目标
+just             # 查看可用目标
 ```
 
-常用入口：`make build`（构建 Excel/WPS 安装程序）、`make whl`（构建 wheel / sdist）、`make inswhl ARGS=--check`（核对待安装的本地 wheel）、`make release-build`（安装程序与 Python 分发包一并构建）。
+常用入口：`just build`（构建 Excel/WPS 安装程序）、`just whl`（构建 wheel / sdist）、`just inswhl --check`（核对待安装的本地 wheel）、`just release-build`（安装程序与 Python 分发包一并构建）。
 
 Windows 安装器通过 pyOpenVBA 从源码生成加载项，打包机无需安装 Excel 或 WPS。
 

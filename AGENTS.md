@@ -50,13 +50,13 @@ tests/
 
 ## 常用工具入口
 
-- 打包：`make build`（Excel/WPS 安装程序）、`make icon`（重生成多尺寸 ICO）、
-  `make whl`（sdist + wheel）、`make release-build`（安装程序与 Python 分发包）。
-- 发布辅助：`make dryrun` 触发 Release 工作流 dry_run（只构建不发布）；
-  `make actions` 检查 CI action 版本（`ARGS=--apply` 升级 semver 引用）；
-  `make upload` 打标签并推送；`make inswhl` 安装当前版本的本地 wheel，`ARGS=--check` 只检查。
+- 打包：`just build`（Excel/WPS 安装程序，可追加 `-Offline` / `-Archive <zip>`）、`just icon`（重生成多尺寸 ICO）、
+  `just whl`（sdist + wheel）、`just release-build`（安装程序与 Python 分发包）。
+- 发布辅助：`just dryrun` 触发 Release 工作流 dry_run（只构建不发布，可追加 `--check` / `--no-spreadsheet`）；
+  `just actions` 检查 CI action 版本（附加 `--apply` 升级 semver 引用）；
+  `just upload` 打标签并推送（交互确认，非交互环境用 `just --yes upload`）；`just inswhl` 安装当前版本的本地 wheel，附加 `--check` 只检查。
 - 发布说明：`uv run python tools/release/changelog_notes.py v0.3.4` 提取
-  `CHANGELOG.md` 对应章节；`make upload` 仍是打标签入口。
+  `CHANGELOG.md` 对应章节；`just upload` 仍是打标签入口。
 
 ## 验证
 
