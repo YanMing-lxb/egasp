@@ -4,7 +4,7 @@
 # 使用方法：just <目标>
 # 示例：
 #   just build        构建 Excel/WPS 安装程序（可追加 -Offline / -Archive <zip> 等脚本参数）
-#   just clean        清理所有构建产物
+#   just clean        清理构建产物、发布暂存 records/assets 与各类缓存
 #   just whl          构建 wheel 和 sdist 分发包
 #   just              显示所有可用目标及说明
 # ==============================================================================
@@ -102,7 +102,7 @@ check: lint test
 # 清理与组合目标
 # ------------------------------------------------------------------------------
 
-# 清理 dist/build、egg-info 与 pytest/ruff/__pycache__ 缓存
+# 清理 dist/build、发布暂存 records/assets、egg-info 与 pytest/ruff/__pycache__ 缓存
 [group('开发')]
 clean:
     @uv run --locked python ./tools/build/clean.py

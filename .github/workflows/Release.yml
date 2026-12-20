@@ -1,3 +1,12 @@
+# =============================================================================
+# egasp 发布工作流（唯一入口与触发点）
+# -----------------------------------------------------------------------------
+# 构建 job 抽为同目录下的可复用工作流（build-package.yml / build-installer.yml），
+# 经 workflow_call 调用；草稿、晋升与 PyPI 发布仍在本文件内完成。
+# publish-to-pypi 必须留在本文件：PyPI 可信发布按工作流文件名 Release.yml 与
+# pypi-egasp 环境绑定，改名或迁移会使发布鉴权失效。
+# =============================================================================
+
 name: Release egasp
 
 on:
@@ -28,74 +37,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 构建定义在可复用工作流中，由本工作流的 workflow_call 调用，保持同一次运行。
   build-package:
     if: github.event_name == 'push' || inputs.dry_run
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Read Python version
-        id: python-version
-        shell: bash
-        run: echo "version=$(tr -d '[:space:]' < .python-version)" >> "$GITHUB_OUTPUT"
-
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          enable-cache: true
-          python-version: ${{ steps.python-version.outputs.version }}
-      - run: uv build --out-dir dist
-      - uses: actions/upload-artifact@v7
-        with:
-          name: python-package-distributions
-          path: |
-            dist/*.whl
-            dist/*.tar.gz
-          if-no-files-found: error
-          overwrite: true
+    uses: ./.github/workflows/build-package.yml
 
   build-installer:
     if: github.event_name == 'push' || (inputs.dry_run && inputs.spreadsheet)
-    runs-on: windows-2025
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Read Python version
-        id: python-version
-        shell: bash
-        run: echo "version=$(tr -d '[:space:]' < .python-version)" >> "$GITHUB_OUTPUT"
-
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          enable-cache: true
-          python-version: ${{ steps.python-version.outputs.version }}
-      - name: Prepare Inno Setup
-        shell: pwsh
-        run: |
-          $compiler = Get-Item "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          $compiler.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
-      - name: Build and exercise the Windows installer
-        shell: pwsh
-        run: |
-          ./tools/build/spreadsheet.ps1 -Payload dist/payload -Output dist/installer
-          $installer = Get-Item dist/installer/egasp-*-windows-x64.exe
-          ./tools/build/spreadsheet_acceptance.ps1 -Installer $installer.FullName -Profile cli-only -Output dist/installer-smoke
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows-installer
-          path: dist/installer/*.exe
-          if-no-files-found: error
-          overwrite: true
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && hashFiles('dist/installer-smoke/*.log') != '' }}
-        with:
-          name: windows-build-evidence
-          path: |
-            dist/payload/EGASP.xlam
-            dist/installer/*.sha256
-            dist/installer-smoke/*.log
-          overwrite: true
+    uses: ./.github/workflows/build-installer.yml
 
   stage-release:
     if: github.event_name == 'push' && github.ref_type == 'tag'

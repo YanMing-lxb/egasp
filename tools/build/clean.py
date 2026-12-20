@@ -26,10 +26,13 @@ def _remove(path: Path) -> bool:
 
 
 def main() -> int:
-    # dist/ 与根 build/ 是构建产物；egg-info 与缓存可随时再生。
+    # dist/ 与根 build/ 是构建产物；records/ 与 assets/ 是 just download 的发布暂存
+    # （含人工填写的真机验收记录），清理后需重新 just download；其余缓存可随时再生。
     targets = [
         ROOT_DIR / "dist",
         ROOT_DIR / "build",
+        ROOT_DIR / "records",
+        ROOT_DIR / "assets",
         ROOT_DIR / ".pytest_cache",
         ROOT_DIR / ".ruff_cache",
         ROOT_DIR / ".coverage",

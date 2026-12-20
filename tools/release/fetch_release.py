@@ -28,7 +28,10 @@ def _ensure_empty_target(path: Path) -> None:
         if not path.is_dir():
             raise ValueError(f"{path.name} 不是目录：{path}")
         if any(path.iterdir()):
-            raise ValueError(f"{path.name}/ 已有文件；为避免覆盖候选记录或真机验收结果，请先手动移走或删除后重试")
+            raise ValueError(
+                f"{path.name}/ 已有文件（上次发布遗留的候选或验收记录）；确认放弃旧记录可运行 just clean，"
+                "否则请先手动移走后重试"
+            )
 
 
 def _flatten_nested(directory: Path, expected_file: str) -> None:

@@ -1,0 +1,57 @@
+# =============================================================================
+# egasp 可复用工作流：构建并冒烟验收 Windows 安装器
+# -----------------------------------------------------------------------------
+# 仅由 Release.yml 通过 workflow_call 调用，不独立触发：构建与草稿、发布仍在同一
+# 次运行内完成，工件名称、候选运行校验与 PyPI 可信发布绑定均保持不变。
+# =============================================================================
+
+name: Build Windows installer
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read Python version
+        id: python-version
+        shell: bash
+        run: echo "version=$(tr -d '[:space:]' < .python-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          python-version: ${{ steps.python-version.outputs.version }}
+      - name: Prepare Inno Setup
+        shell: pwsh
+        run: |
+          $compiler = Get-Item "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $compiler.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build and exercise the Windows installer
+        shell: pwsh
+        run: |
+          ./tools/build/spreadsheet.ps1 -Payload dist/payload -Output dist/installer
+          $installer = Get-Item dist/installer/egasp-*-windows-x64.exe
+          ./tools/build/spreadsheet_acceptance.ps1 -Installer $installer.FullName -Profile cli-only -Output dist/installer-smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          path: dist/installer/*.exe
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && hashFiles('dist/installer-smoke/*.log') != '' }}
+        with:
+          name: windows-build-evidence
+          path: |
+            dist/payload/EGASP.xlam
+            dist/installer/*.sha256
+            dist/installer-smoke/*.log
+          overwrite: true
