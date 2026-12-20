@@ -22,14 +22,14 @@ from egasp.spreadsheet_bridge import (
 @pytest.mark.parametrize("dataset", ["tp5", "sr1"])
 def test_kernel_rows_match_scalar_and_array(dataset: str) -> None:
     kernel = get_kernel(dataset)
-    module = kernel.module
     mix = Mixture(0.5, dataset=dataset)
     mass = mix.mass_fraction
     temps = np.array([10.0, 25.0, 40.0])
-    rows = module.evaluate_rows_many(mass, temps)
+    bound = kernel.model.bind(mass)
+    rows = bound.eval_rows_many(temps)
     assert rows.shape == (6, 3)
     for idx, name in enumerate(PROPERTY_NAMES):
-        assert module.evaluate_prop_scalar(name, mass, 25.0) == pytest.approx(float(rows[idx, 1]), rel=1e-13, abs=1e-12)
+        assert bound.eval_prop_scalar(name, 25.0) == pytest.approx(float(rows[idx, 1]), rel=1e-13, abs=1e-12)
     evaluated = mix.evaluate(temps)
     assert np.allclose(evaluated, rows, rtol=1e-13, atol=1e-12)
     state = mix.state(T=25.0)
@@ -44,6 +44,11 @@ def test_tp5_and_sr1_are_isolated_datasets() -> None:
     assert get_kernel("tp5").metadata["dataset"]["id"] == "egw.tp5"
     assert get_kernel("sr1").metadata["dataset"]["id"] == "egw.sr1"
     assert get_kernel("tp5") is not get_kernel("sr1")
+    # 元数据只读，且两数据源保留各自覆盖/质量信息
+    with pytest.raises(TypeError):
+        get_kernel("tp5").metadata["dataset"]["id"] = "x"  # type: ignore[index]
+    assert get_kernel("sr1").metadata["coverage"]["properties"]["rho"]
+    assert "validity" in get_kernel("tp5").metadata
 
 
 @pytest.mark.parametrize("dataset", ["tp5", "sr1"])
@@ -67,7 +72,13 @@ def test_phase_boundary_one_sided_behavior(dataset: str, coord: str) -> None:
     assert mix.phase(inside) == "single_phase"
     with pytest.raises(PropertyOutOfRangeError):
         mix.state(T=outside)
-    assert mix.phase(outside) == "phase_invalid"
+    expected = (
+        "outside_domain"
+        if not (mix.temperature_domain[0] - 1e-9 <= outside <= mix.temperature_domain[1] + 1e-9)
+        else "phase_invalid"
+    )
+    assert mix.phase(outside) == expected
+    assert mix.in_range(outside) is False
 
 
 def test_reported_tp5_boundary_case_is_strict() -> None:

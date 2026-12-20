@@ -17,12 +17,12 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 
 
 def test_extracts_current_version_section() -> None:
-    body = extract("v0.4.0", CHANGELOG)
-    assert body.startswith("## v0.4.0（2026-12-20）")
+    body = extract("v0.3.5", CHANGELOG)
+    assert body.startswith("## v0.3.5（2026-12-21）")
     assert "Mixture" in body and "State" in body
     assert "temperature_from_h" in body
     assert "rho, cp, h, k, mu, s" in body
-    assert "0.06 µs/点" in body
+    assert "PROPERTY_UNITS" in body and "evaluate(T, names=...)" in body
     for stale in ("TP5 0.1.15", "make preview", "MIGRATION-0.1.15"):
         assert stale not in body, stale
     assert "## v0.3.4" not in body

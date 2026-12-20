@@ -4,7 +4,7 @@
 
 ## 唯一公共 API：`Mixture` / `State`
 
-egasp 0.4 起公开面收敛为固定浓度句柄 `Mixture` 与单工况状态 `State`；不存在 `EGASP`、`compile_mixture`、`CompiledMixture`、`TP5Runtime`、`prop()`/`props()`/`fb_props()`、`temperature_from_h` 等旧入口或兼容层。
+egasp 0.3.5 起公开面收敛为固定浓度句柄 `Mixture` 与单工况状态 `State`；不存在 `EGASP`、`compile_mixture`、`CompiledMixture`、`TP5Runtime`、`prop()`/`props()`/`fb_props()`、`temperature_from_h` 等旧入口或兼容层。
 
 ### 固定浓度句柄
 
@@ -34,10 +34,12 @@ mix.prop("rho", 25.0)          # 标量返回 float（纯 Python 快路径）
 mix.prop("rho", np.array([0.0, 25.0, 50.0]))   # 数组返回同形状 ndarray
 rows = mix.evaluate(25.0)      # 标量返回 (6,) ndarray
 rows = mix.evaluate(temps)     # 数组返回 (6, *temps.shape) C 连续 ndarray
+subset = mix.evaluate(temps, names=("rho", "cp"))  # 子集返回 (len(names), *temps.shape)
 # rows[0]=rho, rows[1]=cp, rows[2]=h, rows[3]=k, rows[4]=mu, rows[5]=s
+mix.in_range(temps)            # 布尔数组：温度是否在 valid_range 内
 ```
 
-也导出索引常量 `RHO, CP, H, K, MU, S = 0..5` 与 `PROPERTY_INDEX`。`prop()` 只接受规范名 `rho/cp/h/k/mu/s`，不接受 `density` 等旧别名。
+也导出索引常量 `RHO, CP, H, K, MU, S = 0..5`、不可变 `PROPERTY_INDEX` 与 `PROPERTY_UNITS`（各物性 SI 单位）。`prop()` 只接受规范名 `rho/cp/h/k/mu/s`，不接受 `density` 等旧别名。
 
 ### 统一状态查询与坐标反解
 
@@ -52,6 +54,9 @@ state.freezing, state.boiling  # 当前温度单位
 mix.temperature(h=state.h)     # 比焓 -> 温度（标量/数组）
 mix.temperature(s=state.s)     # 比熵 -> 温度（标量/数组）
 mix.phase(120.0)               # "single_phase" / "phase_invalid" / "outside_domain"
+mix.freezing_point, mix.boiling_point   # 物理相界（当前温度单位）
+mix.reference_pressure_kpa     # 模型参考压力（常压 101.325 kPa）
+mix.metadata                   # 不可变模型元数据（不含系数，防与当前数据包混淆）
 ```
 
 `state()` 必须且只能指定 `T`、`h`、`s` 之一。`temperature()` 必须且只能指定 `h` 或 `s` 之一，支持标量与数组（形状保持），标量内部带热启动缓存。`h`/`s` 使用绝对参考态（25 °C 非零基准），同浓度下取差值获得显热增量/熵变。
@@ -66,7 +71,7 @@ mix.phase(120.0)               # "single_phase" / "phase_invalid" / "outside_dom
 
 ### 依赖与性能
 
-核心标量路径不依赖 numpy，`import egasp` 不加载 numpy/rich/内嵌模型。数组与批量接口需要 numpy（`uv add "egasp[array]"`）。固定浓度批量求值走“先对浓度方向收缩、再温度方向向量乘”的内核快速路径；六物性行顺序与内嵌数据契约在加载时严格比对。
+核心标量路径不依赖 numpy，`import egasp` 不加载 numpy/rich/内嵌模型。数组与批量接口需要 numpy（`uv add "egasp[array]"`）。`evaluate` 支持 `names=` 子集求值，子集只计算被请求物性的基函数并返回 C 连续数组；六物性行顺序与内嵌数据契约在加载时严格比对。
 
 ## 物性单位
 

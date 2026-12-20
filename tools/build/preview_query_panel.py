@@ -36,7 +36,6 @@ def _number(value: float) -> float | None:
 def build_preview_data() -> dict[str, object]:
     """从 EGW-TP5 内嵌模型按预览网格现算只读表数据。"""
     kernel = get_kernel("tp5")
-    module = kernel.module
     # 预览表固定 5 vol% 步长的 21 行网格；相界由数据契约的相界曲面插值。
     preview_vols = [float(v) for v in np.arange(0.0, 100.0 + 1e-9, 5.0)]
     temperatures = np.arange(-50.0, 126.0, 1.0)
@@ -48,8 +47,8 @@ def build_preview_data() -> dict[str, object]:
     for vol_pct in preview_vols:
         fraction = float(vol_pct) / 100.0
         mass = kernel.volume_to_mass(fraction)
-        freezing, boiling = module.phase_limits(mass)
-        rows = module.evaluate_rows_many(mass, temperatures)
+        freezing, boiling = kernel.model.phase_limits(mass)
+        rows = kernel.model.bind(mass).eval_rows_many(temperatures)
         in_phase = (
             np.isfinite(freezing)
             and np.isfinite(boiling)

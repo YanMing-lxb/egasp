@@ -13,6 +13,8 @@ class State:
     """单工况完整状态；温度与冰/沸点单位由 ``temp_unit`` 声明。
 
     六物性字段顺序与 ``PROPERTY_NAMES`` 一致：``rho, cp, h, k, mu, s``。
+    ``freezing`` / ``boiling`` 为该浓度下全部物性均可用的单相温区上下界，
+    与 ``Mixture.valid_range`` 一致。
     """
 
     dataset: str
@@ -21,8 +23,8 @@ class State:
     temperature: float
     mass_fraction: float
     volume_fraction: float
-    freezing: float | None
-    boiling: float | None
+    freezing: float
+    boiling: float
     phase: str
     rho: float
     cp: float

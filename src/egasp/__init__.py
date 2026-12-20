@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from egasp._contract import CP, MU, PROPERTY_INDEX, PROPERTY_NAMES, RHO, H, K, S
+from egasp._contract import CP, MU, PROPERTY_INDEX, PROPERTY_NAMES, PROPERTY_UNITS, RHO, H, K, S
 from egasp.exceptions import (
     EGASPError,
     InvalidInputError,
@@ -35,6 +35,7 @@ __all__ = [
     "Mixture",
     "PROPERTY_INDEX",
     "PROPERTY_NAMES",
+    "PROPERTY_UNITS",
     "PropertyOutOfRangeError",
     "RHO",
     "RuntimeDataError",

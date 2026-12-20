@@ -1,69 +1,73 @@
-"""EGW-TP5 内嵌系数模型的 dh/ds 积分区间回归。"""
+"""EGW 内嵌系数模型热力学导数一致性回归。"""
 
 from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 
-from egasp.data import _egw_tp5 as evaluator
+from egasp import PROPERTY_NAMES, Mixture
+from egasp.kernel import get_kernel
 
-MODEL = evaluator._load_embedded()  # noqa: SLF001 - 同包内嵌模型
-CP = MODEL["properties"]["cp"]
+CASES = {
+    "tp5": [0.0, 0.3, 0.5, 0.9, 1.0],
+    "sr1": [0.1, 0.3, 0.5, 0.7, 0.9],
+}
 
 
-def _cp(w: float, t_c: float) -> float:
-    return float(evaluator._evaluate_spec(CP, w, t_c))
+@pytest.mark.parametrize("dataset", ["tp5", "sr1"])
+def test_kernel_exposes_validated_model_contract(dataset: str) -> None:
+    kernel = get_kernel(dataset)
+    assert kernel.metadata["dataset"]["id"] == f"egw.{dataset}"
+    assert kernel.model_version == kernel.metadata["version"]
+    assert kernel.units["rho"] == "kg/m3"
+    assert kernel.reference_pressure_kpa == pytest.approx(101.325, abs=1e-9)
+    mix = Mixture(0.5, dataset=dataset)
+    assert kernel.model.valid_range(mix.mass_fraction) == pytest.approx(mix.valid_range, abs=1e-12)
 
 
-@pytest.mark.parametrize("w", [0.0, 0.3, 0.5, 0.9])
 @pytest.mark.parametrize(
-    "t_c",
-    [124.5, 30.5, 25.5, 24.5, 20.5, 0.5, -0.5, -49.5, 24.0, 20.0, -50.0, -49.0],
+    ("dataset", "w"),
+    [("tp5", w) for w in CASES["tp5"]] + [("sr1", w) for w in CASES["sr1"]],
 )
-def test_integral_matches_documented_one_degree_grid(w, t_c):
-    """积分断点必须是 [t_c, 相邻整数节点..., 25] 或 [25, 整数节点..., t_c]，不得从 int(t_c) 起算。"""
-    if t_c > evaluator.T0_C:
-        nodes = [evaluator.T0_C, *(float(t) for t in range(math.ceil(evaluator.T0_C) + 1, math.ceil(t_c))), t_c]
-    elif t_c < evaluator.T0_C:
-        nodes = [t_c, *(float(t) for t in range(math.ceil(t_c), math.ceil(evaluator.T0_C))), evaluator.T0_C]
-    else:
-        nodes = [t_c]
-    nodes = sorted(set(nodes))
-    ref_dh = ref_ds = 0.0
-    for t0, t1 in zip(nodes, nodes[1:], strict=False):
-        cp0, cp1 = _cp(w, t0), _cp(w, t1)
-        ref_dh += 0.5 * (cp0 + cp1) * (t1 - t0)
-        ref_ds += 0.5 * (cp0 / (t0 + 273.15) + cp1 / (t1 + 273.15)) * (t1 - t0)
-    sign = 1.0 if t_c > evaluator.T0_C else -1.0
-    dh, ds = evaluator._trapezoid_cp(MODEL, w, t_c)
-    assert dh == pytest.approx(sign * ref_dh, abs=1e-9, rel=0.0)
-    assert ds == pytest.approx(sign * ref_ds, abs=1e-12, rel=0.0)
+def test_dh_dt_and_ds_dt_match_cp_definition(dataset: str, w: float) -> None:
+    mix = Mixture(w, dataset=dataset)
+    lo, hi = mix.valid_range
+    temps = np.linspace(lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo), 12)
+    eps = 1e-3
+    h_hi = mix.prop("h", temps + eps)
+    h_lo = mix.prop("h", temps - eps)
+    s_hi = mix.prop("s", temps + eps)
+    s_lo = mix.prop("s", temps - eps)
+    cp = mix.prop("cp", temps)
+    dh_dt = (h_hi - h_lo) / (2.0 * eps)
+    ds_dt = (s_hi - s_lo) / (2.0 * eps)
+    assert np.allclose(dh_dt, cp, rtol=3e-4, atol=1e-4)
+    assert np.allclose(ds_dt, cp / (temps + 273.15), rtol=3e-4, atol=1e-7)
 
 
-@pytest.mark.parametrize("t_c", [125.0, 30.3, 25.5, 25.0, 24.5, 20.5, 0.5, -0.5, -49.5, -50.0])
-def test_integral_symmetric_against_dense_numeric_reference(t_c):
-    """1 °C 网格梯形积分与细网格数值积分在离散误差内一致。"""
-    w = 0.3
-    dh, ds = evaluator._trapezoid_cp(MODEL, w, t_c)
-    n = max(1, int(abs(t_c - evaluator.T0_C) * 500))
-    ts = [evaluator.T0_C + (t_c - evaluator.T0_C) * i / n for i in range(n + 1)]
-    cps = [_cp(w, t) for t in ts]
-    ref_dh = ref_ds = 0.0
-    for i in range(1, len(ts)):
-        dt = ts[i] - ts[i - 1]
-        ref_dh += 0.5 * (cps[i - 1] + cps[i]) * dt
-        ref_ds += 0.5 * (cps[i - 1] / (ts[i - 1] + 273.15) + cps[i] / (ts[i] + 273.15)) * dt
-    assert dh == pytest.approx(ref_dh, rel=5e-4, abs=1e-3)
-    assert ds == pytest.approx(ref_ds, rel=5e-4, abs=1e-5)
+@pytest.mark.parametrize("dataset", ["tp5", "sr1"])
+@pytest.mark.parametrize("coord", ["h", "s"])
+def test_scalar_and_array_paths_are_identical(dataset: str, coord: str) -> None:
+    mix = Mixture(0.5, dataset=dataset)
+    lo, hi = mix.valid_range
+    temps = np.linspace(lo + 0.1, hi - 0.1, 9)
+    values = mix.prop(coord, temps)
+    solved = mix.temperature(**{coord: values})
+    assert np.max(np.abs(solved - temps)) <= 1e-9
+    for index in (0, 4, 8):
+        t = float(temps[index])
+        state = mix.state(T=t)
+        assert getattr(state, coord) == pytest.approx(float(values[index]), rel=1e-12, abs=1e-9)
+        solved_scalar = mix.temperature(**{coord: getattr(state, coord)})
+        assert solved_scalar == pytest.approx(t, abs=1e-9)
 
 
-def test_reference_temperature_returns_zero():
-    assert evaluator._trapezoid_cp(MODEL, 0.3, evaluator.T0_C) == (0.0, 0.0)
-
-
-def test_checked_and_all_entries_agree_for_non_integer_temperature():
-    w, t_c = 0.3, 20.5
-    values = evaluator.evaluate_all(w, t_c)
-    assert evaluator.evaluate_checked("dh", w, t_c) == pytest.approx(values["dh"], rel=1e-12)
-    assert evaluator.evaluate_checked("ds", w, t_c) == pytest.approx(values["ds"], rel=1e-12)
+@pytest.mark.parametrize("dataset", ["tp5", "sr1"])
+def test_reference_state_temperature_is_finite_and_monotonic(dataset: str) -> None:
+    mix = Mixture(0.5, dataset=dataset)
+    state = mix.state(T=25.0)
+    assert all(math.isfinite(getattr(state, name)) for name in PROPERTY_NAMES)
+    assert state.h < mix.state(T=25.1).h
+    assert state.s < mix.state(T=25.1).s

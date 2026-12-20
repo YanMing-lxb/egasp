@@ -1,4 +1,4 @@
-"""egasp 0.4 公共 API 契约测试：Mixture / State / 统一坐标反解。"""
+"""egasp 0.3.5 公共 API 契约测试：Mixture / State / 统一坐标反解。"""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from egasp import (
     MU,
     PROPERTY_INDEX,
     PROPERTY_NAMES,
+    PROPERTY_UNITS,
     RHO,
     H,
     InvalidInputError,
@@ -68,6 +69,7 @@ def test_public_exports_are_minimal_and_no_legacy_api() -> None:
         "Mixture",
         "PROPERTY_INDEX",
         "PROPERTY_NAMES",
+        "PROPERTY_UNITS",
         "PropertyOutOfRangeError",
         "RHO",
         "RuntimeDataError",
@@ -76,7 +78,11 @@ def test_public_exports_are_minimal_and_no_legacy_api() -> None:
         "__version__",
         "main",
     ]
-    assert egasp.__version__ == "0.4.0"
+    assert egasp.__version__ == "0.3.5"
+    with pytest.raises(TypeError):
+        PROPERTY_INDEX["rho"] = 99  # type: ignore[index]
+    with pytest.raises(TypeError):
+        PROPERTY_UNITS["rho"] = "x"  # type: ignore[index]
 
 
 def test_import_egasp_is_lightweight() -> None:
@@ -98,8 +104,12 @@ def test_mixture_defaults_mass_conversion_and_domain() -> None:
     assert mix.volume_fraction == 0.5
     assert mix.mass_fraction == pytest.approx(0.5272704841435676, abs=1e-12)
     assert mix.phase_limits == pytest.approx((-37.491, 107.636), abs=1e-9)
+    assert mix.freezing_point == mix.phase_limits[0]
+    assert mix.boiling_point == mix.phase_limits[1]
     assert mix.valid_range == pytest.approx((-37.491, 107.636), abs=1e-9)
     assert mix.temperature_domain == (-50.0, 125.0)
+    assert mix.metadata["dataset"]["id"] == "egw.tp5"
+    assert mix.reference_pressure_kpa == pytest.approx(101.325)
     assert "Mixture(" in repr(mix)
 
     by_mass = Mixture(0.5272704841435676, fraction_type="mass")
@@ -176,6 +186,14 @@ def test_evaluate_scalar_and_array_layout() -> None:
     assert rows[:, 0, 1] == pytest.approx(scalar, rel=1e-13, abs=1e-12)
     assert mix.evaluate(np.array(25.0)).shape == (6,)
     assert mix.evaluate([]).shape == (6, 0)
+
+    subset = mix.evaluate(temps, names=("rho", "cp", "mu"))
+    assert subset.shape == (3, 2, 3)
+    assert subset.flags.c_contiguous
+    for index, name in enumerate(("rho", "cp", "mu")):
+        assert subset[index] == pytest.approx(rows[PROPERTY_NAMES.index(name)])
+    assert mix.evaluate(25.0, names="rho") == pytest.approx(np.array([scalar[0]]))
+    assert mix.evaluate([], names=("rho", "h")).shape == (2, 0)
 
 
 def test_prop_scalar_array_and_errors() -> None:
@@ -283,8 +301,33 @@ def test_phase_status_scalar_and_array() -> None:
     assert mix.phase(-100.0) == "outside_domain"
     arr = mix.phase(np.array([-100.0, 0.0, 25.0, 120.0]))
     assert list(arr) == ["outside_domain", "single_phase", "single_phase", "phase_invalid"]
+    assert mix.in_range(25.0) is True
+    assert mix.in_range(mix.valid_range[1] + 1e-6) is False
+    assert list(mix.in_range(np.array([-100.0, 25.0, 120.0]))) == [False, True, False]
     with pytest.raises(InvalidInputError):
         mix.phase(float("nan"))
+    with pytest.raises(InvalidInputError):
+        mix.in_range(float("nan"))
+
+
+def test_sr1_phase_and_coverage_are_consistent() -> None:
+    mix = Mixture(0.1, dataset="sr1")
+    assert mix.temperature_domain == (-35.0, 125.0)
+    assert mix.phase_limits[0] < 0.0 < mix.phase_limits[1]
+    assert mix.valid_range[0] == pytest.approx(0.0, abs=1e-12)
+    assert mix.freezing_point == pytest.approx(mix.phase_limits[0])
+    assert mix.phase(-2.0) == "phase_invalid"
+    assert mix.in_range(-2.0) is False
+    with pytest.raises(PropertyOutOfRangeError):
+        mix.prop("rho", -2.0)
+    state = mix.state(T=0.0)
+    assert state.freezing == pytest.approx(mix.valid_range[0])
+    assert state.boiling == pytest.approx(mix.valid_range[1])
+    # 50 vol% 时模型温度域下界 -35 °C 高于物理冰点 -37 °C
+    mid = Mixture(0.5, dataset="sr1")
+    assert mid.freezing_point == pytest.approx(-37.0, abs=1e-9)
+    assert mid.valid_range[0] == pytest.approx(-35.0, abs=1e-12)
+    assert mid.state(T=25.0).freezing == pytest.approx(-35.0, abs=1e-12)
 
 
 @pytest.mark.parametrize("dataset", ["tp5", "sr1"])
@@ -356,26 +399,38 @@ def test_kernel_contract_validation_rejects_mismatch() -> None:
     real = get_kernel("tp5").module
     fake = FakeModule()
     for attr in dir(real):
-        if not attr.startswith("__"):
-            setattr(fake, attr, getattr(real, attr))
-    fake.PROPERTY_NAMES = ("rho", "mu", "cp", "k", "h", "s")
+        if attr.startswith("__"):
+            continue
+        setattr(fake, attr, getattr(real, attr))
+    fake.DATASET_ID = "egw.sr1"
     with pytest.raises(egasp.RuntimeDataError):
         Kernel("tp5", fake)
 
     fake2 = FakeModule()
     for attr in dir(real):
-        if not attr.startswith("__"):
-            setattr(fake2, attr, getattr(real, attr))
+        if attr.startswith("__"):
+            continue
+        setattr(fake2, attr, getattr(real, attr))
     fake2.MODEL_VERSION = "9.9.9"
     with pytest.raises(egasp.RuntimeDataError):
         Kernel("tp5", fake2)
 
     fake3 = FakeModule()
     for attr in dir(real):
-        if not attr.startswith("__"):
-            setattr(fake3, attr, getattr(real, attr))
+        if attr.startswith("__"):
+            continue
+        setattr(fake3, attr, getattr(real, attr))
     fake3.CONVERSION = None
     with pytest.raises(egasp.RuntimeDataError):
         Kernel("tp5", fake3)
+
+    fake4 = FakeModule()
+    for attr in dir(real):
+        if attr.startswith("__"):
+            continue
+        setattr(fake4, attr, getattr(real, attr))
+    fake4._DIGEST = "0" * 64
+    with pytest.raises(egasp.RuntimeDataError):
+        Kernel("tp5", fake4)
     clear_kernel_cache()
     assert get_kernel("tp5") is not get_kernel("sr1")
