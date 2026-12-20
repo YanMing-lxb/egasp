@@ -23,7 +23,3 @@
 
 # 二进制图标按原样保存，禁止换行或编码转换。
 *.bmp binary
-
-# 数据包按发布字节保存：禁止 Git 换行转换，保证 manifest/SHA256SUMS 可复现。
-src/egasp/data/egw-tp5/** -text
-src/egasp/data/egw-sr1/** -text

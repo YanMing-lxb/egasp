@@ -5,14 +5,12 @@ from __future__ import annotations
 import fnmatch
 from pathlib import Path
 
-# 历史数据包仅保留在源码树供回归/溯源，运行期只使用内嵌系数模块，不进入载荷。
-IGNORED_PART_NAMES = frozenset({"__pycache__", "egw-tp5", "egw-sr1"})
+# 运行期只使用内嵌系数模块；图标等构建期资源不进入表格私有运行时载荷。
+IGNORED_PART_NAMES = frozenset({"__pycache__"})
 IGNORED_FILE_PATTERNS = ("egasp-icon.svg", "egasp-icon.png", "egasp.ico", "*.po", "*.pot")
 PACKAGE_IGNORE_PATTERNS = (
     "__pycache__",
     *IGNORED_FILE_PATTERNS,
-    "egw-tp5",
-    "egw-sr1",
 )
 
 
