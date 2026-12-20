@@ -149,8 +149,20 @@ def main(argv: list[str] | None = None) -> int:
         promote(tag, slug, expected, interval=args.interval, watch=not args.no_watch)
     except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
+        print(
+            "下一步：按上方日志链接排查失败 job；修复后重新运行 just promote（已公开的 Release 只会补齐缺失文件）。",
+            file=sys.stderr,
+        )
+        print(
+            "        若草稿尚未公开且决定放弃本次发布，运行 just rollback 可撤销本地/远端标签并删除草稿 Release。",
+            file=sys.stderr,
+        )
         return 1
     print(f"✓ {tag} 晋升发布完成。")
+    if args.no_watch:
+        print("下一步：等待远端运行结束后，在 GitHub Release 与 PyPI 核对发布结果。")
+    else:
+        print("下一步：在 GitHub Release 与 PyPI 核对发布结果；如需复核本地安装，可运行 just inswhl --check。")
     return 0
 
 

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import argparse
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ from shared.config import ROOT_DIR, __version__  # noqa: E402
 from shared.utils import console, run_command  # noqa: E402
 
 from release.changelog_notes import extract  # noqa: E402
+from release.github_release import DEFAULT_WAIT_INTERVAL, repo_slug, resolve_candidate_run  # noqa: E402
 
 
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
@@ -35,6 +37,10 @@ def _git(*args: str) -> subprocess.CompletedProcess[str]:
 
 def _abort(message: str) -> NoReturn:
     console.print(f"✗ {message}", style="error")
+    console.print(
+        "下一步：按上方提示修正后重新运行 just upload；若远端已存在指向旧提交的标签，先确认是否需要调整版本号或手动处理旧标签。",
+        style="warning",
+    )
     sys.exit(1)
 
 
@@ -89,7 +95,14 @@ def _preflight(tag_name: str) -> None:
     _extract_release_notes(tag_name)
 
 
-def upload() -> None:
+def _head_sha() -> str:
+    result = _git("rev-parse", "HEAD")
+    if result.returncode != 0 or not result.stdout.strip():
+        _abort(f"读取 HEAD 失败: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def upload(*, wait: bool = True, interval: int = DEFAULT_WAIT_INTERVAL) -> int:
     tag_name = f"v{__version__}"
 
     _preflight(tag_name)
@@ -118,6 +131,7 @@ def upload() -> None:
         )
         if not created:
             console.print("✗ 标签创建失败，已停止发布", style="error")
+            console.print("下一步：根据上方错误修正后重新运行 just upload。", style="warning")
             sys.exit(1)
 
     pushed = run_command(
@@ -128,14 +142,50 @@ def upload() -> None:
     )
     if not pushed:
         console.print("✗ 标签推送失败，已停止发布", style="error")
+        console.print(
+            "下一步：检查网络与远端权限后重新运行 just upload（标签已在本地时不会重复创建）。", style="warning"
+        )
         sys.exit(1)
 
     console.print(f"ℹ️ 已推送标签 {tag_name}。Release 工作流将生成候选草稿，公开发布需验收后手动晋升。", style="info")
+    if not wait:
+        console.print(
+            "下一步：运行 just download 下载候选工件并生成验收模板（会自动等待标签构建完成直到出结果）。", style="info"
+        )
+        return 0
+
+    head_sha = _head_sha()
+    try:
+        slug = repo_slug()
+        run = resolve_candidate_run(slug, tag_name, head_sha, wait=True, interval=interval, log=console.print)
+        console.print(
+            f"✓ 标签 {tag_name} 的 Release 构建已成功（运行 #{run['id']}：{run.get('html_url', '')}）", style="success"
+        )
+    except (ValueError, OSError) as exc:
+        console.print(f"✗ 标签 {tag_name} 已推送，但等待构建结果失败：{exc}", style="error")
+        console.print(
+            "下一步：按上方链接查看 Actions 日志；修复后运行 just rollback 撤销本次标签与草稿，"
+            "重新提交后再运行 just upload；若只是 gh 未登录导致无法跟踪，可先执行 gh auth login 再运行 just download（会自动等待构建）。",
+            style="warning",
+        )
+        return 1
+
+    console.print(
+        "下一步：运行 just download 下载候选工件并生成验收模板；若决定放弃本次发布，运行 just rollback 撤销标签与草稿。",
+        style="info",
+    )
+    return 0
 
 
-def main() -> None:
-    upload()
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--no-wait", action="store_true", help="推送标签后立即返回，不等待标签构建结果")
+    parser.add_argument(
+        "--interval", type=int, default=DEFAULT_WAIT_INTERVAL, help="等待构建时的轮询间隔秒数（默认 10）"
+    )
+    args = parser.parse_args(argv)
+    return upload(wait=not args.no_wait, interval=args.interval)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

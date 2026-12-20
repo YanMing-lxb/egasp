@@ -36,6 +36,45 @@ def _patch_common(monkeypatch, calls: list[tuple[str, str]]) -> None:
     )
 
 
+def _patch_run(monkeypatch, *, conclusion: str, job_conclusion: str) -> None:
+    run = {
+        "id": 5,
+        "html_url": "https://github.com/owner/repo/actions/runs/5",
+        "status": "completed",
+        "conclusion": conclusion,
+    }
+
+    def fake_api(method: str, path: str, token: str, payload: dict | None = None) -> dict:
+        if "/jobs" in path:
+            return {"jobs": [{"name": "build-package", "conclusion": job_conclusion}]}
+        return run
+
+    monkeypatch.setattr(_MODULE, "wait_for_run", lambda *args, **kwargs: run)
+    monkeypatch.setattr(_MODULE, "api", fake_api)
+
+
+def test_main_prints_next_step_on_success(monkeypatch, capsys) -> None:
+    _patch_common(monkeypatch, [])
+    _patch_run(monkeypatch, conclusion="success", job_conclusion="success")
+    monkeypatch.setattr(sys, "argv", ["ci_dryrun.py", "--ref", "main"])
+
+    assert _MODULE.main() == 0
+    out = capsys.readouterr().out
+    assert "下一步" in out
+    assert "just upload" in out
+
+
+def test_main_prints_next_step_on_failure(monkeypatch, capsys) -> None:
+    _patch_common(monkeypatch, [])
+    _patch_run(monkeypatch, conclusion="failure", job_conclusion="failure")
+    monkeypatch.setattr(sys, "argv", ["ci_dryrun.py", "--ref", "main"])
+
+    assert _MODULE.main() == 1
+    out = capsys.readouterr().out
+    assert "下一步" in out
+    assert "just dryrun" in out
+
+
 def test_no_watch_does_not_poll(monkeypatch, capsys) -> None:
     calls: list[tuple[str, str]] = []
     _patch_common(monkeypatch, calls)

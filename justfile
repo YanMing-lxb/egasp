@@ -17,13 +17,14 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 # 发布流程引导（dryrun / upload / download / promote 共用，保证步骤与命令一致）
 release_guide := '''
-egasp 发布流程（共 6 步，完整说明见 docs/release.md）：
+egasp 发布流程（共 6 步，完整说明见 docs/release.md；中途放弃发布用 just rollback）：
   1) git push origin main    提交并推送 main（工作区干净，HEAD 与 origin/main 一致）
   2) just dryrun             远端演练构建与无 Office 验收（只构建不发布）
-  3) just upload             创建并推送 v<版本> 标签，由 Release 工作流生成候选草稿
-  4) just download           自动下载候选工件与草稿资产，校验哈希并生成验收模板
+  3) just upload             创建并推送 v<版本> 标签，并等待 Release 工作流生成候选草稿
+  4) just download           自动等待标签构建并下载候选工件与草稿资产，校验哈希并生成验收模板
   5) 手动真机验收            用同一份 EXE 完成 Excel/WPS 单装与双宿主验收，填写 records/office-acceptance.json
   6) just promote            校验验收记录并触发 Release.yml 晋升发布（自动跟踪运行结果）
+  放弃发布：just rollback    撤销本地/远端 v<版本> 标签并删除未公开的草稿 Release
 '''
 
 # 发布/晋升的交互确认提示（upload / promote 共用）
@@ -135,20 +136,20 @@ dryrun *args: (_release_banner "2" "演练构建 dryrun")
 actions *args:
     @uv run --no-project python ./tools/release/check_actions.py {{ args }}
 
-# 发布第 3 步：先显示中文发布引导并交互确认（y/yes 确认，n 或回车取消），确认后打版本标签并推送，由远端 Release 工作流生成候选草稿
+# 发布第 3 步：先显示中文发布引导并交互确认（y/yes 确认，n 或回车取消），确认后打版本标签并推送，并自动等待标签构建结果（附加 --no-wait 立即返回，--interval <秒> 调整轮询间隔）
 [group('发布')]
 [no-exit-message]
-upload: (_release_banner "3" "创建并推送版本标签")
-    @Write-Host "本步骤会创建并推送 v<版本> 标签（版本取自 src/egasp/version.py），触发 Release 工作流生成候选草稿。"
+upload *args: (_release_banner "3" "创建并推送版本标签")
+    @Write-Host "本步骤会创建并推送 v<版本> 标签（版本取自 src/egasp/version.py），并自动等待 Release 工作流生成候选草稿。"
     @Write-Host "不会直接公开发布或上传 PyPI；前置条件：工作区干净、在 main、HEAD 与 origin/main 一致、远端无冲突标签。"
     @Write-Host ""
-    @$ans = ''; try { $ans = (Read-Host '{{ confirm_prompt }}').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --locked python ./tools/release/upload.py; exit $LASTEXITCODE } else { Write-Host '已取消：未创建标签、未推送。' -ForegroundColor DarkGray; exit 0 }
+    @$ans = ''; try { $ans = (Read-Host '{{ confirm_prompt }}').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --locked python ./tools/release/upload.py {{ args }}; exit $LASTEXITCODE } else { Write-Host '已取消：未创建标签、未推送。' -ForegroundColor DarkGray; exit 0 }
 
-# 发布第 4 步：自动下载候选工件到 records/、草稿资产到 assets/，校验哈希并生成 Office 验收模板（附加 --run-id 指定运行）
+# 发布第 4 步：自动等待标签构建并下载候选工件到 records/、草稿资产到 assets/，校验哈希并生成 Office 验收模板（附加 --run-id 指定运行，--no-wait 不等待）
 [group('发布')]
 [no-exit-message]
 download *args: (_release_banner "4" "下载工件并生成验收模板")
-    @Write-Host "自动定位标签对应的成功 Release 构建，下载 release-candidate 与草稿资产，校验 SHA-256 并生成 records/office-acceptance.json。"
+    @Write-Host "自动定位标签对应的 Release 构建（进行中会自动等待直到出结果），下载 release-candidate 与草稿资产，校验 SHA-256 并生成 records/office-acceptance.json。"
     @Write-Host "前置条件：已检出标签提交、工作区干净、gh 已登录；records/ 与 assets/ 需为空（避免覆盖已填写的验收记录）。"
     @Write-Host ""
     @uv run --no-project python ./tools/release/fetch_release.py {{ args }}
@@ -162,3 +163,14 @@ promote *args: (_release_banner "6" "校验并触发晋升发布")
     @Write-Host "前置条件：已完成第 4 步 just download，并用同一份 EXE 完成 Excel/WPS 真机验收且所有 checks 已填写为通过。"
     @Write-Host ""
     @$ans = ''; try { $ans = (Read-Host '{{ confirm_prompt }}').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --no-project python ./tools/release/promote.py {{ args }}; exit $LASTEXITCODE } else { Write-Host '已取消：未触发晋升发布。' -ForegroundColor DarkGray; exit 0 }
+
+# 发布兜底：撤销当前版本尚未公开的发布内容（本地标签、远端标签与 GitHub 草稿 Release；附加 --check 只检查，--yes 跳过确认）
+[group('发布')]
+[no-exit-message]
+rollback *args:
+    @Write-Host ""
+    @Write-Host "egasp 发布清理（仅撤销未公开内容）" -ForegroundColor Cyan
+    @Write-Host "会先列出将删除的本地标签、远端标签与 GitHub 草稿 Release 并二次确认；已公开的 Release 会拒绝删除。"
+    @Write-Host "不会改动 main 分支提交、Actions 运行记录以及本地 records/、assets/。"
+    @Write-Host ""
+    @uv run --no-project python ./tools/release/rollback.py {{ args }}

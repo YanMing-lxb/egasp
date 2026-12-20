@@ -153,6 +153,7 @@ def main() -> int:
         token = resolve_token()
         api("GET", f"/repos/{slug}/actions/workflows/{args.workflow}", token)
         print(f"[OK] 前置检查通过：{slug} / {args.workflow}（ref={ref}，spreadsheet={args.spreadsheet}）")
+        print("下一步：去掉 --check 重新运行 just dryrun 触发远端演练构建。")
         return 0
 
     token = resolve_token()
@@ -178,6 +179,7 @@ def main() -> int:
 
     if args.no_watch:
         print(f"已触发，未跟踪结果：https://github.com/{slug}/actions/workflows/{args.workflow}")
+        print("下一步：到 Actions 查看该次运行结果；成功后运行 just upload 创建并推送标签（会自动等待标签构建）。")
         return 0
 
     run = wait_for_run(
@@ -194,12 +196,25 @@ def main() -> int:
 
     print(f"结论: {run['conclusion']}（{run['html_url']}）")
     jobs_ok = report_jobs(slug, run["id"], token)
-    return 0 if jobs_ok and run["conclusion"] == "success" else 1
+    if jobs_ok and run["conclusion"] == "success":
+        print("下一步：演练通过；确认版本与变更后运行 just upload 创建并推送标签，再运行 just download。")
+        return 0
+    print("下一步：查看上方运行日志定位失败 job；修复并推送后重新运行 just dryrun。")
+    print("        dry_run 不会创建标签、草稿或公开发布，无需清理。")
+    return 1
 
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        raise SystemExit(main())
     except KeyboardInterrupt:
         print("\n已中断（已触发的那次运行不会因此取消）")
-        sys.exit(130)
+        raise SystemExit(130) from None
+    except SystemExit as exc:
+        if isinstance(exc.code, str) and exc.code:
+            print(exc.code, file=sys.stderr)
+            print(
+                "下一步：按上方提示处理后重新运行 just dryrun（dry_run 不产生标签或草稿，无需清理）。", file=sys.stderr
+            )
+            raise SystemExit(1) from None
+        raise
