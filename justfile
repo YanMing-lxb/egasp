@@ -102,9 +102,9 @@ dryrun *args:
 actions *args:
     @uv run --no-project python ./tools/release/check_actions.py {{ args }}
 
-# 发布第 3 步：先显示中文发布引导并用 just 原生确认（y 确认，回车取消），确认后打版本标签并推送，由远端 Release 工作流生成候选草稿
+# 发布第 3 步：先显示中文发布引导并用 just 原生确认（y 确认，n 或回车取消），确认后打版本标签并推送，由远端 Release 工作流生成候选草稿
 [group('发布')]
-[confirm("egasp 发布引导（当前：第 3 步 / 共 6 步 —— 创建并推送版本标签）\n\n本步骤会创建并推送 v<版本> 标签（版本取自 src/egasp/version.py），触发 Release 工作流生成候选草稿。\n不会直接公开发布或上传 PyPI；前置条件：工作区干净、在 main、HEAD 与 origin/main 一致、远端无冲突标签。\n\n" + release_guide + "\n是否继续？输入 y 回车确认，直接回车取消 (y/N)")]
+[confirm("egasp 发布引导（当前：第 3 步 / 共 6 步 —— 创建并推送版本标签）\n\n本步骤会创建并推送 v<版本> 标签（版本取自 src/egasp/version.py），触发 Release 工作流生成候选草稿。\n不会直接公开发布或上传 PyPI；前置条件：工作区干净、在 main、HEAD 与 origin/main 一致、远端无冲突标签。\n\n" + release_guide + "\n是否继续？输入 y 回车确认，输入 n 或直接回车取消 (y/N)")]
 upload:
     @uv run --locked python ./tools/release/upload.py
 
@@ -119,9 +119,9 @@ download *args:
     @Write-Host ""
     @uv run --locked python ./tools/release/fetch_release.py {{ args }}
 
-# 发布第 6 步：先显示中文发布引导并用 just 原生确认（y 确认，回车取消），校验本地候选/验收记录后触发 Release.yml 晋升发布
+# 发布第 6 步：先显示中文发布引导并用 just 原生确认（y 确认，n 或回车取消），校验本地候选/验收记录后触发 Release.yml 晋升发布
 [group('发布')]
-[confirm("egasp 发布引导（当前：第 6 步 / 共 6 步 —— 校验并触发晋升发布）\n\n本步骤会复核本地候选资产与 records/office-acceptance.json，然后触发远端 Release.yml：\n复核候选运行后公开 GitHub Release 草稿并发布到 PyPI。\n前置条件：已完成第 4 步 just download，并用同一份 EXE 完成 Excel/WPS 真机验收且所有 checks 已填写为通过。\n\n" + release_guide + "\n是否继续？输入 y 回车确认，直接回车取消 (y/N)")]
+[confirm("egasp 发布引导（当前：第 6 步 / 共 6 步 —— 校验并触发晋升发布）\n\n本步骤会复核本地候选资产与 records/office-acceptance.json，然后触发远端 Release.yml：\n复核候选运行后公开 GitHub Release 草稿并发布到 PyPI。\n前置条件：已完成第 4 步 just download，并用同一份 EXE 完成 Excel/WPS 真机验收且所有 checks 已填写为通过。\n\n" + release_guide + "\n是否继续？输入 y 回车确认，输入 n 或直接回车取消 (y/N)")]
 promote *args:
     @Write-Host ""
     @Write-Host "egasp 晋升发布（第 6 步 / 共 6 步）：校验 records/ 与 assets/ 后触发 Release.yml。" -ForegroundColor Cyan

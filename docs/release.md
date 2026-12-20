@@ -5,7 +5,7 @@ GitHub Release 分发同一次构建的 Windows x64 安装器、wheel 和源码�
 ## 1. 创建候选草稿
 
 1. 运行 `just dryrun`。这会演练构建和无 Office 环境的安装验收，并生成 Actions 工件。只构建 Python 分发包时，用 `just dryrun --no-spreadsheet`。
-2. 确认源码版本和提交。用 `git ls-remote origin refs/tags/v<版本>` 检查远端标签。标签已指向其他提交时，先解决版本冲突。确认可发布后运行 `just upload`（会先显示中文发布引导并输入 `y` 确认，直接回车取消；非交互环境用 `just --yes upload`），标签触发的工作流会构建并创建 GitHub Release 草稿；草稿正文由 `tools/release/changelog_notes.py` 从 `CHANGELOG.md` 对应版本章节生成。
+2. 确认源码版本和提交。用 `git ls-remote origin refs/tags/v<版本>` 检查远端标签。标签已指向其他提交时，先解决版本冲突。确认可发布后运行 `just upload`（会先显示中文发布引导并输入 `y` 确认，输入 `n` 或直接回车取消；非交互环境用 `just --yes upload`），标签触发的工作流会构建并创建 GitHub Release 草稿；草稿正文由 `tools/release/changelog_notes.py` 从 `CHANGELOG.md` 对应版本章节生成。
 3. 等待标签构建成功后运行 `just download`（需要 `gh` 已登录，且当前 `HEAD` 正好位于本地版本标签上）。脚本会自动定位该标签的成功运行，把 `release-candidate` 工件下载到 `records/`、草稿的三个资产下载到 `assets/`，校验 SHA-256，记录 `records/candidate-run.json` 并生成 `records/office-acceptance.json` 验收模板。需要指定运行时可加 `--run-id <ID>`；为避免覆盖已填写的验收记录，`records/` 或 `assets/` 非空时会拒绝执行。
 
 ## 2. 验收候选
@@ -21,6 +21,6 @@ uv run --no-project python tools/release/manifest.py verify assets --records rec
 
 ## 3. 晋升并核对发布结果
 
-确认验收记录填写完整后运行 `just promote`（输出中文引导并输入 `y` 确认；直接回车取消）。脚本会先复核本地候选资产、候选运行和 `records/office-acceptance.json`，再触发 `Release.yml` 的 `workflow_dispatch`（`dry_run=false`、传入候选运行 ID 与验收 JSON），并跟踪运行结果。工作流会复核提交、安装器哈希及验收结果，然后公开草稿并发布到 PyPI；发布证据保存在这次运行的 `verified-release` 工件中。可用 `just promote --no-watch` 只触发不跟踪，或加 `--interval <秒>` 调整轮询间隔。
+确认验收记录填写完整后运行 `just promote`（输出中文引导并输入 `y` 确认；输入 `n` 或直接回车取消）。脚本会先复核本地候选资产、候选运行和 `records/office-acceptance.json`，再触发 `Release.yml` 的 `workflow_dispatch`（`dry_run=false`、传入候选运行 ID 与验收 JSON），并跟踪运行结果。工作流会复核提交、安装器哈希及验收结果，然后公开草稿并发布到 PyPI；发布证据保存在这次运行的 `verified-release` 工件中。可用 `just promote --no-watch` 只触发不跟踪，或加 `--interval <秒>` 调整轮询间隔。
 
 晋升运行也可以按原方式在 GitHub Actions 打开 `Release.yml` 手动填写同样输入。PyPI 使用 `pypi-egasp` 环境的可信发布。失败时查看对应 job 的日志并重跑失败 job。若现有资产哈希与候选不一致，先核对来源和标签指向。候选工件有保留期，请在工件过期前完成晋升。
