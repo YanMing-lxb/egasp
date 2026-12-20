@@ -112,7 +112,7 @@ upload:
     @Write-Host ""
     @Write-Host "{{release_guide}}"
     @Write-Host ""
-    @$ans = ''; try { $ans = (Read-Host '是否继续？输入 y 回车确认，输入 n 或直接回车取消 (y/N)').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --locked python ./tools/release/upload.py; exit $LASTEXITCODE } else { Write-Host '已取消：未创建标签、未推送。' -ForegroundColor DarkGray; exit 0 }
+    @$ans = ''; try { $ans = (Read-Host '是否继续？输入 y 回车确认，输入 n 或直接回车取消 (y/n)').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --locked python ./tools/release/upload.py; exit $LASTEXITCODE } else { Write-Host '已取消：未创建标签、未推送。' -ForegroundColor DarkGray; exit 0 }
 
 # 发布第 4 步：自动下载候选工件到 records/、草稿资产到 assets/，校验哈希并生成 Office 验收模板（附加 --run-id 指定运行）
 [group('发布')]
@@ -136,4 +136,4 @@ promote *args:
     @Write-Host ""
     @Write-Host "{{release_guide}}"
     @Write-Host ""
-    @$ans = ''; try { $ans = (Read-Host '是否继续？输入 y 回车确认，输入 n 或直接回车取消 (y/N)').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --locked python ./tools/release/promote.py {{ args }}; exit $LASTEXITCODE } else { Write-Host '已取消：未触发晋升发布。' -ForegroundColor DarkGray; exit 0 }
+    @$ans = ''; try { $ans = (Read-Host '是否继续？输入 y 回车确认，输入 n 或直接回车取消 (y/n)').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --locked python ./tools/release/promote.py {{ args }}; exit $LASTEXITCODE } else { Write-Host '已取消：未触发晋升发布。' -ForegroundColor DarkGray; exit 0 }
