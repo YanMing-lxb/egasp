@@ -52,6 +52,8 @@ tests/
 
 - 打包：`just build`（Excel/WPS 安装程序，可追加 `-Offline` / `-Archive <zip>`）、`just icon`（重生成多尺寸 ICO）、
   `just whl`（sdist + wheel）、`just release-build`（安装程序与 Python 分发包）。
+- 本地校验：`just lint`（ruff check + ruff format --check + just --fmt --check）、`just test`（pytest -W default）、
+  `just check`（lint + test + compileall + CLI 冒烟）、`just fmt`（ruff format + just --fmt）。
 - 发布辅助：`just dryrun` 触发 Release 工作流 dry_run（只构建不发布，可追加 `--check` / `--no-spreadsheet`）；
   `just actions` 检查 CI action 版本（附加 `--apply` 升级 semver 引用）；
   `just upload` 先打印中文发布引导并交互确认（y/yes 确认，n 或直接回车取消；非交互环境可直接运行 `uv run --locked python tools/release/upload.py`），确认后打标签并推送；
@@ -62,7 +64,7 @@ tests/
 
 ## 验证
 
-以下命令在 `.venv` 解释器下执行（等价 `uv run …`），不要用系统 Python：
+本地完整校验可直接运行 `just check`（等价于下方命令与 `just --fmt --check`）。以下命令在 `.venv` 解释器下执行（等价 `uv run …`），不要用系统 Python：
 
 ```powershell
 uv run --locked ruff check src tools tests

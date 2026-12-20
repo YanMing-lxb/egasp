@@ -26,6 +26,16 @@ egasp 发布流程（共 6 步，完整说明见 docs/release.md）：
   6) just promote            校验验收记录并触发 Release.yml 晋升发布（自动跟踪运行结果）
 '''
 
+# 发布/晋升的交互确认提示（upload / promote 共用）
+confirm_prompt := '是否继续？输入 y 回车确认，输入 n 或直接回车取消 (y/N)'
+
+# 打印发布引导标题与 6 步流程（私有辅助目标，不作为公开命令展示）
+[private]
+_release_banner step title:
+    @Write-Host ""
+    @Write-Host "egasp 发布引导（当前：第 {{ step }} 步 / 共 6 步 —— {{ title }}）" -ForegroundColor Cyan
+    @Write-Host "{{ release_guide }}"
+
 # 显示所有可用目标及说明（默认目标）
 default:
     @just --list
@@ -62,6 +72,31 @@ inswhl *args:
 preview *args:
     @uv run --no-sync python ./tools/build/preview_query_panel.py {{ args }}
 
+# 只检查代码与 justfile 格式（ruff check + ruff format --check + just --fmt --check）
+[group('开发')]
+lint:
+    @uv run --locked ruff check src tools tests
+    @uv run --locked ruff format --check src tools tests
+    @just --fmt --check
+
+# 自动格式化 Python 代码与 justfile（ruff format + just --fmt）
+[group('开发')]
+fmt:
+    @uv run --locked ruff format src tools tests
+    @just --fmt
+
+# 运行全量测试（与 CI 一致，包含 DeprecationWarning）
+[group('开发')]
+test:
+    @uv run --locked pytest -q -W default
+
+# 本地完整校验：lint + test + 编译检查 + CLI 冒烟（与 AGENTS.md / CI 一致）
+[group('开发')]
+check: lint test
+    @uv run --locked python -m compileall -q src/egasp
+    @uv run --locked python -m egasp --version
+    @uv run --locked python -c "import json, subprocess, sys; data = subprocess.check_output([sys.executable, '-m', 'egasp', '--format', 'json', '25']); json.loads(data.decode('utf-8-sig'))"
+
 # ------------------------------------------------------------------------------
 # 清理与组合目标
 # ------------------------------------------------------------------------------
@@ -88,10 +123,8 @@ release-build: build whl
 
 # 发布第 2 步：打印发布引导并触发 GitHub Actions 的 Release 工作流做一次 dry_run：只构建、不发布（附加 --check 只校验，--no-watch 立即返回，--no-spreadsheet 跳过安装器）
 [group('发布')]
-dryrun *args:
-    @Write-Host ""
-    @Write-Host "egasp 发布引导（当前：第 2 步 / 共 6 步 —— 演练构建 dryrun）" -ForegroundColor Cyan
-    @Write-Host "{{release_guide}}"
+[no-exit-message]
+dryrun *args: (_release_banner "2" "演练构建 dryrun")
     @Write-Host "本命令只触发远端只构建不发布的演练，不会创建标签、草稿或公开发布。"
     @Write-Host "前置条件：工作区干净、HEAD 与 origin/main 一致、GH_TOKEN 或已登录 gh（需 actions:write）。"
     @Write-Host ""
@@ -104,36 +137,28 @@ actions *args:
 
 # 发布第 3 步：先显示中文发布引导并交互确认（y/yes 确认，n 或回车取消），确认后打版本标签并推送，由远端 Release 工作流生成候选草稿
 [group('发布')]
-upload:
-    @Write-Host ""
-    @Write-Host "egasp 发布引导（当前：第 3 步 / 共 6 步 —— 创建并推送版本标签）" -ForegroundColor Cyan
+[no-exit-message]
+upload: (_release_banner "3" "创建并推送版本标签")
     @Write-Host "本步骤会创建并推送 v<版本> 标签（版本取自 src/egasp/version.py），触发 Release 工作流生成候选草稿。"
     @Write-Host "不会直接公开发布或上传 PyPI；前置条件：工作区干净、在 main、HEAD 与 origin/main 一致、远端无冲突标签。"
     @Write-Host ""
-    @Write-Host "{{release_guide}}"
-    @Write-Host ""
-    @$ans = ''; try { $ans = (Read-Host '是否继续？输入 y 回车确认，输入 n 或直接回车取消 (y/n)').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --locked python ./tools/release/upload.py; exit $LASTEXITCODE } else { Write-Host '已取消：未创建标签、未推送。' -ForegroundColor DarkGray; exit 0 }
+    @$ans = ''; try { $ans = (Read-Host '{{ confirm_prompt }}').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --locked python ./tools/release/upload.py; exit $LASTEXITCODE } else { Write-Host '已取消：未创建标签、未推送。' -ForegroundColor DarkGray; exit 0 }
 
 # 发布第 4 步：自动下载候选工件到 records/、草稿资产到 assets/，校验哈希并生成 Office 验收模板（附加 --run-id 指定运行）
 [group('发布')]
-download *args:
-    @Write-Host ""
-    @Write-Host "egasp 发布引导（当前：第 4 步 / 共 6 步 —— 下载工件并生成验收模板）" -ForegroundColor Cyan
-    @Write-Host "{{release_guide}}"
+[no-exit-message]
+download *args: (_release_banner "4" "下载工件并生成验收模板")
     @Write-Host "自动定位标签对应的成功 Release 构建，下载 release-candidate 与草稿资产，校验 SHA-256 并生成 records/office-acceptance.json。"
     @Write-Host "前置条件：已检出标签提交、工作区干净、gh 已登录；records/ 与 assets/ 需为空（避免覆盖已填写的验收记录）。"
     @Write-Host ""
-    @uv run --locked python ./tools/release/fetch_release.py {{ args }}
+    @uv run --no-project python ./tools/release/fetch_release.py {{ args }}
 
 # 发布第 6 步：先显示中文发布引导并交互确认（y/yes 确认，n 或回车取消），校验本地候选/验收记录后触发 Release.yml 晋升发布
 [group('发布')]
-promote *args:
-    @Write-Host ""
-    @Write-Host "egasp 发布引导（当前：第 6 步 / 共 6 步 —— 校验并触发晋升发布）" -ForegroundColor Cyan
+[no-exit-message]
+promote *args: (_release_banner "6" "校验并触发晋升发布")
     @Write-Host "本步骤会复核本地候选资产与 records/office-acceptance.json，然后触发远端 Release.yml："
     @Write-Host "复核候选运行后公开 GitHub Release 草稿并发布到 PyPI。"
     @Write-Host "前置条件：已完成第 4 步 just download，并用同一份 EXE 完成 Excel/WPS 真机验收且所有 checks 已填写为通过。"
     @Write-Host ""
-    @Write-Host "{{release_guide}}"
-    @Write-Host ""
-    @$ans = ''; try { $ans = (Read-Host '是否继续？输入 y 回车确认，输入 n 或直接回车取消 (y/n)').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --locked python ./tools/release/promote.py {{ args }}; exit $LASTEXITCODE } else { Write-Host '已取消：未触发晋升发布。' -ForegroundColor DarkGray; exit 0 }
+    @$ans = ''; try { $ans = (Read-Host '{{ confirm_prompt }}').Trim().ToLower() } catch { $ans = '' }; if ($ans -in @('y','yes')) { uv run --no-project python ./tools/release/promote.py {{ args }}; exit $LASTEXITCODE } else { Write-Host '已取消：未触发晋升发布。' -ForegroundColor DarkGray; exit 0 }

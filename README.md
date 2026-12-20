@@ -94,7 +94,7 @@ uv sync --locked --dev
 just             # 查看可用目标
 ```
 
-常用入口：`just build`（构建 Excel/WPS 安装程序）、`just whl`（构建 wheel / sdist）、`just inswhl --check`（核对待安装的本地 wheel）、`just release-build`（安装程序与 Python 分发包一并构建）。
+常用入口：`just check`（lint + test + 编译检查 + CLI 冒烟）、`just build`（构建 Excel/WPS 安装程序）、`just whl`（构建 wheel / sdist）、`just inswhl --check`（核对待安装的本地 wheel）、`just release-build`（安装程序与 Python 分发包一并构建）。
 
 Windows 安装器通过 pyOpenVBA 从源码生成加载项，打包机无需安装 Excel 或 WPS。
 
