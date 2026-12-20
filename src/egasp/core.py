@@ -12,7 +12,7 @@ import math
 from typing import TYPE_CHECKING, Any
 
 from egasp.compiled import compile_mixture, get_runtime, normalize_dataset, require_numpy
-from egasp.exceptions import PropertyOutOfRangeError
+from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 from egasp.results import FBPropsResult, PropsResult, State
 from egasp.validate import (
     FRACTION_EPS,
@@ -128,7 +128,11 @@ class EGASP:
         if is_scalar_real(temp):
             celsius = clamp_or_raise(float(temp) - offset, TEMP_MIN, TEMP_MAX, param="温度")
             return mixture.prop(egp_key, celsius)
-        celsius_arr = require_numpy().asarray(temp, dtype="float64") - offset
+        np = require_numpy()
+        raw = np.asarray(temp)
+        if raw.dtype.kind not in "iuf":
+            raise InvalidInputError(f"温度必须是实数或实数数组，得到 {temp!r}", value=temp)
+        celsius_arr = raw.astype(np.float64, copy=False) - offset
         return mixture.prop(egp_key, celsius_arr)
 
     # -- props -------------------------------------------------------------

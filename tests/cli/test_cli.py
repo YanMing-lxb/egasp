@@ -131,6 +131,24 @@ def test_cli_boundary_temp_is_not_rounded() -> None:
     assert main(["-qv", "0", "125.0000004"]) == 1
 
 
+def test_cli_kelvin_range_error_keeps_input_unit(capsys: pytest.CaptureFixture[str]) -> None:
+    """-u K 越界报错保留输入单位与原始数值，不再回显换算成 °C 的浮点尾数。"""
+    rc = main(["--format", "json", "-u", "K", "25"])
+    captured = capsys.readouterr()
+    assert rc == 1
+    error = json.loads(captured.err)["error"]
+    assert error["code"] == "out_of_range"
+    assert "温度(K)" in error["message"]
+    assert "25.0" in error["message"]
+    assert "248.14" not in error["message"]
+    assert "223.15" in error["message"] and "398.15" in error["message"]
+
+
+def test_cli_kelvin_endpoint_temperatures_are_accepted() -> None:
+    assert main(["--format", "json", "-u", "K", "223.15"]) == 0
+    assert main(["--format", "json", "-u", "K", "398.15"]) == 0
+
+
 def test_cli_omitted_temp_defaults_to_25c_like_excel(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--format", "json"]) == 0
     payload = json.loads(capsys.readouterr().out)

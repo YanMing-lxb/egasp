@@ -73,6 +73,14 @@ def get_runtime(dataset: str = "tp5") -> RuntimeAdapter:
     return runtime
 
 
+def _temperature_array(np: Any, T: Any) -> Any:
+    """把数组温度入口统一成 float64 ndarray；字符串/布尔/复数等非实数类型一律拒绝。"""
+    raw = np.asarray(T)
+    if raw.dtype.kind not in "iuf":
+        raise InvalidInputError(f"温度必须是实数或实数数组，得到 {T!r}", value=T)
+    return raw.astype(np.float64, copy=False)
+
+
 @dataclass(frozen=True)
 class CompiledMixture:
     """固定体积分数与温度单位的物性求值视图；结果顺序与 ``property_names`` 一致。"""
@@ -89,7 +97,7 @@ class CompiledMixture:
 
     def _celsius_array(self, T: Any) -> Any:
         np = require_numpy()
-        arr = np.asarray(T, dtype=np.float64)
+        arr = _temperature_array(np, T)
         offset = self._offset
         return arr - offset if offset else arr
 
@@ -112,7 +120,7 @@ class CompiledMixture:
         if is_scalar_real(T):
             return self._runtime.props_scalar(self.volume_fraction, float(T) - offset)
         np = require_numpy()
-        arr = np.asarray(T, dtype=np.float64)
+        arr = _temperature_array(np, T)
         if arr.ndim == 0:
             return self._runtime.props_scalar(self.volume_fraction, float(arr) - offset)
         celsius = arr - offset if offset else arr
@@ -126,7 +134,7 @@ class CompiledMixture:
         if is_scalar_real(T):
             return self._runtime.prop_scalar(name, self.volume_fraction, float(T) - offset)
         np = require_numpy()
-        arr = np.asarray(T, dtype=np.float64)
+        arr = _temperature_array(np, T)
         if arr.ndim == 0:
             return self._runtime.prop_scalar(name, self.volume_fraction, float(arr) - offset)
         celsius = arr - offset if offset else arr

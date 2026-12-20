@@ -133,6 +133,17 @@ def test_egasp_props_tuple(eg: EGASP) -> None:
     assert eg.prop(25.0, 0.5, "entropy") == pytest.approx(-289.31945874135545)
 
 
+@pytest.mark.parametrize("bad", ["25", True, [True], np.array(["25"]), 25 + 1j])
+def test_compiled_temperature_type_guards(cm50: CompiledMixture, bad: object) -> None:
+    """CompiledMixture 的数组/标量入口同样拒绝字符串、布尔与复数温度。"""
+    with pytest.raises(InvalidInputError):
+        cm50.evaluate(bad)
+    with pytest.raises(InvalidInputError):
+        cm50.to_dict(bad)
+    with pytest.raises(InvalidInputError):
+        cm50.prop("rho", bad)
+
+
 def test_phase_invalid_returns_nan() -> None:
     water = compile_tp5_mixture(0.0)
     values = dict(zip(water.property_names, water.evaluate(101.0), strict=False))

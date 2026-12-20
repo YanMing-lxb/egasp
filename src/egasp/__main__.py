@@ -13,7 +13,7 @@ import sys
 from typing import Any
 
 from egasp.core import EGASP
-from egasp.exceptions import EGASPError, InvalidInputError
+from egasp.exceptions import EGASPError, InvalidInputError, PropertyOutOfRangeError
 from egasp.validate import (
     TEMP_MAX,
     TEMP_MIN,
@@ -21,7 +21,6 @@ from egasp.validate import (
     normalize_temp_unit,
     temperature_offset,
     validate_concentration,
-    validate_temperature,
 )
 from egasp.version import __project_name__, __version__
 
@@ -167,11 +166,28 @@ def _temp_value(text: str) -> float:
         raise argparse.ArgumentTypeError(f"温度必须是数字，得到 {text!r}") from exc
 
 
-def _validate_temps(temps: list[float], unit: str) -> None:
-    """按温度单位把输入折算回 °C 后做有效域检查。"""
+def _temp_bounds(unit: str) -> tuple[float, float]:
+    """按已规范化温度单位返回输入单位的有效温度下/上界。"""
     offset = temperature_offset(unit)
+    return TEMP_MIN + offset, TEMP_MAX + offset
+
+
+def _validate_temp(value: float, unit: str) -> None:
+    """按输入单位做有效域检查；报错保留输入单位与原始数值，不回显换算后的浮点尾数。"""
+    lo, hi = _temp_bounds(unit)
+    label = f"温度({_TEMP_UNIT_SUFFIX[unit]})"
+    if not math.isfinite(value):
+        raise InvalidInputError(f"{label} 必须是有限数值，得到 {value!r}")
+    if value < lo or value > hi:
+        # 显示用边界去掉 °C→K 换算带来的浮点尾数（223.14999999999998 → 223.15）；
+        # 判定仍用未舍入的精确边界。
+        raise PropertyOutOfRangeError(value, round(lo, 10), round(hi, 10), param=label)
+
+
+def _validate_temps(temps: list[float], unit: str) -> None:
+    """逐项校验 CLI 温度输入（按输入单位，不折算回 °C）。"""
     for temp in temps:
-        validate_temperature(temp - offset)
+        _validate_temp(temp, unit)
 
 
 # ---------------------------------------------------------------------------
@@ -537,11 +553,10 @@ def _ask_unit() -> str:
 
 
 def _ask_temperature(unit: str) -> float:
-    offset = temperature_offset(unit)
-    lo, hi = TEMP_MIN + offset, TEMP_MAX + offset
+    lo, hi = _temp_bounds(unit)
 
     def _check(value: float) -> None:
-        validate_temperature(value - offset)
+        _validate_temp(value, unit)
 
     prompt = f"[bold]3. 输入温度 [dim]({lo:g}~{hi:g} {_TEMP_UNIT_SUFFIX[unit]})[/]"
     return _ask_validated(prompt, "温度", _check)

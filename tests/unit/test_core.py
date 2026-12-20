@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 import egasp.core as core
@@ -107,3 +108,31 @@ def test_props_boundary_is_validated_without_rounding() -> None:
     # 边界内与恰好边界仍接受
     assert eg.props(125.0)[4] is not None
     assert eg.props(-50.0)[4] is not None
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["25", True, [True], np.array(["25", "30"]), np.array([True, False]), 25 + 1j],
+)
+def test_prop_rejects_non_real_temperature_inputs(bad: object) -> None:
+    """字符串、布尔、复数等非实数温度（标量或数组）一律 InvalidInputError。"""
+    eg = EGASP()
+    with pytest.raises(InvalidInputError):
+        eg.prop(bad, 0.5, "rho")
+
+
+def test_prop_accepts_numeric_lists() -> None:
+    eg = EGASP()
+    values = eg.prop([0, 25, 50], 0.5, "rho")
+    assert isinstance(values, np.ndarray)
+    assert values.shape == (3,)
+    assert np.isfinite(values).all()
+
+
+@pytest.mark.parametrize("bad_unit", [None, 273, ["K"], True])
+def test_temp_unit_non_string_raises_invalid_input(bad_unit: object) -> None:
+    eg = EGASP()
+    with pytest.raises(InvalidInputError):
+        eg.props(25, temp_unit=bad_unit)  # type: ignore[arg-type]
+    with pytest.raises(InvalidInputError):
+        eg.fb_props(0.5, temp_unit=bad_unit)  # type: ignore[arg-type]

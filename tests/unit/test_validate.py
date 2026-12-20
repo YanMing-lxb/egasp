@@ -7,6 +7,7 @@ import pytest
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 from egasp.validate import (
     normalize_query_type,
+    normalize_temp_unit,
     validate_concentration,
     validate_prop_key,
 )
@@ -69,3 +70,15 @@ def test_validate_concentration_out_of_range(value: float) -> None:
 def test_validate_concentration_non_finite(value: float) -> None:
     with pytest.raises(InvalidInputError):
         validate_concentration(value)
+
+
+@pytest.mark.parametrize("bad", [None, 273, ["K"], b"K", True])
+def test_normalize_temp_unit_rejects_non_string(bad: object) -> None:
+    """非字符串温度单位必须统一抛 InvalidInputError，而不是 AttributeError。"""
+    with pytest.raises(InvalidInputError):
+        normalize_temp_unit(bad)  # type: ignore[arg-type]
+
+
+def test_normalize_temp_unit_accepts_aliases() -> None:
+    assert normalize_temp_unit(" c ") == "C"
+    assert normalize_temp_unit("Kelvin") == "K"
