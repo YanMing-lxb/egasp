@@ -133,13 +133,11 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert "Option Private Module" in helpers
         assert "Optional ByRef unitSystem As String" in helpers
         assert "ForTest" not in helpers and "SelfTest" not in helpers
+        assert "GroupPersist" not in helpers
         for symbol in (
             "EGASP_BuildFormula",
             "EGASP_ParseFormula",
             "EGASP_NormalizeNumber",
-            "EGASP_GroupPersistSave",
-            "EGASP_GroupPersistRead",
-            "EGASP_GroupPersistDelete",
             "EGASP_BuildFormulaWithSystem",
         ):
             assert symbol in helpers

@@ -577,12 +577,11 @@ def check_query_panel(workbook) -> None:
         "EGASP_BuildFormula",
         "EGASP_ParseFormula",
         "EGASP_NormalizeNumber",
-        "EGASP_GroupPersistSave",
-        "EGASP_GroupPersistRead",
-        "EGASP_GroupPersistDelete",
     ):
         if symbol not in helpers:
             raise ValueError(f"自检未通过：EGASP_QueryHelpers 缺少 {symbol}")
+    if "GroupPersist" in helpers:
+        raise ValueError("自检未通过：EGASP_QueryHelpers 不应包含未接线的分组持久化空壳")
     if "ForTest" in helpers or "SelfTest" in helpers:
         raise ValueError("自检未通过：EGASP_QueryHelpers 不应包含测试钩子")
     code = workbook.get_module(FORM_NAME)
