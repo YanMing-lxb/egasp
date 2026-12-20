@@ -54,7 +54,9 @@ tests/
   `just whl`（sdist + wheel）、`just release-build`（安装程序与 Python 分发包）。
 - 发布辅助：`just dryrun` 触发 Release 工作流 dry_run（只构建不发布，可追加 `--check` / `--no-spreadsheet`）；
   `just actions` 检查 CI action 版本（附加 `--apply` 升级 semver 引用）；
-  `just upload` 先打印中文发布引导并用 just 原生确认（y 确认、直接回车取消；非交互环境用 `just --yes upload`），确认后打标签并推送；`just inswhl` 安装当前版本的本地 wheel，附加 `--check` 只检查。
+  `just upload` 先打印中文发布引导并用 just 原生确认（y 确认、直接回车取消；非交互环境用 `just --yes upload`），确认后打标签并推送；
+  `just download` 自动下载候选工件/草稿资产并生成验收模板；`just promote` 校验验收记录并触发 Release.yml 晋升发布；
+  `just inswhl` 安装当前版本的本地 wheel，附加 `--check` 只检查。
 - 发布说明：`uv run python tools/release/changelog_notes.py v0.3.4` 提取
   `CHANGELOG.md` 对应章节；`just upload` 仍是打标签入口。
 

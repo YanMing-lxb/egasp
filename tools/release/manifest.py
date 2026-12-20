@@ -102,6 +102,24 @@ def verify_candidate(directory: Path, records: Path, expected: dict) -> dict[str
     return actual
 
 
+def make_office_template(directory: Path, records: Path, expected: dict) -> None:
+    files = verify_candidate(directory, records, expected)
+    report = records / "office-acceptance.json"
+    if report.exists():
+        raise ValueError("已存在 Office 验收记录")
+    profiles = {
+        name: {
+            "hosts": dict.fromkeys(sorted(hosts), ""),
+            "checks": dict.fromkeys(sorted(CHECKS | ({"rollback", "roundtrip"} if name == "both" else set())), False),
+        }
+        for name, hosts in PROFILES.items()
+    }
+    write_json(
+        report,
+        {**expected, "installer_sha256": files[installer_name(expected["version"])], "profiles": profiles},
+    )
+
+
 def verify_release(directory: Path, records: Path, expected: dict) -> dict[str, str]:
     version = expected["version"]
     files = verify_candidate(directory, records, expected)
@@ -158,23 +176,7 @@ def main() -> int:
         elif args.mode == "verify-candidate":
             verify_candidate(args.directory, args.records, expected)
         elif args.mode == "office-template":
-            files = verify_candidate(args.directory, args.records, expected)
-            report = args.records / "office-acceptance.json"
-            if report.exists():
-                raise ValueError("已存在 Office 验收记录")
-            profiles = {
-                name: {
-                    "hosts": dict.fromkeys(sorted(hosts), ""),
-                    "checks": dict.fromkeys(
-                        sorted(CHECKS | ({"rollback", "roundtrip"} if name == "both" else set())), False
-                    ),
-                }
-                for name, hosts in PROFILES.items()
-            }
-            write_json(
-                report,
-                {**expected, "installer_sha256": files[installer_name(expected["version"])], "profiles": profiles},
-            )
+            make_office_template(args.directory, args.records, expected)
         else:
             verify_release(args.directory, args.records, expected)
             if args.mode == "pypi":
