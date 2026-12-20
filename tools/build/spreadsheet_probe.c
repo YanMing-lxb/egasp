@@ -42,11 +42,11 @@ int wmain(int argc, wchar_t **argv)
 
     double value = 0.0;
     int32_t status = query(1, 1, 0.5, 298.15, 2, &value);
-    if (status != 1 || !isfinite(value) || fabs(value - 1064.7333959645464) > 1e-10) {
+    if (status != 1 || !isfinite(value) || fabs(value - 1064.7333959645473) > 1e-10) {
         fprintf(stderr, "Unexpected density: status=%d value=%.12g\n", status, value);
         return 4;
     }
-    if (query(1, 1, 0.5, 999.0, 1, &value) != 3 || fabs(value - 1064.7333959645464) > 1e-10) {
+    if (query(1, 1, 0.5, 999.0, 1, &value) != 3 || fabs(value - 1064.7333959645473) > 1e-10) {
         fputs("Invalid input did not preserve output\n", stderr);
         return 5;
     }
@@ -59,7 +59,7 @@ int wmain(int argc, wchar_t **argv)
         fputs("Phase-invalid cell did not return NOT_AVAILABLE\n", stderr);
         return 8;
     }
-    if (query(10, 1, 0.5, 25.0, 1, &value) != 1 || fabs(value + 289.31945874135545) > 1e-9) {
+    if (query(10, 1, 0.5, 25.0, 1, &value) != 1 || fabs(value + 289.31945874135585) > 1e-9) {
         fprintf(stderr, "Unexpected entropy: value=%.12g\n", value);
         return 9;
     }

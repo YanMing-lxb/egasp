@@ -339,12 +339,12 @@ def build_cli(compiler: str, output: Path) -> None:
     payload = json.loads(result)
     record = (payload.get("results") or [{}])[0]
     expected_values = {
-        "rho": 1064.7333959645464,
-        "cp": 3368.830673953867,
-        "k": 0.3846166045226446,
-        "mu": 0.0034544592237238047,
-        "h": -187512.95765073207,
-        "s": -289.31945874135545,
+        "rho": 1064.7333959645473,
+        "cp": 3368.830673953861,
+        "k": 0.3846166045226447,
+        "mu": 0.003454459223723811,
+        "h": -187512.95765073202,
+        "s": -289.31945874135585,
     }
     for name, target in expected_values.items():
         actual = record.get(name)

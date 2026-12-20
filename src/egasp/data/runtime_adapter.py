@@ -26,6 +26,7 @@ from egasp.validate import (
     TEMP_MIN,
     clamp_or_raise,
     is_scalar_real,
+    require_scalar_real,
     validate_temperature_array,
 )
 
@@ -235,24 +236,25 @@ class RuntimeAdapter(metaclass=_LazyModel):
 
     @staticmethod
     def _fraction_scalar(value: float, *, name: str, upper: float) -> float:
-        return clamp_or_raise(float(value), CONC_MIN, upper, param=name)
+        return clamp_or_raise(require_scalar_real(value, param=name), CONC_MIN, upper, param=name)
 
     # -- 输入校验 ---------------------------------------------------------
     def _require_property(self, name: str) -> None:
-        if name not in self.property_names:
-            raise KeyError(f"unknown property {name!r}; expected one of {self.property_names}")
+        if not isinstance(name, str) or name not in self.property_names:
+            raise InvalidInputError(
+                f"未知物性 {name!r}；可选值: {'/'.join(self.property_names)}",
+                value=name,
+            )
 
     @staticmethod
     def _validate_vol(volume_fraction: float) -> float:
-        if not is_scalar_real(volume_fraction):
-            raise InvalidInputError(f"体积分数必须是标量实数，得到 {volume_fraction!r}", value=volume_fraction)
-        return clamp_or_raise(float(volume_fraction), CONC_MIN, CONC_MAX, param="体积分数")
+        return clamp_or_raise(
+            require_scalar_real(volume_fraction, param="体积分数"), CONC_MIN, CONC_MAX, param="体积分数"
+        )
 
     @staticmethod
     def _validate_temp(value: float) -> float:
-        if not is_scalar_real(value):
-            raise InvalidInputError(f"温度必须是标量实数，得到 {value!r}", value=value)
-        return clamp_or_raise(float(value), TEMP_MIN, TEMP_MAX, param="温度")
+        return clamp_or_raise(require_scalar_real(value, param="温度"), TEMP_MIN, TEMP_MAX, param="温度")
 
     # -- 相界与求值 -------------------------------------------------------
     def phase_limits(self, volume_fraction: float) -> tuple[float, float]:
@@ -287,6 +289,13 @@ class RuntimeAdapter(metaclass=_LazyModel):
         mass, temp = self._prepare_scalar(volume_fraction, T)
         values = self._MODEL_MODULE.evaluate_props(mass, temp)
         return {name: float(values[name]) for name in self.property_names}
+
+    def phase_and_props_scalar(self, volume_fraction: float, T: float) -> tuple[float, float, dict[str, float]]:
+        """一次校验与换算同时求相界和六物性，返回 ``(freezing_c, boiling_c, values)``。"""
+        mass, temp = self._prepare_scalar(volume_fraction, T)
+        freezing, boiling = self._MODEL_MODULE.phase_limits(mass)
+        values = self._MODEL_MODULE.evaluate_props(mass, temp)
+        return float(freezing), float(boiling), values
 
     def at(self, volume_fraction: float, T: float) -> dict[str, float]:
         """任意体积分数的六物性；相态无效或覆盖外返回 NaN。"""

@@ -14,6 +14,7 @@ import math
 import struct
 import threading
 import zlib
+from bisect import bisect_left, bisect_right
 
 __all__ = [
     "DERIVED_NAMES",
@@ -584,6 +585,327 @@ def _evaluate_all_impl(
 
 
 
+_SCALAR_PLAN_CACHE = {}
+_SCALAR_PROPS_CACHE = {}
+_SCALAR_SURFACE_CACHE = {}
+_SCALAR_COVERAGE_CACHE = {}
+_SUMPROD = math.sumprod
+
+
+def _cheb_basis_scalar(x, n):
+    if n <= 0:
+        return [1.0]
+    out = [1.0, x]
+    two_x = 2.0 * x
+    for k in range(2, n + 1):
+        out.append(two_x * out[k - 1] - out[k - 2])
+    return out
+
+
+def _pow_basis_scalar(x, n):
+    out = [1.0]
+    for _ in range(n):
+        out.append(out[-1] * x)
+    return out
+
+
+def _scalar_plan(spec):
+    """预编译单个物性的系数行与变换参数；按 spec 身份缓存。"""
+    cached = _SCALAR_PLAN_CACHE.get(id(spec))
+    if cached is not None and cached[0] is spec:
+        return cached[1]
+    kind = spec.get("kind")
+    dw = int(spec["degree_w"])
+    dt = int(spec["degree_t"])
+    coef = spec["coefficients"]
+    n = (dw + 1) * (dt + 1)
+    if len(coef) != n:
+        raise ValueError(f"coefficient count {len(coef)} != {n}")
+    width = dt + 1
+    rows = tuple(
+        tuple(float(coef[i * width + j]) for j in range(width))
+        for i in range(dw + 1)
+    )
+    if kind in ("cheb_linear", "cheb_log", "global_cheb"):
+        plan = (0, dw, dt, rows, kind != "cheb_linear", 0.0, 0.0)
+    elif kind == "log_cheb_reciprocal":
+        plan = (
+            1,
+            dw,
+            dt,
+            rows,
+            True,
+            float(spec.get("t_min_c", -50.0)),
+            float(spec.get("t_max_c", 125.0)),
+        )
+    elif kind == "global":
+        transform = spec.get("transform")
+        if transform in (None, "identity"):
+            exp_flag = False
+        elif transform == "log":
+            exp_flag = True
+        else:
+            raise ValueError(
+                f"unsupported transform {transform!r} for kind {kind!r}"
+            )
+        plan = (2, dw, dt, rows, exp_flag, 0.0, 0.0)
+    else:
+        raise ValueError(f"unsupported property kind: {kind!r}")
+    _SCALAR_PLAN_CACHE[id(spec)] = (spec, plan)
+    return plan
+
+
+def _plan_value(plan, tx, ty):
+    dw = plan[1]
+    dt = plan[2]
+    rows = plan[3]
+    ty_p = ty if len(ty) == dt + 1 else ty[: dt + 1]
+    total = 0.0
+    for x, row in zip(tx, rows):
+        total += x * _SUMPROD(row, ty_p)
+    return math.exp(total) if plan[4] else total
+
+
+def _eval_plan(plan, w, t_c):
+    mode = plan[0]
+    if mode == 0:
+        tx = _cheb_basis_scalar(2.0 * w - 1.0, plan[1])
+        ty = _cheb_basis_scalar(2.0 * (t_c + 50.0) / 175.0 - 1.0, plan[2])
+    elif mode == 1:
+        cold = 1.0 / (plan[5] + 273.15)
+        hot = 1.0 / (plan[6] + 273.15)
+        y = 2.0 * (1.0 / (t_c + 273.15) - hot) / (cold - hot) - 1.0
+        tx = _cheb_basis_scalar(2.0 * w - 1.0, plan[1])
+        ty = _cheb_basis_scalar(y, plan[2])
+    else:
+        tx = _pow_basis_scalar(w, plan[1])
+        ty = _pow_basis_scalar((t_c + 50.0) / 175.0, plan[2])
+    return _plan_value(plan, tx, ty)
+
+
+def _compile_props_eval(props, model):
+    """按模型与物性集合预编译共享基函数布局；同一模型只编译一次。"""
+    cache_key = (id(model), props)
+    cached = _SCALAR_PROPS_CACHE.get(cache_key)
+    if cached is not None and cached[0] is model and cached[1] is props:
+        return cached[2]
+    lin_dw = lin_dt = pow_dw = pow_dt = -1
+    recip_index = {}
+    recip_specs = []
+    layout = []
+    for prop in props:
+        plan = _scalar_plan(model["properties"][prop])
+        mode = plan[0]
+        dw = plan[1]
+        dt = plan[2]
+        if mode == 0:
+            if dw > lin_dw:
+                lin_dw = dw
+            if dt > lin_dt:
+                lin_dt = dt
+            layout.append((0, 0, plan))
+        elif mode == 1:
+            key = (plan[5], plan[6])
+            idx = recip_index.get(key)
+            if idx is None:
+                idx = len(recip_specs)
+                recip_index[key] = idx
+                recip_specs.append([key[0], key[1], dw, dt])
+            else:
+                spec_dim = recip_specs[idx]
+                if dw > spec_dim[2]:
+                    spec_dim[2] = dw
+                if dt > spec_dim[3]:
+                    spec_dim[3] = dt
+            layout.append((1, idx, plan))
+        else:
+            if dw > pow_dw:
+                pow_dw = dw
+            if dt > pow_dt:
+                pow_dt = dt
+            layout.append((2, 0, plan))
+    compiled = (
+        tuple(layout),
+        (lin_dw, lin_dt),
+        tuple(tuple(spec) for spec in recip_specs),
+        (pow_dw, pow_dt),
+    )
+    _SCALAR_PROPS_CACHE[cache_key] = (model, props, compiled)
+    return compiled
+
+
+def _eval_compiled_props(compiled, w, t_c):
+    layout, lin_dims, recip_specs, pow_dims = compiled
+    lin_dw, lin_dt = lin_dims
+    if lin_dw >= 0:
+        lin_tx = _cheb_basis_scalar(2.0 * w - 1.0, lin_dw)
+        lin_ty = _cheb_basis_scalar(2.0 * (t_c + 50.0) / 175.0 - 1.0, lin_dt)
+    else:
+        lin_tx = lin_ty = None
+    recip_bases = []
+    if recip_specs:
+        x = 2.0 * w - 1.0
+        for t_min, t_max, dw, dt in recip_specs:
+            cold = 1.0 / (t_min + 273.15)
+            hot = 1.0 / (t_max + 273.15)
+            y = 2.0 * (1.0 / (t_c + 273.15) - hot) / (cold - hot) - 1.0
+            recip_bases.append(
+                (_cheb_basis_scalar(x, dw), _cheb_basis_scalar(y, dt))
+            )
+    pow_dw, pow_dt = pow_dims
+    if pow_dw >= 0:
+        pow_tx = _pow_basis_scalar(w, pow_dw)
+        pow_ty = _pow_basis_scalar((t_c + 50.0) / 175.0, pow_dt)
+    else:
+        pow_tx = pow_ty = None
+    values = []
+    for mode, idx, plan in layout:
+        if mode == 0:
+            tx, ty = lin_tx, lin_ty
+        elif mode == 1:
+            tx, ty = recip_bases[idx]
+        else:
+            tx, ty = pow_tx, pow_ty
+        values.append(_plan_value(plan, tx, ty))
+    return values
+
+
+def _evaluate_props_values(props, w, t_c, model):
+    compiled = _compile_props_eval(props, model)
+    return _eval_compiled_props(compiled, w, t_c)
+
+
+def _evaluate_spec(spec, w, t_c):
+    """按预编译标量计划求值单个物性（不做域/相态检查）。"""
+    return _eval_plan(_scalar_plan(spec), w, t_c)
+
+
+def _eval_spec(spec, w, t_c):
+    """SR1 兼容入口：转调预编译标量计划。"""
+    return _eval_plan(_scalar_plan(spec), w, t_c)
+
+
+def _evaluate_props_named(props, w, t_c, model):
+    values = _evaluate_props_values(props, w, t_c, model)
+    return {prop: float(value) for prop, value in zip(props, values, strict=False)}
+
+
+def _interp(x, xs, ys):
+    """线性插值（bisect 定位区间，保持端点钳制口径）。"""
+    if x <= xs[0]:
+        return ys[0]
+    if x >= xs[-1]:
+        return ys[-1]
+    i = bisect_right(xs, x)
+    ratio = (x - xs[i - 1]) / (xs[i] - xs[i - 1])
+    return ys[i - 1] + ratio * (ys[i] - ys[i - 1])
+
+
+def _surface_cache(model):
+    cached = _SCALAR_SURFACE_CACHE.get(id(model))
+    if cached is not None and cached[0] is model:
+        return cached[1]
+    surface = model["phase_surface"]
+    data = {
+        "vol": tuple(float(x) for x in surface["vol_pct"]),
+        "mass": tuple(float(x) for x in surface["mass_pct"]),
+        "freezing": tuple(
+            float("nan") if v is None else float(v) for v in surface["freezing_c"]
+        ),
+        "boiling": tuple(
+            float("nan") if v is None else float(v) for v in surface["boiling_c"]
+        ),
+    }
+    _SCALAR_SURFACE_CACHE[id(model)] = (model, data)
+    return data
+
+
+def _phase_limits(vol, model):
+    data = _surface_cache(model)
+    xs = data["vol"]
+    return (
+        _interp_nan(vol, xs, data["freezing"]),
+        _interp_nan(vol, xs, data["boiling"]),
+    )
+
+
+def _interp_nan(x, xs, ys):
+    if not math.isfinite(x) or x < xs[0] - _VOL_EPS or x > xs[-1] + _VOL_EPS:
+        return float("nan")
+    if x < xs[0]:
+        x = xs[0]
+    elif x > xs[-1]:
+        x = xs[-1]
+    i = bisect_left(xs, x)
+    if i > 0 and abs(x - xs[i - 1]) <= 1e-12:
+        value = ys[i - 1]
+        return float("nan") if value is None or value != value else float(value)
+    if i < len(xs) and abs(x - xs[i]) <= 1e-12:
+        value = ys[i]
+        return float("nan") if value is None or value != value else float(value)
+    if i <= 0 or i >= len(xs):
+        return float("nan")
+    y0 = ys[i - 1]
+    y1 = ys[i]
+    if y0 is None or y1 is None:
+        return float("nan")
+    f = (x - xs[i - 1]) / (xs[i] - xs[i - 1])
+    return float(y0) + f * (float(y1) - float(y0))
+
+
+def _snap_index(vol, xs):
+    if vol < xs[0] - _VOL_EPS or vol > xs[-1] + _VOL_EPS:
+        return None, None, float("nan")
+    if vol < xs[0]:
+        vol = xs[0]
+    elif vol > xs[-1]:
+        vol = xs[-1]
+    i1 = bisect_left(xs, vol)
+    if i1 < 1:
+        i1 = 1
+    elif i1 > len(xs) - 1:
+        i1 = len(xs) - 1
+    i0 = i1 - 1
+    if abs(vol - xs[i0]) <= _VOL_SNAP:
+        return i0, None, 0.0
+    if abs(vol - xs[i1]) <= _VOL_SNAP:
+        return i1, None, 0.0
+    return i0, i1, (vol - xs[i0]) / (xs[i1] - xs[i0])
+
+
+def _coverage_cache(model):
+    cached = _SCALAR_COVERAGE_CACHE.get(id(model))
+    if cached is not None and cached[0] is model:
+        return cached[1]
+    coverage = model["coverage"]
+    xs = tuple(float(x) for x in coverage["vol_pct"])
+    per = {}
+    for prop, item in coverage["properties"].items():
+        per[prop] = (
+            tuple(float("nan") if v is None else float(v) for v in item["lower_c"]),
+            tuple(float("nan") if v is None else float(v) for v in item["upper_c"]),
+        )
+    data = (xs, per)
+    _SCALAR_COVERAGE_CACHE[id(model)] = (model, data)
+    return data
+
+
+def _coverage_limits(prop, vol, model):
+    xs, per = _coverage_cache(model)
+    lo, hi = per[prop]
+    i0, i1, _f = _snap_index(vol, xs)
+    if i0 is None:
+        return float("nan"), float("nan")
+    if i1 is None:
+        return lo[i0], hi[i0]
+    lo0, lo1 = lo[i0], lo[i1]
+    hi0, hi1 = hi[i0], hi[i1]
+    if lo0 != lo0 or lo1 != lo1 or hi0 != hi0 or hi1 != hi1:
+        return float("nan"), float("nan")
+    return max(lo0, lo1), min(hi0, hi1)
+
+
+
 def evaluate(prop, w, t_c):
     """统一物性入口：域外/相态无效返回 NaN。"""
     _require_property(prop)
@@ -608,14 +930,17 @@ def evaluate_props(w, t_c):
     """标量六物性快速入口：域/相态只检查一次；域外或相态无效时全部为 NaN。"""
     model = _load_embedded()
     w_f, t_f = float(w), float(t_c)
-    try:
-        _check_domain("rho", w_f, t_f, model, False)
-    except DomainError:
-        return {prop: float("nan") for prop in PROPERTY_NAMES}
-    return {
-        prop: float(_evaluate_spec(model["properties"][prop], w_f, t_f))
-        for prop in PROPERTY_NAMES
-    }
+    nan = float("nan")
+    if not (math.isfinite(w_f) and math.isfinite(t_f)):
+        return {prop: nan for prop in PROPERTY_NAMES}
+    if not (0.0 <= w_f <= 1.0 and -50.0 <= t_f <= 125.0):
+        return {prop: nan for prop in PROPERTY_NAMES}
+    freezing, boiling = phase_limits(w_f, model)
+    if not (math.isfinite(freezing) and math.isfinite(boiling)):
+        return {prop: nan for prop in PROPERTY_NAMES}
+    if t_f < freezing - 1e-9 or t_f > boiling + 1e-9:
+        return {prop: nan for prop in PROPERTY_NAMES}
+    return _evaluate_props_named(PROPERTY_NAMES, w_f, t_f, model)
 
 
 def _derive_numeric(values):

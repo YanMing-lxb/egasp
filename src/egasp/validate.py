@@ -88,7 +88,10 @@ def require_scalar_real(value: object, *, param: str = "value") -> float:
             f"{param}必须是标量实数，得到 {value!r}；数组/批量查询请使用 prop() 或 CompiledMixture.evaluate()",
             value=value,
         )
-    return float(value)
+    try:
+        return float(value)
+    except OverflowError as exc:
+        raise InvalidInputError(f"{param}超出浮点数可表示范围，得到 {value!r}", value=value) from exc
 
 
 def normalize_temp_unit(temp_unit: str) -> str:

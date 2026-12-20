@@ -65,6 +65,11 @@ def _convert_fraction(runtime: RuntimeAdapter, query: float, query_type: str) ->
     return float(mass), min(1.0, max(0.0, volume))
 
 
+def _finite_or_none(value: float) -> float | None:
+    """相界缺测（NaN/Inf）统一为 None，供 PropsResult / FBPropsResult 使用。"""
+    return float(value) if math.isfinite(value) else None
+
+
 def _phase_from_limits(freezing: float | None, boiling: float | None, celsius: float) -> str:
     """按已求得的冰点/沸点（°C，缺测为 None）判定相态。"""
     if freezing is None or boiling is None:
@@ -126,7 +131,7 @@ class EGASP:
             _, volume = _convert_fraction(get_runtime(self.dataset), conc, qt)
         mixture = compile_mixture(volume, self.dataset)
         if is_scalar_real(temp):
-            celsius = clamp_or_raise(float(temp) - offset, TEMP_MIN, TEMP_MAX, param="温度")
+            celsius = clamp_or_raise(require_scalar_real(temp, param="温度") - offset, TEMP_MIN, TEMP_MAX, param="温度")
             return mixture.prop(egp_key, celsius)
         np = require_numpy()
         raw = np.asarray(temp)
@@ -153,8 +158,11 @@ class EGASP:
         """
         query_type = normalize_query_type(query_type)
         celsius, unit = _resolve_temperature(query_temp, temp_unit)
-        mass, volume, freezing, boiling = self._fb_props(query_value, query_type)
-        values = get_runtime(self.dataset).props_scalar(volume, celsius)
+        runtime = get_runtime(self.dataset)
+        mass, volume = _convert_fraction(runtime, query_value, query_type)
+        freezing_c, boiling_c, values = runtime.phase_and_props_scalar(volume, celsius)
+        freezing = _finite_or_none(freezing_c)
+        boiling = _finite_or_none(boiling_c)
 
         if unit == "K":
             offset = temperature_offset(unit)
@@ -196,9 +204,7 @@ class EGASP:
         runtime = get_runtime(self.dataset)
         mass, volume = _convert_fraction(runtime, query, query_type)
         freezing, boiling = runtime.phase_limits(volume)
-        freezing = None if not math.isfinite(freezing) else float(freezing)
-        boiling = None if not math.isfinite(boiling) else float(boiling)
-        return FBPropsResult(mass, volume, freezing, boiling)
+        return FBPropsResult(mass, volume, _finite_or_none(freezing), _finite_or_none(boiling))
 
     # -- 命名结果 / 相态 / 派生量 -------------------------------------------
 
@@ -212,9 +218,11 @@ class EGASP:
         """返回命名结果对象 ``State``（含浓度换算、相界、六物性与派生量方法）。"""
         query_type = normalize_query_type(query_type)
         celsius, _ = _resolve_temperature(query_temp, temp_unit)
-        mass, volume, freezing, boiling = self._fb_props(query_value, query_type)
         runtime = get_runtime(self.dataset)
-        values = runtime.props_scalar(volume, celsius)
+        mass, volume = _convert_fraction(runtime, query_value, query_type)
+        freezing_c, boiling_c, values = runtime.phase_and_props_scalar(volume, celsius)
+        freezing = _finite_or_none(freezing_c)
+        boiling = _finite_or_none(boiling_c)
         return State(
             dataset=self.dataset,
             temperature_c=float(celsius),

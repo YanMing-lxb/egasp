@@ -118,7 +118,8 @@ class CompiledMixture:
         """按物性名返回六物性；标量 T 走标量快速路径（无 numpy 也可用）。"""
         offset = self._offset
         if is_scalar_real(T):
-            return self._runtime.props_scalar(self.volume_fraction, float(T) - offset)
+            celsius = require_scalar_real(T, param="温度") - offset
+            return self._runtime.props_scalar(self.volume_fraction, celsius)
         np = require_numpy()
         arr = _temperature_array(np, T)
         if arr.ndim == 0:
@@ -132,7 +133,8 @@ class CompiledMixture:
         name = validate_prop_key(name)
         offset = self._offset
         if is_scalar_real(T):
-            return self._runtime.prop_scalar(name, self.volume_fraction, float(T) - offset)
+            celsius = require_scalar_real(T, param="温度") - offset
+            return self._runtime.prop_scalar(name, self.volume_fraction, celsius)
         np = require_numpy()
         arr = _temperature_array(np, T)
         if arr.ndim == 0:

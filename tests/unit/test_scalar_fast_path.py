@@ -74,6 +74,46 @@ def test_scalar_prop_rejects_invalid_inputs() -> None:
         eg.prop(25.0, float("inf"), "rho")
     with pytest.raises(InvalidInputError):
         eg.prop(25.0, 0.5, "unknown")
+    with pytest.raises(InvalidInputError):
+        eg.prop(25.0, 0.5, np.array(["rho", "mu"]))
+    with pytest.raises(InvalidInputError):
+        TP5Runtime().prop_scalar("bogus", 0.5, 25.0)
+    with pytest.raises(InvalidInputError):
+        TP5Runtime().prop_scalar(np.array(["rho"]), 0.5, 25.0)
+
+
+def test_integer_overflow_is_invalid_input_error() -> None:
+    """超出 float 范围的整数在所有公开标量入口统一收口为 InvalidInputError。"""
+    huge = 10**400
+    eg = EGASP()
+    rt = TP5Runtime()
+    cm = compile_mixture(0.5)
+    calls = (
+        lambda: eg.prop(huge, 0.5, "rho"),
+        lambda: eg.prop(25.0, huge, "rho"),
+        lambda: eg.props(huge, "volume", 0.5),
+        lambda: eg.props(25.0, "volume", huge),
+        lambda: eg.state(25.0, "volume", huge),
+        lambda: eg.fb_props(huge),
+        lambda: eg.phase(25.0, "volume", huge),
+        lambda: eg.derived(huge, "volume", 0.5),
+        lambda: compile_mixture(huge),
+        lambda: cm.prop("rho", huge),
+        lambda: cm.to_dict(huge),
+        lambda: cm.evaluate(huge),
+        lambda: rt.at(0.5, huge),
+        lambda: rt.at(huge, 25.0),
+        lambda: rt.prop_scalar("rho", 0.5, huge),
+        lambda: rt.prop_scalar("rho", huge, 25.0),
+        lambda: rt.props_scalar(0.5, huge),
+        lambda: rt.phase(0.5, huge),
+        lambda: rt.phase_limits(huge),
+        lambda: rt.mass_fraction(huge),
+        lambda: rt.volume_fraction(huge),
+    )
+    for call in calls:
+        with pytest.raises(InvalidInputError):
+            call()
 
 
 def _run_without_numpy(tmp_path, repo_root, code: str) -> subprocess.CompletedProcess[str]:

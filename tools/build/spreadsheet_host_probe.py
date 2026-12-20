@@ -7,17 +7,17 @@ from statistics import median
 from time import perf_counter
 
 HOSTS = {"excel": "Excel.Application", "wps": "ket.Application"}
-EXPECTED_DENSITY = 1064.7333959645464
+EXPECTED_DENSITY = 1064.7333959645473
 NUM_ERROR = -2146826252
 NA_ERROR = -2146826246
 VALUE_ERROR = -2146826273
 FORMULAS = (
-    ('=EGASP("CP","v",0.5,25)', 3368.830673953867),
-    ('=EGASP("enthalpy",,0.5,25)', -187512.95765073207),
-    ('=EGASP("s","vf",0.5,25)', -289.31945874135545),
-    ('=EGASP("entropy","vf",0.5,25)', -289.31945874135545),
-    ('=EGASP("k","volume",0.5,25)', 0.3846166045226446),
-    ('=EGASP("mu","vf",0.5,25)', 0.0034544592237238047),
+    ('=EGASP("CP","v",0.5,25)', 3368.830673953861),
+    ('=EGASP("enthalpy",,0.5,25)', -187512.95765073202),
+    ('=EGASP("s","vf",0.5,25)', -289.31945874135585),
+    ('=EGASP("entropy","vf",0.5,25)', -289.31945874135585),
+    ('=EGASP("k","volume",0.5,25)', 0.3846166045226447),
+    ('=EGASP("mu","vf",0.5,25)', 0.003454459223723811),
     ('=EGASP("tf","vf",0.5)', -37.491),
     ('=EGASP("tb","vf",0.5,,"K")', 380.786),
     ('=EGASP("mf","vf",0.5)', 0.5272704841435676),

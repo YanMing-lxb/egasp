@@ -153,12 +153,12 @@ def test_cli_omitted_temp_defaults_to_25c_like_excel(capsys: pytest.CaptureFixtu
     assert main(["--format", "json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["query"]["temperature"] == 25.0
-    assert payload["results"][0]["rho"] == 1064.7333959645464
+    assert payload["results"][0]["rho"] == 1064.7333959645473
 
     assert main(["--format", "json", "-u", "K"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["query"]["temperature"] == 298.15
-    assert payload["results"][0]["rho"] == 1064.7333959645464
+    assert payload["results"][0]["rho"] == 1064.7333959645473
 
 
 def test_cli_internal_error_uses_exit_code_3(

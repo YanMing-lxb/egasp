@@ -34,9 +34,9 @@ def test_json_success_is_pure_stdout(capsys: pytest.CaptureFixture[str]) -> None
     assert record["temperature"] == 25.0
     assert record["phase"] == "single_phase"
     # JSON 输出保留 IEEE-754 双精度原值（与库内一致，不再截断到 12 位小数）。
-    assert record["s"] == -289.31945874135545
-    assert record["rho"] == 1064.7333959645464
-    assert record["mu"] == 0.0034544592237238047
+    assert record["s"] == -289.31945874135585
+    assert record["rho"] == 1064.7333959645473
+    assert record["mu"] == 0.003454459223723811
     assert payload["units"]["s"] == "J/kg·K"
     assert captured.err == ""
 
@@ -61,7 +61,7 @@ def test_json_multi_temperature_and_phase_invalid_nulls(
     assert len(payload["results"]) == 2
     assert payload["results"][0]["temperature"] == 298.15
     assert payload["results"][0]["phase"] == "single_phase"
-    assert payload["results"][0]["rho"] == 1064.7333959645464
+    assert payload["results"][0]["rho"] == 1064.7333959645473
     # 393.15 K = 120 °C，超过 50 vol% 沸点 -> 六物性为 null，浓度换算与相界仍保留。
     second = payload["results"][1]
     assert second["temperature"] == 393.15
