@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from egasp.version import __version__
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -25,7 +27,7 @@ rollback = _load("rollback")
 promote = _load("promote")
 
 SLUG = "YanMing-lxb/egasp"
-TAG = "v0.3.4"
+TAG = f"v{__version__}"
 SHA = "a" * 40
 
 

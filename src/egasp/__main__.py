@@ -12,17 +12,27 @@ import math
 import sys
 from typing import Any
 
-from egasp.core import EGASP
 from egasp.exceptions import EGASPError, InvalidInputError, PropertyOutOfRangeError
+from egasp.mixture import Mixture
 from egasp.validate import (
-    TEMP_MAX,
-    TEMP_MIN,
-    normalize_query_type,
     normalize_temp_unit,
     temperature_offset,
     validate_concentration,
 )
 from egasp.version import __project_name__, __version__
+
+_CLI_QUERY_TYPES = {"volume": "volume", "v": "volume", "mass": "mass", "m": "mass"}
+
+
+def normalize_query_type(value: str) -> str:
+    """CLI 参数别名归一化（v/m → volume/mass）；核心 API 只接受规范值。"""
+    if not isinstance(value, str):
+        raise InvalidInputError(f"无效浓度类型 {value!r}，支持的值: volume/v/mass/m")
+    normalized = _CLI_QUERY_TYPES.get(value.strip().lower())
+    if normalized is None:
+        raise InvalidInputError(f"无效浓度类型 {value!r}，支持的值: volume/v/mass/m")
+    return normalized
+
 
 # JSON 结构版本号；字段一旦不兼容变更需递增。
 JSON_SCHEMA_VERSION = 2
@@ -127,7 +137,7 @@ _MULTI_COLS: list[tuple[str, str]] = [
 _TEMP_UNIT_SUFFIX = {"C": "°C", "K": "K"}
 
 # JSON 记录字段顺序：温度/相态自描述 + State 的统一六物性顺序
-_PAYLOAD_KEYS = ("temperature", "phase", "mass", "volume", "freezing", "boiling", "rho", "mu", "cp", "k", "h", "s")
+_PAYLOAD_KEYS = ("temperature", "phase", "mass", "volume", "freezing", "boiling", "rho", "cp", "h", "k", "mu", "s")
 
 _BANNER_RULE = "-----+--------------------------------------------+-----"
 _BANNER_WIDTH = 59
@@ -167,9 +177,12 @@ def _temp_value(text: str) -> float:
 
 
 def _temp_bounds(unit: str) -> tuple[float, float]:
-    """按已规范化温度单位返回输入单位的有效温度下/上界。"""
+    """按已规范化温度单位返回输入单位的模型温度域边界（来自数据契约）。"""
+    from egasp.kernel import get_kernel
+
+    lo_c, hi_c = get_kernel("tp5").temperature_domain_c
     offset = temperature_offset(unit)
-    return TEMP_MIN + offset, TEMP_MAX + offset
+    return lo_c + offset, hi_c + offset
 
 
 def _validate_temp(value: float, unit: str) -> None:
@@ -319,26 +332,41 @@ def _build_payload(
 # ---------------------------------------------------------------------------
 
 
-def _query_one(eg: EGASP, temp: float, query_type: str, conc: float, unit: str) -> dict[str, Any]:
-    """单次查询并组装结果字典（含温度与相态，来自同一次 State 查询）。"""
+def _query_one(mix: Mixture, temp: float) -> dict[str, Any]:
+    """单次查询并组装结果字典；相区内返回完整 State，相区外保留显式空值语义。"""
     if _verbose:
-        _logger().debug("物性查询，浓度类型=%s，浓度分数=%g，温度=%g %s", query_type, conc, temp, unit)
-    state = eg.state(temp, query_type, conc, temp_unit=unit)
-    offset = temperature_offset(unit)
-    freezing = None if state.freezing_c is None else state.freezing_c + offset
-    boiling = None if state.boiling_c is None else state.boiling_c + offset
+        _logger().debug(
+            "物性查询，数据集=%s，体积分数=%g，温度=%g %s", mix.dataset, mix.volume_fraction, temp, mix.temp_unit
+        )
+    phase = mix.phase(temp)
+    if phase == "phase_invalid":
+        return {
+            "temperature": temp,
+            "phase": "phase_invalid",
+            "mass": mix.mass_fraction,
+            "volume": mix.volume_fraction,
+            "freezing": mix.phase_limits[0],
+            "boiling": mix.phase_limits[1],
+            "rho": None,
+            "cp": None,
+            "h": None,
+            "k": None,
+            "mu": None,
+            "s": None,
+        }
+    state = mix.state(T=temp)
     return {
         "temperature": temp,
         "phase": state.phase,
         "mass": state.mass_fraction,
         "volume": state.volume_fraction,
-        "freezing": freezing,
-        "boiling": boiling,
+        "freezing": state.freezing,
+        "boiling": state.boiling,
         "rho": state.rho,
-        "mu": state.mu,
         "cp": state.cp,
-        "k": state.k,
         "h": state.h,
+        "k": state.k,
+        "mu": state.mu,
         "s": state.s,
     }
 
@@ -477,15 +505,15 @@ def _banner_console() -> Any:
     return banner
 
 
-def cli_main(args: argparse.Namespace, eg: EGASP) -> int:
+def cli_main(args: argparse.Namespace, mix: Mixture) -> int:
     unit = normalize_temp_unit(args.unit)
     # 与 Excel 保持一致：省略温度时默认 25 °C（K 模式 298.15 K）。
     temps = args.query_temp or [25.0 + temperature_offset(unit)]
     _validate_temps(temps, unit)
-    results = [_query_one(eg, temp, args.query_type, args.query_value, unit) for temp in temps]
+    results = [_query_one(mix, temp) for temp in temps]
 
     if args.format == "json":
-        payload = _build_payload(results, args.query_type, args.query_value, temps, unit, eg.dataset)
+        payload = _build_payload(results, args.query_type, args.query_value, temps, unit, mix.dataset)
         print(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
 
@@ -562,7 +590,7 @@ def _ask_temperature(unit: str) -> float:
     return _ask_validated(prompt, "温度", _check)
 
 
-def input_main(eg: EGASP) -> int:
+def input_main() -> int:
     if not sys.stdin.isatty():
         raise InvalidInputError("非交互环境不支持无参数交互模式；请传入查询参数（见 egasp -h）")
     input_console = _banner_console()
@@ -578,7 +606,13 @@ def input_main(eg: EGASP) -> int:
             query_temp = _ask_temperature(unit)
             input_console.print(f"[green]✓ 温度已确认: {query_temp}{_TEMP_UNIT_SUFFIX[unit]}[/]\n")
 
-            result = _query_one(eg, query_temp, query_type, query_value, unit)
+            mix = Mixture(
+                query_value,
+                fraction_type=query_type,
+                dataset="tp5",
+                temp_unit=unit,
+            )
+            result = _query_one(mix, query_temp)
             input_console.print(f"{_BANNER_RULE}\n")
             print_single_table(result, unit)
 
@@ -626,10 +660,16 @@ def main(argv: list[str] | None = None) -> int:
             error_console.print(f"[red]错误:[/red] {message}")
 
     try:
-        eg = EGASP()
         if not raw:
-            return input_main(eg)
-        return cli_main(args, eg)
+            return input_main()
+        unit = normalize_temp_unit(args.unit)
+        mix = Mixture(
+            args.query_value,
+            fraction_type=normalize_query_type(args.query_type),
+            dataset="tp5",
+            temp_unit=unit,
+        )
+        return cli_main(args, mix)
     except EGASPError as exc:
         _emit_error(exc.code, str(exc))
         return EXIT_USER_ERROR

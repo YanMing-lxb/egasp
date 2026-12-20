@@ -22,13 +22,14 @@ egasp --version
 ## Python
 
 ```python
-from egasp import compile_tp5_mixture, prop, state, derived
+from egasp import Mixture
 
-tp5 = compile_tp5_mixture(0.5)  # 体积浓度 50 vol%
-print(tp5.rho(25.0))  # 1064.73 kg/m³，标量返回 float，不需要 numpy
-print(prop(25.0, 0.5, "rho"))  # 与上等价：1064.73 kg/m³
-st = state(25.0, "volume", 0.5)  # State 命名结果对象（含 phase 与六物性）
-print(st.phase, derived(25.0, "volume", 0.5)["pr"])
+mix = Mixture(0.5)                  # 体积浓度 50 vol%，°C，数据集 tp5
+print(mix.prop("rho", 25.0))        # 1064.73 kg/m³，标量返回 float，不需要 numpy
+st = mix.state(T=25.0)              # 完整 State（含 phase 与六物性）
+print(st.phase, st.derived()["pr"])
+print(mix.temperature(h=st.h))      # T/h/s 统一坐标反解
+rows = mix.evaluate([0.0, 25.0])    # 数组查询需要 numpy，返回 (6, 2)
 ```
 
 数组查询需要 numpy（`uv add "egasp[array]"`）。查询多个温度、以质量分数为输入或需要读取冰点和沸点时，见 [Python API 参考](api_reference.md)；精度包线与已知薄弱角见[精度包线](accuracy.md)。

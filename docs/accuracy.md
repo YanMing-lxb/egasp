@@ -1,8 +1,8 @@
 # 精度包线与验证边界
 
-本页记录 `egw.tp5`（EGW-TP5 0.1.16）的精度包线、独立外部参考对照与已知薄弱角；数据拟合与报告生成在 `egasp-property-lab` 仓库完成，原始报告为 `reports/accuracy/envelope.{json,md}`。
+本页记录 `egw.tp5`（EGW-TP5 0.1.17）的精度包线、独立外部参考对照与已知薄弱角；数据拟合与报告生成在 `egasp-property-lab` 仓库完成，原始报告为 `reports/accuracy/envelope.{json,md}`。
 
-## 总体包线（tp5 0.1.16）
+## 总体包线（tp5 0.1.17）
 
 | 范围 | 参考 | 物性 | MAPE % | max % | 备注 |
 |---|---|---|---:|---:|---|
@@ -13,7 +13,7 @@
 | 混合物 | REFPROP EGLYCOL&WATER | cp | 2.96 | 17.67 | 最差带：50–90 vol% 且 <0 °C（MAPE 6.9%） |
 | 混合物显热差值（相对 25 °C） | REFPROP | h / s | — | h 16.9 kJ/kg（最大相对 6.0%）；s 50.7 J/(kg·K) | 属 cp 精度包线的一部分 |
 
-h/s 采用 A1 口径由包内 cp 积分派生：\(h(T)=h_0+\int_{25}^{T}c_p\,dT\)、\(s(T)=s_0+\int_{25}^{T}c_p/T\,dT\)，不再叠加独立 `h_bias/s_bias`。内部热力学一致性（dh/dT 与 cp、ds/dT 与 cp/T 经积分重构回代）通过 0.2% 门禁，0.1.16 实测 h/s max 0.0041%/0.0037%。
+h/s 采用 A1 口径由包内 cp 积分派生：\(h(T)=h_0+\int_{25}^{T}c_p\,dT\)、\(s(T)=s_0+\int_{25}^{T}c_p/T\,dT\)，不再叠加独立 `h_bias/s_bias`。内部热力学一致性（dh/dT 与 cp、ds/dT 与 cp/T 经积分重构回代）门禁收紧为 TP5 0.01%、SR1 0.005%。
 
 ## 留出源与独立验证
 
@@ -32,4 +32,4 @@ h/s 采用 A1 口径由包内 cp 积分派生：\(h(T)=h_0+\int_{25}^{T}c_p\,dT\
 
 - 实验仓（`egasp-property-lab` 目录内执行）：`just validate` 重新生成 `reports/accuracy/envelope.json` 与 `envelope.md`；`just diagnose` 输出 h/s–cp 一致性诊断。
 - `final_acceptance.py` 读取 envelope 摘要并执行阈值门禁与相对 `reports/accuracy/baseline.json` 的回退阻断（5% 相对 + 0.05 个百分点容差）；`--update-baseline` 用于在确认新包后刷新基线。
-- SR1 数据源（egw.sr1 0.1.5）的门禁与残差见实验仓 `reports/acceptance/sr1-0.1.5/report.json`：源节点直接残差 rho 0.0058%、μ 3.96%、cp 0.0277%、k 0.759%（均低于阈值），细网格热力学一致性 0.0003%。
+- SR1 数据源（egw.sr1 0.1.6）的门禁与残差见实验仓 `reports/acceptance/sr1-0.1.6/report.json`：源节点直接残差 rho 0.0058%、μ 3.96%、cp 0.0277%、k 0.759%（均低于阈值），细网格热力学一致性 0.0003%。

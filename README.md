@@ -9,11 +9,11 @@
 
 ## 特性
 
-- **内嵌连续系数模型**：使用内嵌连续系数模型和按名取物性接口；`nu/alpha/Pr` 由 `rho/mu/cp/k` 现算。
-- **按名取物性**：`property_names` 明确为 `rho/mu/cp/k/h/s`，推荐按名访问字段；内部列表/元组兼容保留位置访问。
-- **双温度单位**：摄氏度 / 开尔文；`prop()` 在入口做单位换算。
-- **覆盖边界明确**：覆盖 0–100 vol%、-50–125 °C；未覆盖工况返回 `NaN`，不做外推。
-- **明确异常体系**：超范围、NaN/Inf、相态无效等输入抛出明确异常或返回 NaN，核心库不调用 `sys.exit`。
+- **内嵌连续系数模型**：单一数据契约，六物性固定顺序 `rho, cp, h, k, mu, s`；`nu/alpha/Pr` 由 `rho/mu/cp/k` 现算。
+- **唯一优雅 API**：固定浓度句柄 `Mixture` + 完整状态 `State` + 统一 T/h/s 坐标反解；不保留旧入口与兼容层。
+- **双温度单位**：摄氏度 / 开尔文；构造 `Mixture(..., temp_unit=...)` 后全链路保持一致。
+- **覆盖边界明确**：`valid_range = 覆盖范围 ∩ 相区`；超有效域统一抛 `PropertyOutOfRangeError`，不返回 NaN、不静默钳位。
+- **高效内核**：标量纯 Python 快路径不依赖 numpy；固定浓度批量求值按浓度收缩降复杂度，`evaluate` 直接返回 `(6, *T.shape)` 连续数组。
 - **多端可用**：Python 库、交互式 / 非交互 CLI（表格与 JSON 输出）、Windows x64 Excel / WPS 加载项。
 
 ## 快速上手
@@ -28,24 +28,27 @@ uv add "egasp[array]"     # 额外启用数组/批量接口（numpy）
 ```
 
 ```python
-from egasp import EGASP, compile_tp5_mixture, phase, derived
+import numpy as np
+from egasp import Mixture, PROPERTY_NAMES
 
-eg = EGASP()
-eg.prop(25.0, 0.5, "rho")              # 标量快路径，kg/m³ ≈ 1064.73
-eg.prop(25.0, 0.5272704841435676, "rho", query_type="mass")  # 也可按质量分数输入
-res = eg.props(25.0, "volume", 0.5)    # PropsResult 十字段命名元组：推荐按名访问（支持 res[4] 与全字段解包）
-res.rho, res.mass                      # 1064.73 kg/m³，质量分数 ≈ 0.5273
-eg.state(25.0, "volume", 0.5).rho      # State 结果对象（含 phase）
-eg.fb_props(0.5, temp_unit="K")        # 冰点/沸点以 K 返回
-phase(25.0, "volume", 0.5)             # 相态：single_phase / phase_invalid
-derived(25.0, "volume", 0.5)["pr"]     # nu / alpha / pr 派生量
+mix = Mixture(0.5)                     # 体积浓度 50%，°C，数据集 tp5
+mix.prop("rho", 25.0)                  # 标量快路径 ≈ 1064.73 kg/m³
+rows = mix.evaluate(np.array([0.0, 25.0, 50.0]))   # (6, 3)，行序 PROPERTY_NAMES
+rows[0]                                # rho
 
-cm = compile_tp5_mixture(0.5)          # 体积浓度 50%，摄氏度；可用 temp_unit="K"
-cm.rho(25.0)                           # 标量快速路径
-cm.prop("density", 25.0)               # 支持 density/specific_heat/enthalpy/... 别名
+state = mix.state(T=25.0)              # 完整 State（T/h/s 均可作为输入坐标）
+state.h, state.s, state.derived()      # 比焓、比熵与 nu/alpha/pr
+mix.temperature(h=state.h)             # 统一坐标反解：h -> T
+mix.temperature(s=np.array([state.s])) # s -> 温度数组
+mix.phase(120.0)                       # "phase_invalid"
+mix.valid_range, mix.phase_limits      # 有效温度区间与冰/沸点
+
+mix_mass = Mixture(0.5272704841435676, fraction_type="mass")
+mix_k = Mixture(0.5, temp_unit="K")    # 开尔文全链路
+mix_sr1 = Mixture(0.5, dataset="sr1")  # SR-1 仅 Python 库 API 提供
 ```
 
-所有浓度参数统一使用 **0–1 小数分数**（`0.5` 表示 50%）。`props` / `state` / `fb_props` / `phase` / `derived` 只接受标量输入，传数组会抛出清晰的 `InvalidInputError`；数组/批量查询（`np.ndarray` 输入、`prop()`、`CompiledMixture.evaluate()`/`to_dict()`）需要安装 `egasp[array]`。`dataset="sr1"` 仅在 Python 库 API 中提供；CLI 与 Excel/WPS 加载项固定使用 TP5。完整接口见 [API 参考](docs/api_reference.md)，精度边界见 [精度包线](docs/accuracy.md)。
+所有浓度参数统一使用 **0–1 小数分数**（`0.5` 表示 50%）。物性名仅接受 `rho/cp/h/k/mu/s`，无旧别名。标量路径不依赖 numpy；数组/批量查询（`evaluate`、`temperature` 数组、`prop` 数组）需要安装 `egasp[array]`。超出有效域统一抛 `PropertyOutOfRangeError`。完整接口见 [API 参考](docs/api_reference.md)，精度边界见 [精度包线](docs/accuracy.md)。
 
 ### 命令行（CLI）
 
@@ -116,5 +119,5 @@ Windows 安装器通过 pyOpenVBA 从源码生成加载项，打包机无需安�
 
 ## 数据范围与口径
 
-- 内嵌连续系数模型，覆盖 0–100 vol%、-50–125 °C。
-- 质量↔体积统一用 20 °C 端点密度公式；`h`/`s` 的显热积分起点为 25 °C（见模型 metadata 的 `h_reference_c` / `s_reference_c`），但叠加了随浓度变化的非零绝对基准 `h0`/`s0`，因此 25 °C 处通常不为 0，同一浓度下取差值才有物理意义。
+- 内嵌连续系数模型，TP5 覆盖 0–100 vol%、-50–125 °C；六物性固定顺序 `rho, cp, h, k, mu, s`。
+- 质量↔体积统一用 20 °C 端点密度公式（浓度换算参数来自数据契约）；`h`/`s` 的显热积分起点为 25 °C，叠加随浓度变化的非零绝对基准 `h0`/`s0`，同一浓度下取差值才有物理意义。

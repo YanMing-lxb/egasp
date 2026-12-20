@@ -22,8 +22,8 @@
 ## 目录布局
 
 ```
-src/egasp/            # 运行时包：内核、CLI、数据、版本与日志配置
-  data/               # 内嵌系数模型 _egw_tp5.py / _egw_sr1.py、runtime_adapter 与图标
+src/egasp/            # 运行时包：Mixture/State API、内核、契约、CLI、数据、版本与日志配置
+  data/                 # 内嵌系数模型 _egw_tp5.py / _egw_sr1.py 与图标
 addin/                # 表格加载项的 VBA 模块与功能区 XML
 tools/
   shared/             # 路径/版本常量、console、性能计时、命令执行等公共件
@@ -59,7 +59,7 @@ tests/
   `just upload` 先打印中文发布引导并交互确认（y/yes 确认，n 或直接回车取消；非交互环境可直接运行 `uv run --locked python tools/release/upload.py`），确认后打标签并推送；
   `just download` 自动下载候选工件/草稿资产并生成验收模板；`just promote` 校验验收记录并触发 Release.yml 晋升发布；
   `just inswhl` 安装当前版本的本地 wheel，附加 `--check` 只检查。
-- 发布说明：`uv run python tools/release/changelog_notes.py v0.3.4` 提取
+- 发布说明：`uv run python tools/release/changelog_notes.py v0.4.0` 提取
   `CHANGELOG.md` 对应章节；`just upload` 仍是打标签入口。
 
 ## 验证

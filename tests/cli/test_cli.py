@@ -13,7 +13,7 @@ import pytest
 from rich.console import Console
 
 import egasp.__main__ as cli
-from egasp import EGASP, InvalidInputError, PropertyOutOfRangeError
+from egasp import InvalidInputError, Mixture, PropertyOutOfRangeError
 from egasp.__main__ import build_parser, main
 
 # ---------------------------------------------------------------------------
@@ -90,10 +90,17 @@ def test_cli_multi_temp_table_not_truncated_at_80_columns(
     assert main(["10", "20", "25"]) == 0
     out = buffer.getvalue()
     assert "…" not in out
-    eg = EGASP()
+    mix = Mixture(0.5, fraction_type="volume")
     for temp in (10.0, 20.0, 25.0):
-        values = eg.props(temp, "volume", 0.5)
-        result = dict(zip(("rho", "cp", "k", "mu", "h", "s"), values[4:], strict=True))
+        values = mix.evaluate(temp)
+        result = {
+            "rho": values[0],
+            "cp": values[1],
+            "h": values[2],
+            "k": values[3],
+            "mu": values[4],
+            "s": values[5],
+        }
         for prop, spec in cli._MULTI_COLS:
             assert f"{result[prop]:{spec}}" in out, (temp, prop)
 
@@ -167,7 +174,7 @@ def test_cli_internal_error_uses_exit_code_3(
     def boom(*args, **kwargs):
         raise RuntimeError("unexpected")
 
-    monkeypatch.setattr("egasp.__main__.EGASP", boom)
+    monkeypatch.setattr("egasp.__main__.Mixture", boom)
     assert main(["--format", "json", "25"]) == 3
     captured = capsys.readouterr()
     assert captured.out == ""
@@ -196,29 +203,28 @@ def test_cli_json_usage_error_is_structured(capsys: pytest.CaptureFixture[str]) 
 
 
 def test_props_c_kelvin_consistency() -> None:
-    eg = EGASP()
-    c = eg.props(25.0, "volume", 0.5)
-    k = eg.props(298.15, "volume", 0.5, temp_unit="K")
+    c = Mixture(0.5, temp_unit="C").state(T=25.0)
+    k = Mixture(0.5, temp_unit="K").state(T=298.15)
     # 密度/比热容等物性不随单位变化
-    assert abs(c[4] - k[4]) < 1e-9  # rho
-    assert abs(c[5] - k[5]) < 1e-9  # cp
+    assert abs(c.rho - k.rho) < 1e-9
+    assert abs(c.cp - k.cp) < 1e-9
     # 冰点/沸点在 K 模式下应相差 273.15
-    assert abs((k[2] - c[2]) - 273.15) < 1e-9
-    assert abs((k[3] - c[3]) - 273.15) < 1e-9
+    assert abs((k.freezing - c.freezing) - 273.15) < 1e-9
+    assert abs((k.boiling - c.boiling) - 273.15) < 1e-9
 
 
 def test_props_out_of_range_raises() -> None:
-    eg = EGASP()
+    mix = Mixture(0.5)
     with pytest.raises(PropertyOutOfRangeError):
-        eg.props(200.0, "volume", 0.5)
+        mix.prop("rho", 200.0)
     with pytest.raises(PropertyOutOfRangeError):
-        eg.props(25.0, "volume", 1.02)
+        Mixture(1.02, fraction_type="volume")
 
 
 def test_props_invalid_type_raises() -> None:
-    eg = EGASP()
+    mix = Mixture(0.5)
     with pytest.raises(InvalidInputError):
-        eg.props(25.0, "foo", 0.5)
+        mix.prop("foo", 25.0)
 
 
 # ---------------------------------------------------------------------------

@@ -44,6 +44,21 @@
 - 新增 CHANGELOG.md 文件，用于记录版本更新日志。
  -->
 
+## v0.4.0（2026-12-20）
+
+> 统一 `Mixture` / `State` 公共 API、六物性规范顺序与 T/h/s 坐标反解；删除旧入口、兼容层与薄层转发；固定浓度内核直连并优化批量求值复杂度；表格桥接与 CLI 同步迁移。
+
+### 破坏性变更
+- 公开面收敛为 `Mixture` 与 `State`；删除 `EGASP`、`compile_mixture`、`CompiledMixture`、`TP5Runtime`/`SR1Runtime`、`prop`/`props`/`fb_props`、`phase`/`derived` 模块函数与属性旧别名。
+- 六物性固定顺序统一为 `rho, cp, h, k, mu, s`，与 egasp-property-lab 生成契约严格比对。
+- `temperature_from_h` 删除，改为统一 `temperature(h=...)`/`temperature(s=...)` 与 `state(T=/h=/s=)`；无兼容 wrapper。
+- 有效域统一为 `valid_range = 数据源覆盖 ∩ 相区`：域外抛 `PropertyOutOfRangeError`，不再静默 NaN/钳位（CLI 在数据温度域内相态无效仍保留显式 null 记录）。
+
+### 内核与性能
+- 固定浓度批量求值先对浓度方向收缩再做温度向量乘，六物性批量耗时从 ~0.27 µs/点降至 ~0.06 µs/点；数组接口直接返回 `(6, *T.shape)` C 连续 ndarray。
+- 标量单物性走纯 Python 预编译计划快路径，常见物性（rho/k）~1.7–1.9 µs；标量 h/s 反解带热启动缓存；批量 h/s 反解采用带括号保护的向量化 Newton。
+- 内嵌 `_egw_tp5.py` / `_egw_sr1.py` 由 egasp-property-lab 重新生成并复制，加载时校验版本、单位、参考态、浓度换算与六物性顺序契约。
+
 ## v0.3.4（2026-12-20）
 
 > 端点修复、内嵌连续系数模型、熵值支持、标量快路径、热力学一致性与精度包线；TP5 0.1.16、SR1 0.1.5。
