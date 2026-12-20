@@ -72,3 +72,6 @@ uv run python -m egasp --format json 25
 ```
 
 单测单个目录：`uv run pytest -q tests/unit`；按标记选择：`-m unit|cli|integration|regression`。
+
+`justfile` 已固定 `UV_DEFAULT_INDEX=https://pypi.org/simple`。若在手工终端遇到 `uv run --locked`
+误报锁文件需更新（通常是继承的镜像变量导致），追加 `--default-index https://pypi.org/simple` 即可。

@@ -20,6 +20,12 @@
 *.iss text eol=lf
 *.c text eol=lf
 *.h text eol=lf
+# 构建输入（VBA/功能区 XML/PowerShell/Inno 语言文件）必须按 LF 原样打包
+*.bas text eol=lf
+*.xml text eol=lf
+*.ps1 text eol=lf
+*.isl text eol=lf
+justfile text eol=lf
 
 # 二进制图标按原样保存，禁止换行或编码转换。
 *.bmp binary

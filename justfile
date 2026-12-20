@@ -9,6 +9,9 @@
 #   just              显示所有可用目标及说明
 # ==============================================================================
 
+# 固定官方 PyPI 索引：避免本机镜像环境变量导致 uv 锁文件误判
+export UV_DEFAULT_INDEX := "https://pypi.org/simple"
+
 # Windows 下统一用 PowerShell 执行 recipe
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
