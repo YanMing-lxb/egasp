@@ -76,3 +76,8 @@ def test_fetch_release_refuses_nonempty_records(tmp_path: Path) -> None:
     (records / "office-acceptance.json").write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="已有文件"):
         fetch_release._ensure_empty_target(records)
+
+
+def test_just_default_recipe_precedes_private_release_banner() -> None:
+    text = (ROOT / "justfile").read_text(encoding="utf-8")
+    assert text.index("\ndefault:\n") < text.index("\n_release_banner ")

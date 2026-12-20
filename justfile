@@ -29,19 +29,19 @@ egasp 发布流程（共 6 步，完整说明见 docs/release.md）：
 # 发布/晋升的交互确认提示（upload / promote 共用）
 confirm_prompt := '是否继续？输入 y 回车确认，输入 n 或直接回车取消 (y/N)'
 
-# 打印发布引导标题与 6 步流程（私有辅助目标，不作为公开命令展示）
-[private]
-_release_banner step title:
-    @Write-Host ""
-    @Write-Host "egasp 发布引导（当前：第 {{ step }} 步 / 共 6 步 —— {{ title }}）" -ForegroundColor Cyan
-    @Write-Host "{{ release_guide }}"
-
 # 显示所有可用目标及说明（默认目标）
 default:
     @just --list
 
 # 兼容 make 习惯：just help 等同于 just
 alias help := default
+
+# 打印发布引导标题与 6 步流程（私有辅助目标，不作为公开命令展示）
+[private]
+_release_banner step title:
+    @Write-Host ""
+    @Write-Host "egasp 发布引导（当前：第 {{ step }} 步 / 共 6 步 —— {{ title }}）" -ForegroundColor Cyan
+    @Write-Host "{{ release_guide }}"
 
 # ------------------------------------------------------------------------------
 # 构建相关目标
