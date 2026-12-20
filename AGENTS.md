@@ -23,7 +23,7 @@
 
 ```
 src/egasp/            # 运行时包：内核、CLI、数据、版本与日志配置
-  data/               # 乙二醇物性表与图标等数据资源
+  data/               # 内嵌系数模型 _egw_tp5.py / _egw_sr1.py、runtime_adapter 与图标
 addin/                # 表格加载项的 VBA 模块与功能区 XML
 tools/
   shared/             # 路径/版本常量、console、性能计时、命令执行等公共件

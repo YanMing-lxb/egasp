@@ -81,6 +81,14 @@
 - `upload` 增加交互确认（非交互环境用 `just --yes upload`）；Windows 下 recipe 统一由 PowerShell 执行。
 - 同步更新 README、AGENTS、构建/发布文档、脚本内提示语与预览入口单测中的 `make` 引用。
 
+### 物性参数库收口为两个内嵌模型（2026-12-20）
+
+- 物性参数库只保留 `src/egasp/data/_egw_tp5.py` 与 `src/egasp/data/_egw_sr1.py`：移除 `data/egw-tp5/`、`data/egw-sr1/` 归档目录（manifest/schema/SHA256SUMS/equation 副本）以及独立的 `egw_tp5.py` / `egw_sr1.py` 包装模块。
+- `TP5Runtime` / `SR1Runtime` 合并进 `egasp.data.runtime_adapter`，内嵌模型模块首次访问 `_MODEL_MODULE` 时才导入；`compiled.get_runtime()`、顶层懒导出、`tools/build/preview_query_panel.py` 与测试统一改从新位置导入。
+- `runtime_adapter.py` 内联原 `_runtime_core.py` 的质量/体积分数换算纯函数；恢复 `data/__init__.py`，保证 `setuptools` 在 `namespaces = false` 下仍能发现 `egasp.data` 子包。
+- 重写 `tests/unit/test_data_integrity.py`：改为校验内嵌模型解码、元数据契约、LF 行尾与 `data/` 目录白名单，不再依赖已删除的归档目录。
+- 清理旧引用：`pyproject.toml`（`ruff extend-exclude` 改为排除两个生成的 `_egw_*.py`，更新 package-data 注释）、`tools/shared/payload.py`、`.gitattributes`。
+
 ### 前期条目：端点修复、连续系数模型与跨平台确定性（2026-12-17）
 
 ### 新增功能

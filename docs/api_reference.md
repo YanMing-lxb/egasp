@@ -115,7 +115,7 @@ rt.phase_limits(0.65)  # (freezing_c, boiling_c)
 sr1 = SR1Runtime()  # 仅 Python 库 API；CLI 与 Excel 固定 TP5
 ```
 
-`TP5Runtime` / `SR1Runtime` 适配内嵌在 `_egw_tp5.py` / `_egw_sr1.py` 中的系数模型，不再读取外部数据包或环境变量；模型解码与契约校验失败时抛 `RuntimeDataError`。不提供 `quality()` / `quality_envelope()` / `property()` 等离散表接口；需要 `nu/alpha/Pr` 时用 `rho/mu/cp/k` 按定义现算，不进入主适配层契约。
+`TP5Runtime` / `SR1Runtime` 定义在 `egasp.data.runtime_adapter`，分别适配内嵌在 `_egw_tp5.py` / `_egw_sr1.py` 中的系数模型（物性参数库只保留这两个模型文件），不读取外部数据包或环境变量；模型解码与契约校验失败时抛 `RuntimeDataError`。不提供 `quality()` / `quality_envelope()` / `property()` 等离散表接口；需要 `nu/alpha/Pr` 时用 `rho/mu/cp/k` 按定义现算，不进入主适配层契约。
 
 异常：`InvalidInputError`（NaN/Inf、非法枚举）、`PropertyOutOfRangeError`（浓度或温度越界）、`RuntimeDataError`（内嵌模型损坏或契约不符）。`RuntimeAdapter.mass_fraction()` / `volume_fraction()` 对 NaN/Inf 抛 `InvalidInputError`，对超出 0–1 的分数输入抛 `ValueError`。
 
