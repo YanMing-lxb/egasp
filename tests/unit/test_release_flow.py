@@ -22,6 +22,7 @@ def _load(name: str):
 
 github_release = _load("github_release")
 rollback = _load("rollback")
+promote = _load("promote")
 
 SLUG = "YanMing-lxb/egasp"
 TAG = "v0.3.4"
@@ -93,6 +94,45 @@ def test_resolve_candidate_run_reports_failed_build_with_jobs(monkeypatch: pytes
 
 def _completed(stdout: str = "", stderr: str = "", returncode: int = 0) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(args=["fake"], returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+def _identity() -> dict:
+    return {"schema": 2, "version": "0.3.4", "commit": SHA}
+
+
+def _stage_promotion(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, release: dict | None
+) -> list[tuple[str, str | None]]:
+    records = tmp_path / "records"
+    records.mkdir()
+    (records / "office-acceptance.json").write_text("{}", encoding="utf-8")
+    (records / "candidate-run.json").write_text(
+        json.dumps({"schema": 2, "version": "0.3.4", "commit": SHA, "run_id": 7}), encoding="utf-8"
+    )
+    calls: list[tuple[str, str | None]] = []
+
+    def fake_api(path: str, *, method: str | None = None, payload: dict | None = None) -> dict | list:
+        calls.append((path, method))
+        if "/releases/tags/" in path:
+            if release is not None and release.get("draft") is False:
+                return release
+            raise ValueError("gh api 失败：gh: Not Found (HTTP 404)")
+        if "/releases?" in path:
+            return [release] if release is not None else []
+        if path.endswith("/dispatches"):
+            assert method == "POST" and payload is not None
+            return {}
+        raise AssertionError(f"未预期的 API 调用：{path}")
+
+    monkeypatch.setattr(promote, "ROOT_DIR", tmp_path)
+    monkeypatch.setattr(promote, "verify_release", lambda *_args: {})
+    monkeypatch.setattr(
+        promote,
+        "find_candidate_run",
+        lambda *_args, **_kwargs: {"id": 7, "html_url": f"https://github.com/{SLUG}/actions/runs/7"},
+    )
+    monkeypatch.setattr(promote, "gh_api", fake_api)
+    return calls
 
 
 def _patch_rollback(
@@ -186,6 +226,34 @@ def test_rollback_reports_nothing_to_clean(monkeypatch: pytest.MonkeyPatch, caps
     out = capsys.readouterr().out
     assert "无需清理" in out
     assert "下一步" in out
+
+
+def test_promote_finds_draft_release_via_list_after_tag_lookup_404(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys
+) -> None:
+    calls = _stage_promotion(monkeypatch, tmp_path, release={"tag_name": TAG, "draft": True})
+
+    promote.promote(TAG, SLUG, _identity(), interval=0, watch=False)
+
+    out = capsys.readouterr().out
+    assert any(path.endswith("/releases?per_page=100") for path, _ in calls)
+    assert "已触发 Release.yml 晋升运行" in out
+    assert "已公开" not in out
+
+
+def test_promote_reports_published_release(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys) -> None:
+    _stage_promotion(monkeypatch, tmp_path, release={"tag_name": TAG, "draft": False})
+
+    promote.promote(TAG, SLUG, _identity(), interval=0, watch=False)
+
+    assert "已公开，将复核候选并补齐缺失的 PyPI 文件" in capsys.readouterr().out
+
+
+def test_promote_rejects_missing_release(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _stage_promotion(monkeypatch, tmp_path, release=None)
+
+    with pytest.raises(ValueError, match="未找到标签"):
+        promote.promote(TAG, SLUG, _identity(), interval=0, watch=False)
 
 
 def test_justfile_exposes_rollback_recipe() -> None:

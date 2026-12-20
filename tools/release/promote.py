@@ -22,6 +22,22 @@ from release.github_release import (  # noqa: E402
 from release.manifest import identity, read_json, verify_release  # noqa: E402
 
 
+def find_release(slug: str, tag: str) -> dict:
+    """查找标签对应的 Release（含未公开草稿）。
+
+    GitHub REST 的 /releases/tags/{tag} 只返回已公开 Release，草稿会得到 404，
+    因此失败时回退到列表接口（已登录且有仓库权限时列表包含草稿）。
+    """
+    try:
+        return gh_api(f"repos/{slug}/releases/tags/{tag}")
+    except ValueError:
+        releases = gh_api(f"repos/{slug}/releases?per_page=100")
+        for release in releases if isinstance(releases, list) else []:
+            if release.get("tag_name") == tag:
+                return release
+        raise
+
+
 def _dispatch_runs(slug: str) -> list[dict]:
     data = gh_api(f"repos/{slug}/actions/workflows/Release.yml/runs?event=workflow_dispatch&per_page=50")
     return data.get("workflow_runs", [])
@@ -92,12 +108,12 @@ def promote(tag: str, slug: str, expected: dict, *, interval: int, watch: bool) 
 
     run = find_candidate_run(slug, tag, expected["commit"], run_id=meta["run_id"])
     try:
-        release = gh_api(f"repos/{slug}/releases/tags/{tag}")
+        release = find_release(slug, tag)
     except ValueError as exc:
         raise ValueError(
             f"未找到标签 {tag} 的草稿 Release；请确认 just upload 后 Release 工作流已成功生成草稿（{exc}）"
         ) from exc
-    if release.get("isDraft") is not True:
+    if release.get("draft") is not True:
         print(f"提示：Release {tag} 已公开，将复核候选并补齐缺失的 PyPI 文件。")
 
     acceptance_text = acceptance_path.read_text(encoding="utf-8")
