@@ -56,6 +56,8 @@ def test_embedded_model_metadata_contract(
     assert model["s_reference_c"] == pytest.approx(25.0)
     assert set(module.PROPERTY_NAMES) == {"rho", "mu", "cp", "k", "h", "s"}
     assert set(model["properties"]) >= set(module.PROPERTY_NAMES)
+    assert "phase_limits" in module.__all__
+    assert callable(module.phase_limits)
 
     surface = model["phase_surface"]
     n_anchors = len(surface["vol_pct"])

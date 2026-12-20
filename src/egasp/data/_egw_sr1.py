@@ -26,6 +26,7 @@ __all__ = [
     "evaluate_checked",
     "evaluate_many",
     "evaluate_props",
+    "phase_limits",
 ]
 
 _EMBED_DATASET = "egw.sr1"
@@ -413,6 +414,22 @@ def _phase_limits(vol: float, model: dict) -> tuple[float, float]:
     return _interp_nan(vol, v, f), _interp_nan(vol, v, b)
 
 
+def phase_limits(w: float, model: dict | None = None) -> tuple[float, float]:
+    """按质量分数 w∈[0,1] 返回 (freezing_c, boiling_c)；域外/缺测返回 (NaN, NaN)。
+
+    这是相界判定的唯一公开入口：先按 20 °C 端点密度换算为 vol%，再按
+    ``phase_surface.vol_pct`` 锚点线性插值。
+    """
+    model = model or _load_embedded()
+    w_f = float(w)
+    if not math.isfinite(w_f) or not (0.0 <= w_f <= 1.0):
+        return float("nan"), float("nan")
+    vol = _vol_from_mass(w_f, model)
+    if not (math.isfinite(vol) and 0.0 <= vol <= 100.0):
+        return float("nan"), float("nan")
+    return _phase_limits(vol, model)
+
+
 def _coverage_limits(prop: str, vol: float, model: dict) -> tuple[float, float]:
     coverage = model["coverage"]
     v = [float(x) for x in coverage["vol_pct"]]
@@ -457,7 +474,7 @@ def _evaluate_basic(prop: str, w_f: float, t_f: float, model: dict) -> float:
         return float("nan")
     if not (-50.0 <= t_f <= 125.0):
         return float("nan")
-    freezing, boiling = _phase_limits(vol, model)
+    freezing, boiling = phase_limits(w_f, model)
     if not (math.isfinite(freezing) and math.isfinite(boiling)):
         return float("nan")
     if t_f < freezing - 1e-9 or t_f > boiling + 1e-9:
@@ -514,7 +531,7 @@ def _evaluate_checked_base(
     if not math.isfinite(t_f):
         raise ValueError(f"temperature must be finite: {T_C!r}")
     vol = _vol_from_mass(w_f, model)
-    freezing, boiling = _phase_limits(vol, model)
+    freezing, boiling = phase_limits(w_f, model)
     if not (
         math.isfinite(freezing)
         and math.isfinite(boiling)
@@ -572,10 +589,7 @@ def _sr1_phase_status(model: dict, w: float, t_c: float) -> str:
         or not (-50.0 <= t_f <= 125.0)
     ):
         return "outside_domain"
-    vol = _vol_from_mass(w_f, model)
-    if not (math.isfinite(vol) and 0.0 <= vol <= 100.0):
-        return "outside_domain"
-    freezing, boiling = _phase_limits(vol, model)
+    freezing, boiling = phase_limits(w_f, model)
     if not (math.isfinite(freezing) and math.isfinite(boiling)):
         return "outside_domain"
     if t_f < freezing - 1e-9 or t_f > boiling + 1e-9:
@@ -627,7 +641,7 @@ def evaluate_props(w, t_c):
     vol = _vol_from_mass(w_f, model)
     if not (math.isfinite(vol) and 0.0 <= vol <= 100.0):
         return out
-    freezing, boiling = _phase_limits(vol, model)
+    freezing, boiling = phase_limits(w_f, model)
     if not (math.isfinite(freezing) and math.isfinite(boiling)):
         return out
     if t_f < freezing - 1e-9 or t_f > boiling + 1e-9:
@@ -660,8 +674,31 @@ def _interp_nan_np(x, xs, ys):
     )
     if bool(inside.any()):
         xc = _np.clip(x_arr[inside], xs_arr[0], xs_arr[-1])
-        out[inside] = _np.interp(xc, xs_arr, ys_arr)
+        vals = _np.interp(xc, xs_arr, ys_arr)
+        # 与标量 _interp_nan 的 1e-12 锚点吸附一致，避免往返换算 ulp 噪声。
+        nearest = _np.argmin(_np.abs(xc[:, None] - xs_arr[None, :]), axis=1)
+        near_anchor = _np.abs(xc - xs_arr[nearest]) <= 1e-12
+        out[inside] = _np.where(near_anchor, ys_arr[nearest], vals)
     return out
+
+
+def _phase_limits_np(w, model):
+    """按质量分数向量返回 (freezing, boiling) 数组；域外/缺测为 NaN，与 phase_limits 同口径。"""
+    w = _np.asarray(w, dtype=float)
+    vol = _vol_from_mass_np(w, model)
+    surface = model["phase_surface"]
+    inside = (
+        _np.isfinite(w)
+        & (w >= 0.0)
+        & (w <= 1.0)
+        & _np.isfinite(vol)
+        & (vol >= 0.0)
+        & (vol <= 100.0)
+    )
+    with _np.errstate(all="ignore"):
+        fr = _interp_nan_np(vol, surface["vol_pct"], surface["freezing_c"])
+        bo = _interp_nan_np(vol, surface["vol_pct"], surface["boiling_c"])
+    return _np.where(inside, fr, _np.nan), _np.where(inside, bo, _np.nan)
 
 
 def _coverage_limits_np(prop, vol, model):
@@ -784,13 +821,7 @@ def _sr1_base_mask_np(model, w, t):
     )
     vol = _vol_from_mass_np(w, model)
     basic &= _np.isfinite(vol) & (vol >= 0.0) & (vol <= 100.0)
-    surface = model["phase_surface"]
-    freezing = _interp_nan_np(
-        vol, surface["vol_pct"], surface["freezing_c"]
-    )
-    boiling = _interp_nan_np(
-        vol, surface["vol_pct"], surface["boiling_c"]
-    )
+    freezing, boiling = _phase_limits_np(w, model)
     basic &= (
         _np.isfinite(freezing)
         & _np.isfinite(boiling)

@@ -26,6 +26,7 @@ __all__ = [
     "evaluate_checked",
     "evaluate_many",
     "evaluate_props",
+    "phase_limits",
 ]
 
 _EMBED_DATASET = "egw.tp5"
@@ -452,14 +453,33 @@ def _interp(x: float, xs: list[float], ys: list[float]) -> float:
     return ys[-1]
 
 
+def phase_limits(w: float, model: dict | None = None) -> tuple[float, float]:
+    """按质量分数 w∈[0,1] 返回 (freezing_c, boiling_c)；域外或非有限输入返回 (NaN, NaN)。
+
+    这是相界判定的唯一实现：``phase_status`` 与内嵌模块的批量掩码都按同一
+    ``mass_pct`` 锚点线性插值口径调用它或其向量版本。
+    """
+    model = model or _load_embedded()
+    w_f = float(w)
+    if not math.isfinite(w_f) or not (0.0 <= w_f <= 1.0):
+        return float("nan"), float("nan")
+    surface = model.get("phase_surface") or {}
+    mass_pct = w_f * 100.0
+    return (
+        _interp(mass_pct, surface["mass_pct"], surface["freezing_c"]),
+        _interp(mass_pct, surface["mass_pct"], surface["boiling_c"]),
+    )
+
+
 def phase_status(model: dict, w: float, t_c: float) -> str:
     """返回 outside_domain / phase_invalid / single_phase。"""
+    if not (math.isfinite(w) and math.isfinite(t_c)):
+        return "outside_domain"
     if not (0.0 <= w <= 1.0) or not (-50.0 <= t_c <= 125.0):
         return "outside_domain"
-    surface = model.get("phase_surface") or {}
-    mass_pct = w * 100.0
-    freezing = _interp(mass_pct, surface["mass_pct"], surface["freezing_c"])
-    boiling = _interp(mass_pct, surface["mass_pct"], surface["boiling_c"])
+    freezing, boiling = phase_limits(w, model)
+    if not (math.isfinite(freezing) and math.isfinite(boiling)):
+        return "outside_domain"
     if t_c < freezing - 1e-9 or t_c > boiling + 1e-9:
         return "phase_invalid"
     return "single_phase"
@@ -608,6 +628,21 @@ def _derive_numeric(values):
     return float("nan"), float("nan"), float("nan")
 
 
+def _phase_limits_np(w, model):
+    """按质量分数向量返回 (freezing, boiling) 数组；域外为 NaN，与 phase_limits 同口径。"""
+    w = _np.asarray(w, dtype=float)
+    surface = model.get("phase_surface") or {}
+    mass_pct = _np.asarray(surface["mass_pct"], dtype=float)
+    freezing = _np.asarray(surface["freezing_c"], dtype=float)
+    boiling = _np.asarray(surface["boiling_c"], dtype=float)
+    x = w * 100.0
+    inside = _np.isfinite(w) & (w >= 0.0) & (w <= 1.0)
+    with _np.errstate(all="ignore"):
+        fr = _np.interp(x, mass_pct, freezing)
+        bo = _np.interp(x, mass_pct, boiling)
+    return _np.where(inside, fr, _np.nan), _np.where(inside, bo, _np.nan)
+
+
 def _valid_mask_np(model, prop, w, t):
     del prop
     w = _np.asarray(w, dtype=float)
@@ -620,19 +655,13 @@ def _valid_mask_np(model, prop, w, t):
         & (t >= -50.0)
         & (t <= 125.0)
     )
-    surface = model.get("phase_surface") or {}
-    mass_pct = _np.asarray(surface["mass_pct"], dtype=float)
-    freezing = _np.asarray(surface["freezing_c"], dtype=float)
-    boiling = _np.asarray(surface["boiling_c"], dtype=float)
-    with _np.errstate(all="ignore"):
-        fr = _np.interp(w * 100.0, mass_pct, freezing)
-        bo = _np.interp(w * 100.0, mass_pct, boiling)
+    freezing, boiling = _phase_limits_np(w, model)
     return (
         basic
-        & _np.isfinite(fr)
-        & _np.isfinite(bo)
-        & (t >= fr - 1e-9)
-        & (t <= bo + 1e-9)
+        & _np.isfinite(freezing)
+        & _np.isfinite(boiling)
+        & (t >= freezing - 1e-9)
+        & (t <= boiling + 1e-9)
     )
 
 

@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import bisect
 import importlib
 import math
 from collections.abc import Callable
@@ -74,29 +73,16 @@ def _finite_metadata_number(value: object, name: str, label: str) -> float:
 
 def _fraction_array(np: Any, value: object, *, name: str, upper: float) -> Any:
     """把公开浓度入口统一成有限、在 [0, upper] 内的 float64 数组。"""
-    arr = np.asarray(value, dtype=np.float64)
+    raw = np.asarray(value)
+    if raw.dtype.kind not in "iuf":
+        raise InvalidInputError(f"{name}必须是有限数值，得到 {value!r}")
+    arr = raw.astype(np.float64, copy=False)
     if not np.all(np.isfinite(arr)):
         raise InvalidInputError(f"{name}必须是有限数值，得到 {value!r}")
     if np.any(arr < 0.0) or np.any(arr > upper):
         outlier = np.min(arr) if np.any(arr < 0.0) else np.max(arr)
         raise PropertyOutOfRangeError(float(outlier), CONC_MIN, upper, param=name)
     return arr
-
-
-def _interp_scalar(x: float, xs: tuple[float, ...], ys: tuple[float, ...]) -> float:
-    """纯 Python 分段线性插值；与 numpy.interp 一致地传播 NaN 锚点。"""
-    if x <= xs[0]:
-        return ys[0]
-    if x >= xs[-1]:
-        return ys[-1]
-    i = bisect.bisect_left(xs, x)
-    if xs[i] == x:
-        return ys[i]
-    x0, x1 = xs[i - 1], xs[i]
-    y0, y1 = ys[i - 1], ys[i]
-    if math.isnan(y0) or math.isnan(y1):
-        return float("nan")
-    return y0 + (x - x0) / (x1 - x0) * (y1 - y0)
 
 
 class _LazyModel(type):
@@ -142,6 +128,8 @@ class RuntimeAdapter(metaclass=_LazyModel):
     def _init_model(self, model: dict[str, Any]) -> None:
         if not isinstance(model, dict):
             raise ValueError("embedded model must be a dict")
+        if not callable(getattr(self._MODEL_MODULE, "phase_limits", None)):
+            raise ValueError(f"{self._LABEL} embedded model missing phase_limits()")
         self.metadata = model
         self.property_names = PROPERTY_NAMES
         self.model_version = str(model.get("version", ""))
@@ -230,7 +218,7 @@ class RuntimeAdapter(metaclass=_LazyModel):
         if is_scalar_real(value):
             number = self._fraction_scalar(value, name=name, upper=1.0)
             return float(converter(number, self.rho_w20, self.rho_eg20)) / divisor
-        if isinstance(value, (str, bytes)) or value is None:
+        if isinstance(value, (bool, str, bytes)) or value is None:
             raise InvalidInputError(f"{name}必须是有限数值，得到 {value!r}")
         np = require_numpy()
         arr = _fraction_array(np, value, name=name, upper=1.0)
@@ -256,20 +244,23 @@ class RuntimeAdapter(metaclass=_LazyModel):
 
     @staticmethod
     def _validate_vol(volume_fraction: float) -> float:
+        if not is_scalar_real(volume_fraction):
+            raise InvalidInputError(f"体积分数必须是标量实数，得到 {volume_fraction!r}", value=volume_fraction)
         return clamp_or_raise(float(volume_fraction), CONC_MIN, CONC_MAX, param="体积分数")
 
     @staticmethod
     def _validate_temp(value: float) -> float:
+        if not is_scalar_real(value):
+            raise InvalidInputError(f"温度必须是标量实数，得到 {value!r}", value=value)
         return clamp_or_raise(float(value), TEMP_MIN, TEMP_MAX, param="温度")
 
     # -- 相界与求值 -------------------------------------------------------
     def phase_limits(self, volume_fraction: float) -> tuple[float, float]:
-        """任意体积分数的物理冻点 / 沸点（线性插值相界锚点，缺测锚点返回 NaN）。"""
-        value = self._validate_vol(volume_fraction) * 100.0
-        return (
-            _interp_scalar(value, self.vol_pct, self.freezing_c),
-            _interp_scalar(value, self.vol_pct, self.boiling_c),
-        )
+        """任意体积分数的物理冻点 / 沸点（转调内嵌模型 phase_limits，与求值同口径）。"""
+        volume = self._validate_vol(volume_fraction)
+        mass = float(_mass_fraction(volume, self.rho_w20, self.rho_eg20))
+        freezing, boiling = self._MODEL_MODULE.phase_limits(mass)
+        return float(freezing), float(boiling)
 
     def phase(self, volume_fraction: float, T: float) -> str:
         """返回 single_phase / phase_invalid。"""
@@ -305,7 +296,10 @@ class RuntimeAdapter(metaclass=_LazyModel):
         """任意体积分数、批量温度的六物性；返回 dict[str, ndarray]。"""
         np = require_numpy()
         volume = self._validate_vol(volume_fraction)
-        temp = np.asarray(T, dtype=np.float64)
+        raw = np.asarray(T)
+        if raw.dtype.kind not in "iuf":
+            raise InvalidInputError(f"温度必须是实数或实数数组，得到 {T!r}", value=T)
+        temp = raw.astype(np.float64, copy=False)
         if temp.ndim > 1:
             raise InvalidInputError("温度必须是一维数组")
         temp = validate_temperature_array(np.atleast_1d(temp))

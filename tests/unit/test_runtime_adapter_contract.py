@@ -101,8 +101,46 @@ def test_fraction_conversions_accept_arrays(runtime_cls) -> None:
     assert volume.tolist() == pytest.approx([0.0, 0.5, 1.0])
 
 
+@pytest.mark.parametrize("runtime_cls", RUNTIMES)
+def test_bool_and_string_inputs_rejected(runtime_cls) -> None:
+    """布尔/字符串/对象数组不是标量实数，所有入口统一 InvalidInputError。"""
+    rt = runtime_cls()
+    for bad in (True, False, "0.5", np.array([True, False]), np.array(["0.5"])):
+        with pytest.raises(InvalidInputError):
+            rt.mass_fraction(bad)
+        with pytest.raises(InvalidInputError):
+            rt.volume_fraction(bad)
+    with pytest.raises(InvalidInputError):
+        rt.at(0.5, True)
+    with pytest.raises(InvalidInputError):
+        rt.at_many(0.5, "25")
+    with pytest.raises(InvalidInputError):
+        rt.phase_limits(True)
+    with pytest.raises(InvalidInputError):
+        rt.phase(True, 25.0)
+
+
 def _with_fake_model(monkeypatch: pytest.MonkeyPatch, model: object) -> None:
-    monkeypatch.setattr(TP5Runtime, "_MODEL_MODULE", SimpleNamespace(_load_embedded=lambda: model))
+    monkeypatch.setattr(
+        TP5Runtime,
+        "_MODEL_MODULE",
+        SimpleNamespace(
+            _load_embedded=lambda: model,
+            phase_limits=lambda w: (float("nan"), float("nan")),
+        ),
+    )
+
+
+def test_missing_phase_limits_interface_is_runtime_data_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """内嵌模型缺少 phase_limits 导出时必须按契约损坏在构造期收口。"""
+    model = dict(_egw_tp5._load_embedded())  # noqa: SLF001
+    monkeypatch.setattr(
+        TP5Runtime,
+        "_MODEL_MODULE",
+        SimpleNamespace(_load_embedded=lambda: model),
+    )
+    with pytest.raises(RuntimeDataError):
+        TP5Runtime()
 
 
 def test_decode_failure_is_runtime_data_error(monkeypatch: pytest.MonkeyPatch) -> None:
