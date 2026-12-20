@@ -10,7 +10,7 @@
 ## 特性
 
 - **内嵌连续系数模型**：使用内嵌连续系数模型和按名取物性接口；`nu/alpha/Pr` 由 `rho/mu/cp/k` 现算。
-- **按名取物性**：`property_names` 明确为 `rho/mu/cp/k/h/s`，禁止位置索引。
+- **按名取物性**：`property_names` 明确为 `rho/mu/cp/k/h/s`，推荐按名访问字段；内部列表/元组兼容保留位置访问。
 - **双温度单位**：摄氏度 / 开尔文；`prop()` 在入口做单位换算。
 - **覆盖边界明确**：覆盖 0–100 vol%、-50–125 °C；未覆盖工况返回 `NaN`，不做外推。
 - **明确异常体系**：超范围、NaN/Inf、相态无效等输入抛出明确异常或返回 NaN，核心库不调用 `sys.exit`。
@@ -33,7 +33,7 @@ from egasp import EGASP, compile_tp5_mixture, phase, derived
 eg = EGASP()
 eg.prop(25.0, 0.5, "rho")              # 标量快路径，kg/m³ ≈ 1064.73
 eg.prop(25.0, 0.5272704841435676, "rho", query_type="mass")  # 也可按质量分数输入
-res = eg.props(25.0, "volume", 0.5)    # PropsResult 命名元组，可解包也可按名访问
+res = eg.props(25.0, "volume", 0.5)    # PropsResult 十字段命名元组：推荐按名访问（支持 res[4] 与全字段解包）
 res.rho, res.mass                      # 1064.73 kg/m³，质量分数 ≈ 0.5273
 eg.state(25.0, "volume", 0.5).rho      # State 结果对象（含 phase）
 eg.fb_props(0.5, temp_unit="K")        # 冰点/沸点以 K 返回

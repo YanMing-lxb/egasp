@@ -30,6 +30,6 @@ h/s 采用 A1 口径由包内 cp 积分派生：\(h(T)=h_0+\int_{25}^{T}c_p\,dT\
 
 ## 门禁与复现
 
-- 实验仓：`make validate` 重新生成 `reports/accuracy/envelope.json` 与 `envelope.md`；`make diagnose` 输出 h/s–cp 一致性诊断。
+- 实验仓（`egasp-property-lab` 目录内执行）：`just validate` 重新生成 `reports/accuracy/envelope.json` 与 `envelope.md`；`just diagnose` 输出 h/s–cp 一致性诊断。
 - `final_acceptance.py` 读取 envelope 摘要并执行阈值门禁与相对 `reports/accuracy/baseline.json` 的回退阻断（5% 相对 + 0.05 个百分点容差）；`--update-baseline` 用于在确认新包后刷新基线。
 - SR1 数据源（egw.sr1 0.1.5）的门禁与残差见实验仓 `reports/acceptance/sr1-0.1.5/report.json`：源节点直接残差 rho 0.0058%、μ 3.96%、cp 0.0277%、k 0.759%（均低于阈值），细网格热力学一致性 0.0003%。

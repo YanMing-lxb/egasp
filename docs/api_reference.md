@@ -4,7 +4,7 @@
 
 ## 数据覆盖与依赖
 
-使用内嵌连续系数模型求值：默认 `dataset="tp5"`（EGW-TP5 0.1.16，覆盖 0–100 vol%、-50–125 °C），可选 `dataset="sr1"`（EGW-SR1 0.1.5，覆盖 10–90 vol%、-35–125 °C 的源表覆盖区）。**`dataset="sr1"` 仅在 Python 库 API 中提供**；CLI 与 Excel/WPS 加载项固定使用 TP5。固定浓度视图与全量查询使用同一套 `property_names = ("rho", "mu", "cp", "k", "h", "s")` 与按名取物性接口。
+使用内嵌连续系数模型求值：默认 `dataset="tp5"`（EGW-TP5 0.1.16，覆盖 0–100 vol%、-50–125 °C），可选 `dataset="sr1"`（EGW-SR1 0.1.5，六物性覆盖 10–90 vol%、-35–125 °C 的源表覆盖区；相界与浓度换算覆盖 0–100 vol%）。**`dataset="sr1"` 仅在 Python 库 API 中提供**；CLI 与 Excel/WPS 加载项固定使用 TP5。固定浓度视图与全量查询使用同一套 `property_names = ("rho", "mu", "cp", "k", "h", "s")` 与按名取物性接口。
 
 核心包仅依赖 Python 标准库；标量查询不导入 numpy。数组查询、`CompiledMixture.evaluate()` 与批量接口需要 numpy，请安装可选依赖 `uv add "egasp[array]"`；缺少 numpy 时会抛出清晰的导入错误。`import egasp` 走轻量路径，不预加载 numpy、rich 或内嵌模型模块。
 
@@ -67,7 +67,7 @@ rho_arr = tp5.rho(temps)  # 一维数组
 ```python
 from egasp import EGASP, fb_props, phase, prop, props, state, derived
 
-result = props(25.0, "volume", 0.5)   # PropsResult NamedTuple（也可位置解包）
+result = props(25.0, "volume", 0.5)   # PropsResult 十字段 NamedTuple（推荐按名访问；支持 res[4] 与全字段解包）
 result.rho, result.mass, result[4]    # 1064.73 kg/m³，质量分数 ≈ 0.5273
 mass, volume, freezing, boiling, rho, cp, k, mu, h, s = result
 fb = fb_props(0.5, "volume")          # FBPropsResult(mass, volume, freezing, boiling)
@@ -82,7 +82,7 @@ derived(25.0, "volume", 0.5)          # 同上；相态无效时三项为 NaN
 phase(120.0, "volume", 0.5)           # "phase_invalid"（超过沸点）
 ```
 
-`props()` 返回 `PropsResult`，字段顺序固定为 `(mass, volume, freezing, boiling, rho, cp, k, mu, h, s)`，同时支持属性名访问；`fb_props()` 返回 `FBPropsResult`（字段 `mass, volume, freezing, boiling`），`temp_unit="K"` 时只把冰点/沸点换算为开尔文。`prop()` 物性代码接受 `rho/cp/h/k/mu/s` 及别名 `density/specific_heat/enthalpy/thermal_conductivity/viscosity/entropy`；`query_type` 为关键字参数，取 `"volume"`（默认）或 `"mass"`（也可写 `v`/`m`）。`temp_unit="K"` 时温度输入与冻/沸点输出都用开尔文。`fb_props()` 只做浓度换算与冻/沸点查询，不检查温度；无相界数据时冻/沸点返回 `None`。`State` 字段固定为 `(dataset, temperature_c, mass_fraction, volume_fraction, freezing_c, boiling_c, phase, rho, mu, cp, k, h, s)`，六物性顺序与 `property_names` 一致；`derived()` / `State.derived()` 在相态无效时三项均为 `NaN`。`props` / `state` / `fb_props` / `phase` / `derived` 只接受标量温度与浓度，传数组/字符串/布尔会抛 `InvalidInputError`。
+`props()` 返回 `PropsResult`，字段顺序固定为 `(mass, volume, freezing, boiling, rho, cp, k, mu, h, s)`，同时支持属性名访问；`fb_props()` 返回 `FBPropsResult`（字段 `mass, volume, freezing, boiling`），`temp_unit="K"` 时只把冰点/沸点换算为开尔文。`prop()` 物性代码接受 `rho/cp/h/k/mu/s` 及别名 `density/specific_heat/enthalpy/thermal_conductivity/viscosity/entropy`；`query_type` 为关键字参数，取 `"volume"`（默认）或 `"mass"`（也可写 `v`/`m`）。`temp_unit="K"` 时温度输入与冻/沸点输出都用开尔文。`fb_props()` 只做浓度换算与冻/沸点查询，不检查温度；无相界数据时冻/沸点返回 `None`。`State` 字段固定为 `(dataset, temperature_c, mass_fraction, volume_fraction, freezing_c, boiling_c, phase, rho, mu, cp, k, h, s)`，六物性顺序与 `property_names` 一致；SR1 的相界与浓度换算覆盖 0–100 vol%，六物性只在 10–90 vol% 有值，覆盖外返回 `NaN`；`derived()` / `State.derived()` 在相态无效时三项均为 `NaN`。`props` / `state` / `fb_props` / `phase` / `derived` 只接受标量温度与浓度，传数组/字符串/布尔会抛 `InvalidInputError`。
 
 ## 异常体系
 

@@ -15,7 +15,7 @@ just build -Offline
 just build -Mode Installer -Payload <载荷目录>
 ```
 
-VBA 和功能区 XML 位于 `addin/`，表格帮助来源于 `docs/EGASP-Spreadsheet-Help.html`。安装器使用仓库内的[简体中文语言文件](../tools/build/LICENSE-ChineseSimplified.txt)。
+VBA 和功能区 XML 位于 `addin/`，表格帮助来源于 `docs/EGASP-Spreadsheet-Help.html`。安装器使用仓库内的[简体中文语言文件](../tools/build/ChineseSimplified.isl)（`spreadsheet.iss` 按脚本所在目录引用，许可文本见 [LICENSE-ChineseSimplified.txt](../tools/build/LICENSE-ChineseSimplified.txt)）。
 
 ## 宿主与安装验收
 
