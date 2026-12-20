@@ -5,7 +5,7 @@ GitHub Release 分发同一次构建的 Windows x64 安装器、wheel 和源码�
 ## 1. 创建候选草稿
 
 1. 运行 `just dryrun`。这会演练构建和无 Office 环境的安装验收，并生成 Actions 工件。只构建 Python 分发包时，用 `just dryrun --no-spreadsheet`。
-2. 确认源码版本和提交。用 `git ls-remote origin refs/tags/v<版本>` 检查远端标签。标签已指向其他提交时，先解决版本冲突。确认可发布后运行 `just upload`（会交互确认），标签触发的工作流会构建并创建 GitHub Release 草稿；草稿正文由 `tools/release/changelog_notes.py` 从 `CHANGELOG.md` 对应版本章节生成。
+2. 确认源码版本和提交。用 `git ls-remote origin refs/tags/v<版本>` 检查远端标签。标签已指向其他提交时，先解决版本冲突。确认可发布后运行 `just upload`（会先打印发布引导，再选择“是”确认），标签触发的工作流会构建并创建 GitHub Release 草稿；草稿正文由 `tools/release/changelog_notes.py` 从 `CHANGELOG.md` 对应版本章节生成。
 3. 记下成功运行的 ID，将该次运行的 `release-candidate` 工件下载到 `records`，将草稿的三个资产下载到 `assets`。从同一标签检出源码后生成验收模板。
 
 ```powershell

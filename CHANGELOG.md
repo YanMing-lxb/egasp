@@ -80,7 +80,7 @@
 
 ### 构建与发布
 
-- 用 `justfile` 替换根目录 `Makefile`：目标保持 `build / icon / whl / inswhl / clean / release-build / dryrun / actions / upload / preview`，`just` 默认列出全部目标、支持参数透传；`upload` 增加交互确认（非交互环境 `just --yes upload`）。
+- 用 `justfile` 替换根目录 `Makefile`：目标保持 `build / icon / whl / inswhl / clean / release-build / dryrun / actions / upload / preview`，`just` 默认列出全部目标、支持参数透传；`just dryrun` 与 `just upload` 运行时打印发布步骤引导，`upload` 以 是/否 选项确认后才打标签推送。
 - `justfile` 顶部固定 `UV_DEFAULT_INDEX=https://pypi.org/simple`，避免本机镜像环境变量导致 `uv run --locked` 误判锁文件；构建脚本与 `.github/workflows` 使用同一官方索引与 `.python-version`（3.15.2）。
 - 依赖收口：`[dependency-groups].dev` 统一承载构建期依赖（补 `cffi`/`pywin32`），移除无引用的 `jsonschema` 及其锁文件传递依赖；运行时依赖仅 `rich`、`rich_argparse`，可选 `array=[numpy]`。
 - 移除 `spreadsheet_bridge.py.lock` 与 `spreadsheet_host_probe.py.lock`，桥接 DLL、`EGASP.xlam` 与安装器共用同一临时锁定环境；安装器显式引用仓库内 `tools/build/ChineseSimplified.isl`；安装器在 `Excel.Application` 被 WPS 接管时从 App Paths 定位真实 Excel。
