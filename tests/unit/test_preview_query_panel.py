@@ -1,4 +1,4 @@
-"""离线查询面板预览：内嵌运行时数据、单文件输出与 Makefile 入口约束。"""
+"""离线查询面板预览：内嵌运行时数据、单文件输出与 justfile 入口约束。"""
 
 import json
 from importlib.util import module_from_spec, spec_from_file_location
@@ -68,10 +68,8 @@ def test_preview_embeds_data_as_valid_json(tmp_path, capsys):
     assert payload["properties"]["rho"][10][75] == pytest.approx(1064.7333959645464, rel=1e-12)
 
 
-def test_makefile_exposes_preview_target():
-    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-    phony = next(line for line in makefile.splitlines() if line.startswith(".PHONY:"))
-    assert "preview" in phony.split()
-    assert "\npreview:\n" in makefile
-    assert "tools/build/preview_query_panel.py" in makefile
-    assert "make preview" in makefile
+def test_justfile_exposes_preview_recipe():
+    justfile = (ROOT / "justfile").read_text(encoding="utf-8")
+    assert "\npreview *args:\n" in justfile
+    assert "tools/build/preview_query_panel.py" in justfile
+    assert "just preview" in justfile

@@ -20,7 +20,7 @@ def main() -> int:
     dist = ROOT_DIR / "dist"
     wheels = sorted(path for path in dist.glob(f"{PROJECT_NAME}-{__version__}-*.whl") if path.is_file())
     if not wheels:
-        print(f"未找到 {PROJECT_NAME} {__version__} 的 wheel，请先运行 make whl。", file=sys.stderr)
+        print(f"未找到 {PROJECT_NAME} {__version__} 的 wheel，请先运行 just whl。", file=sys.stderr)
         return 1
     if len(wheels) > 1:
         print(f"当前版本存在多个 wheel：{', '.join(path.name for path in wheels)}", file=sys.stderr)

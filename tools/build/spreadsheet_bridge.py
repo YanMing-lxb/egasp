@@ -224,7 +224,7 @@ def resolve_locked_distribution(entry: dict[str, str], runtime_site: Path) -> im
         found = sorted({item.version for item in distributions})
         raise ValueError(
             f"私有运行时缺少锁定依赖 {name}=={version}（runtime-site 找到：{found or '无'}）；"
-            "请使用 make build 准备锁定环境，或通过 --runtime-site 指定其 site-packages"
+            "请使用 just build 准备锁定环境，或通过 --runtime-site 指定其 site-packages"
         )
     return distribution
 

@@ -33,11 +33,11 @@ function Get-UvFailureHint {
     $rules = @(
         @{
             Pattern = 'needs to be updated, but .?--(locked|check).? was provided|lockfile .* (out of date|is outdated)'
-            Hint    = 'uv.lock 与 pyproject.toml 的依赖声明不一致：先在项目根目录执行 `uv lock` 更新并提交 uv.lock，再重新运行 make build；若本次未改动依赖，检查是否误改了 pyproject.toml 的依赖或版本约束。'
+            Hint    = 'uv.lock 与 pyproject.toml 的依赖声明不一致：先在项目根目录执行 `uv lock` 更新并提交 uv.lock，再重新运行 just build；若本次未改动依赖，检查是否误改了 pyproject.toml 的依赖或版本约束。'
         },
         @{
             Pattern = "No interpreter found|Failed to find.*Python|cpython-$pythonVersionPattern-.*not found|Python $pythonVersionPattern.*not (found|installed|available)"
-            Hint    = '缺少 CPython {0}：先执行 `uv python install {0}` 安装解释器，再重新运行 make build。' -f $pythonVersion
+            Hint    = '缺少 CPython {0}：先执行 `uv python install {0}` 安装解释器，再重新运行 just build。' -f $pythonVersion
         },
         @{
             Pattern = '(?i)offline.*(cache|not found)|not found in.*cache|No solution found.*offline'

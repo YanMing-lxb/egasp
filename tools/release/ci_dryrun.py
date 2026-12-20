@@ -4,7 +4,7 @@
 dry_run 只构建并上传 Actions 工件。
 
 为什么是独立脚本且只用标准库：
-    make 里其它 python 目标走 ``uv run``（项目虚拟环境），但同一个仓库被 Windows
+    justfile 里其它 python 目标走 ``uv run``（项目虚拟环境），但同一个仓库被 Windows
     与 WSL 交替使用时会互相重建 ``.venv``，Windows 侧常因 ``.venv/lib64`` 报警
     失败。这个命令本质上只是一次 HTTP 调用 + 轮询，没有任何三方依赖，因此写成
     纯标准库脚本 + ``uv run --no-project``，两边都稳定可跑。
