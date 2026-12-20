@@ -199,6 +199,16 @@
 - Windows x64 使用统一的 `egasp-<版本>-windows-x64.exe` 安装程序，停止分发 CLI 便携 ZIP。Python 分发包按同版本发布。
 - 修复普通 CLI 的 JSON 输出和表格批量请求的单行错误处理。
 
+### 相界单一口径与输入校验修复（2026-12-20）
+
+- 相界口径收敛：生成仓库 `egasp-property-lab` 的 TP5/SR1 求值器与内嵌模板新增导出 `phase_limits(w, model=None)`（统一按质量分数入口；TP5 保持 `mass_pct` 轴、SR1 按 `vol_pct` 轴），`phase_status`、标量求值与批量掩码共用该实现；重新生成并同步 `_egw_tp5.py` / `_egw_sr1.py`，系数数据块与版本号（TP5 0.1.16、SR1 0.1.5）保持不变。SR1 向量插值补齐 1e-12 锚点吸附，与标量口径一致。
+- `RuntimeAdapter.phase_limits()` 改为转调 `model.phase_limits(mass)`，删除适配层维护的 `vol_pct` 插值副本 `_interp_scalar` 与 `bisect` 依赖；构造期校验内嵌模型导出 `phase_limits`。
+- 修复相界双口径导致“`state().phase == phase_invalid` 但六物性仍全部有限”的缺陷（原两口径最大偏差：冰点约 5.0×10⁻⁴ °C、沸点约 6.5×10⁻⁴ °C）；新增 `tests/regressions/test_phase_consistency.py` 覆盖相界内外 1e-6 °C 的全入口一致性。
+- 输入类型收口：`EGASP.prop()`、`CompiledMixture.evaluate()/to_dict()/prop()` 与 `RuntimeAdapter.at_many()` 拒绝字符串、布尔、复数等非实数温度；`mass_fraction()/volume_fraction()/at()/phase()/phase_limits()` 拒绝布尔与字符串输入，统一抛 `InvalidInputError`。
+- `normalize_temp_unit()` 对非字符串（如 `None`）改为抛 `InvalidInputError`，不再泄漏 `AttributeError`。
+- CLI `-u K` 越界报错改为按输入单位校验与显示（`温度(K) 25.0 超出有效范围 [223.15, 398.15]`），不再回显换算成 °C 的浮点尾数；交互模式同步。
+- 删除 `addin/EGASP_QueryHelpers.bas` 末尾三个未接线的分组持久化空壳函数（`EGASP_GroupPersistSave/Read/Delete`）及孤立注释；`spreadsheet_xlam.py` 构建自检与 `test_spreadsheet_xlam.py` 改为拒绝这些空壳符号。
+
 ## v0.3.3
 
 > 🔧 工程化收尾：Python 3.15 基线、工具链子包化、Babel i18n、双工作流 CI/CD、winget 发布链路与 PyInstaller 打包瘦身
