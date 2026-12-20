@@ -34,6 +34,8 @@ def test_matching_payload_passes(tmp_path) -> None:
     payload, bundled = _payload_with_source(tmp_path)
     assert not (bundled / "data" / "egw-tp5").exists()
     assert not (bundled / "data" / "egw-sr1").exists()
+    assert (bundled / "data" / "_egw_tp5.py").is_file()
+    assert (bundled / "data" / "_egw_sr1.py").is_file()
     candidate.validate_bridge_payload(payload)
 
 

@@ -12,8 +12,7 @@ import pytest
 
 from egasp import EGASP, InvalidInputError
 from egasp.compiled import compile_mixture
-from egasp.data.egw_sr1 import SR1Runtime
-from egasp.data.egw_tp5 import TP5Runtime
+from egasp.data.runtime_adapter import SR1Runtime, TP5Runtime
 
 RUNTIMES = (TP5Runtime, SR1Runtime)
 
@@ -109,7 +108,7 @@ import sys
 import egasp
 from egasp import EGASP
 from egasp.compiled import compile_tp5_mixture
-from egasp.data.egw_tp5 import TP5Runtime
+from egasp.data.runtime_adapter import TP5Runtime
 from egasp.data import _egw_tp5
 from egasp.spreadsheet_bridge import evaluate_property
 

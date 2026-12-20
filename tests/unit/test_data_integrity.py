@@ -1,124 +1,79 @@
-"""数据包自校验：manifest 版本、文件 hash、包布局与内嵌模型一致性。"""
+"""内嵌系数模型完整性：解码、元数据契约、数据目录白名单与 LF 行尾。
+
+物性参数库只保留 ``data/_egw_tp5.py`` 与 ``data/_egw_sr1.py`` 两个内嵌模型，
+由 ``runtime_adapter`` 统一适配，不保留外部数据包归档或旧离散表路径。
+"""
 
 from __future__ import annotations
 
-import hashlib
-import importlib.util
-import json
+import math
 from pathlib import Path
+from types import ModuleType
 
 import pytest
-from jsonschema import Draft202012Validator
 
 from egasp.data import _egw_sr1, _egw_tp5
-from egasp.data.egw_sr1 import SR1Runtime
-from egasp.data.egw_tp5 import TP5Runtime
+from egasp.data.runtime_adapter import SR1Runtime, TP5Runtime
 
 DATA = Path(__file__).resolve().parents[2] / "src" / "egasp" / "data"
 
 CASES = (
-    ("egw-tp5", "0.1.16", _egw_tp5, TP5Runtime),
-    ("egw-sr1", "0.1.5", _egw_sr1, SR1Runtime),
+    ("egw.tp5", "0.1.16", _egw_tp5, TP5Runtime),
+    ("egw.sr1", "0.1.5", _egw_sr1, SR1Runtime),
 )
+_MODEL_FILES = {"__init__.py", "_egw_sr1.py", "_egw_tp5.py", "runtime_adapter.py"}
 
 
-def _load_evaluator(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def test_data_dir_keeps_only_embedded_models_and_uses_lf() -> None:
+    """物性参数库只保留两个内嵌系数模型：无归档目录，data/ 下 Python 文件仅限白名单。"""
+    assert not (DATA / "egw-tp5").exists()
+    assert not (DATA / "egw-sr1").exists()
+    assert {path.name for path in DATA.glob("*.py")} == _MODEL_FILES
+    assert not [path for path in DATA.rglob("*.npz")]
+    for name in _MODEL_FILES:
+        raw = (DATA / name).read_bytes()
+        assert b"\r\n" not in raw, name
+        assert not raw.startswith(b"\xef\xbb\xbf"), name
 
 
 @pytest.mark.parametrize(
-    ("package_name", "version", "module", "runtime_cls"),
+    ("dataset_id", "version", "module", "runtime_cls"),
     CASES,
     ids=lambda value: value if isinstance(value, str) else None,
 )
-def test_manifest_files_and_sha256sums(package_name: str, version: str, module, runtime_cls) -> None:
-    root = DATA / package_name
-    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    schema = json.loads((root / "schema.json").read_text(encoding="utf-8"))
-    Draft202012Validator(schema).validate(manifest)
-    assert manifest["schema"] == "property_dataset.manifest/4"
-    assert manifest["version"] == version
-    assert manifest["dataset"]["version"] == version
-    assert manifest["dataset"]["id"] == package_name.replace("-", ".", 1)
-    assert "distribution" not in manifest
-    assert "derived_npz" not in manifest["entrypoints"]
-    assert set(manifest["entrypoints"]) == {"model", "evaluator", "metrics"}
-    assert "aliases" not in manifest
+def test_embedded_model_metadata_contract(
+    dataset_id: str,
+    version: str,
+    module: ModuleType,
+    runtime_cls: type,
+) -> None:
+    """解码缓存稳定、元数据字段齐全，且适配层绑定的就是这两个模型之一。"""
+    model = module._load_embedded()  # noqa: SLF001 - 同包内嵌模型入口
+    assert model is module._load_embedded()  # noqa: SLF001
+    assert model["version"] == version == module._EMBED_VERSION
+    assert model["dataset"]["id"] == dataset_id == module._EMBED_DATASET
+    assert model["h_reference_c"] == pytest.approx(25.0)
+    assert model["s_reference_c"] == pytest.approx(25.0)
+    assert set(module.PROPERTY_NAMES) == {"rho", "mu", "cp", "k", "h", "s"}
+    assert set(model["properties"]) >= set(module.PROPERTY_NAMES)
 
-    for rel, expected in manifest["files"].items():
-        data = (root / rel).read_bytes()
-        assert len(data) == expected["bytes"], rel
-        assert hashlib.sha256(data).hexdigest().upper() == expected["sha256"], rel
+    surface = model["phase_surface"]
+    n_anchors = len(surface["vol_pct"])
+    assert n_anchors >= 2
+    for key in ("mass_pct", "freezing_c", "boiling_c"):
+        assert len(surface[key]) == n_anchors, key
+    assert all(
+        math.isfinite(left) and math.isfinite(right) and right > left
+        for left, right in zip(surface["vol_pct"], surface["vol_pct"][1:], strict=False)
+    )
 
-    sums = {}
-    for line in (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        digest, rel = line.split(maxsplit=1)
-        sums[rel.strip()] = digest.upper()
-    for rel, digest in sums.items():
-        assert hashlib.sha256((root / rel).read_bytes()).hexdigest().upper() == digest, rel
-    assert "manifest.json" in sums
-
-    archived_model = json.loads((root / "equation" / "model.json").read_text(encoding="utf-8"))
-    assert manifest["model_contract"]["schema"] == "coefficient_model/1"
-    if package_name == "egw-sr1":
-        assert archived_model["model_type"] == "coefficient"
-    assert archived_model == module._load_embedded()  # noqa: SLF001
-    assert manifest["version"] in runtime_cls._LABEL
+    assert runtime_cls._MODEL_MODULE is module  # noqa: SLF001
+    assert version in runtime_cls._LABEL
 
 
-@pytest.mark.parametrize(
-    ("package_name", "version", "module", "runtime_cls"),
-    CASES,
-    ids=lambda value: value if isinstance(value, str) else None,
-)
-def test_package_is_coefficient_only_and_uses_lf(package_name: str, version: str, module, runtime_cls) -> None:
-    root = DATA / package_name
-    del version, module, runtime_cls
-    assert not (root / "tables").exists()
-    assert not list(root.rglob("*.npz"))
-    assert not any("derived" in p.name for p in root.rglob("*"))
-    expected = {
-        "README.md",
-        "manifest.json",
-        "schema.json",
-        "SHA256SUMS",
-        "equation/model.json",
-        "equation/evaluate.py",
-        "equation/metrics.json",
-    }
-    assert {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()} == expected
-    for path in root.rglob("*"):
-        if path.is_file() and path.suffix.lower() in {
-            ".json",
-            ".md",
-            ".py",
-            ".txt",
-            ".csv",
-            "",
-        }:
-            assert b"\r\n" not in path.read_bytes(), path.relative_to(root).as_posix()
-
-
-@pytest.mark.parametrize(
-    ("package_name", "version", "module", "runtime_cls"),
-    CASES,
-    ids=lambda value: value if isinstance(value, str) else None,
-)
-def test_archived_evaluator_matches_embedded_model(package_name: str, version: str, module, runtime_cls) -> None:
-    root = DATA / package_name
-    ev = _load_evaluator(root / "equation" / "evaluate.py", f"archived_{package_name}")
-    runtime = runtime_cls()
-    for vol in (0.1, 0.5, 0.9):
-        w = runtime.mass_fraction(vol)
-        point = runtime.at(vol, 25.0)
-        for prop in runtime.property_names:
-            archived = ev.evaluate_checked(prop, w, 25.0)
-            embedded = module.evaluate(prop, w, 25.0)
-            assert archived == pytest.approx(embedded, rel=1e-8, abs=1e-7)
-            assert archived == pytest.approx(point[prop], rel=1e-8, abs=1e-7)
+def test_composition_matches_between_adapter_and_models() -> None:
+    """质量↔体积换算的 20 °C 端点密度在 TP5 默认配置与 SR1 元数据之间一致。"""
+    sr1_composition = _egw_sr1._load_embedded()["composition"]  # noqa: SLF001
+    assert TP5Runtime._DEFAULT_COMPOSITION == pytest.approx(  # noqa: SLF001
+        (sr1_composition["rho_w20_c"], sr1_composition["rho_eg20_c"])
+    )

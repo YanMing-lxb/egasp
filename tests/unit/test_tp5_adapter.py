@@ -7,7 +7,7 @@ import pytest
 
 from egasp.compiled import compile_tp5_mixture
 from egasp.data import _egw_tp5
-from egasp.data.egw_tp5 import TP5Runtime
+from egasp.data.runtime_adapter import TP5Runtime
 
 
 def test_metadata_and_names():

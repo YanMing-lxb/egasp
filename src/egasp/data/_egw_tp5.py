@@ -41,7 +41,9 @@ _PARTS = (
 
 
 def _keystream_xor(data: bytes, idx: int) -> bytes:
-    seed = hashlib.sha256(_KEY_PREFIX.encode("utf-8") + idx.to_bytes(2, "little")).digest()
+    seed = hashlib.sha256(
+        _KEY_PREFIX.encode("utf-8") + idx.to_bytes(2, "little")
+    ).digest()
     out = bytearray(len(data))
     pos = 0
     counter = 0
@@ -56,18 +58,26 @@ def _keystream_xor(data: bytes, idx: int) -> bytes:
 
 def _permutation(n: int, seed: str) -> list[int]:
     base = hashlib.sha256(seed.encode("utf-8")).digest()
-    keys = [(hashlib.sha256(base + i.to_bytes(4, "little")).digest(), i) for i in range(n)]
+    keys = [
+        (hashlib.sha256(base + i.to_bytes(4, "little")).digest(), i)
+        for i in range(n)
+    ]
     keys.sort()
     return [i for _key, i in keys]
 
 
 def _word_mask(seed: str, k: int) -> int:
-    digest = hashlib.sha256(seed.encode("utf-8") + k.to_bytes(4, "little")).digest()
+    digest = hashlib.sha256(
+        seed.encode("utf-8") + k.to_bytes(4, "little")
+    ).digest()
     return int.from_bytes(digest[:8], "little")
 
 
 def _decode_embedded() -> dict:
-    raw = b"".join(_keystream_xor(base64.b85decode(part), idx) for idx, part in enumerate(_PARTS))
+    raw = b"".join(
+        _keystream_xor(base64.b85decode(part), idx)
+        for idx, part in enumerate(_PARTS)
+    )
     container = zlib.decompress(raw)
     if hashlib.sha256(container).hexdigest() != _DIGEST:
         raise RuntimeError("embedded model integrity check failed")
@@ -82,12 +92,19 @@ def _decode_embedded() -> dict:
         pos += 4
         block = coef_data[pos : pos + n * 8]
         pos += n * 8
-        order = _permutation(n, f"{_EMBED_DATASET}|{_EMBED_VERSION}|{prop}|perm")
+        order = _permutation(
+            n, f"{_EMBED_DATASET}|{_EMBED_VERSION}|{prop}|perm"
+        )
         mask_seed = f"{_EMBED_DATASET}|{_EMBED_VERSION}|{prop}|mask"
         values = [0.0] * n
         for k in range(n):
-            word = int.from_bytes(block[k * 8 : (k + 1) * 8], "little") ^ _word_mask(mask_seed, k)
-            values[order[k]] = struct.unpack("<d", word.to_bytes(8, "little"))[0]
+            word = (
+                int.from_bytes(block[k * 8 : (k + 1) * 8], "little")
+                ^ _word_mask(mask_seed, k)
+            )
+            values[order[k]] = struct.unpack(
+                "<d", word.to_bytes(8, "little")
+            )[0]
         spec["coefficients"] = values
     if pos != len(coef_data):
         raise RuntimeError("embedded model trailing bytes")
@@ -110,6 +127,8 @@ def _load_embedded() -> dict:
 def _require_property(prop: str) -> None:
     if prop not in PROPERTIES:
         raise KeyError(f"unknown property {prop!r}; expected {list(PROPERTIES)}")
+
+
 
 
 _np = None
@@ -252,7 +271,9 @@ def _eval_spec_with_basis(kind, dw, dt, coef, spec, tx, ty):
                 return z
             if transform == "log":
                 return _np.exp(z)
-            raise ValueError(f"unsupported transform {transform!r} for kind {kind!r}")
+            raise ValueError(
+                f"unsupported transform {transform!r} for kind {kind!r}"
+            )
     return z
 
 
@@ -287,15 +308,16 @@ UNITS = {
 
 class DomainError(ValueError):
     """工况超出模型适用域或跨越相界。"""
-
-
 PROPERTY_NAMES = CORE + TOTAL_THERMO
 DERIVED_NAMES = ("nu", "alpha", "pr", "dh", "ds")
 
 
-UNITS.setdefault("dh", "J/kg (sensible enthalpy increment relative to T0=25 C)")
-UNITS.setdefault("ds", "J/(kg*K) (sensible entropy increment relative to T0=25 C)")
-
+UNITS.setdefault(
+    "dh", "J/kg (sensible enthalpy increment relative to T0=25 C)"
+)
+UNITS.setdefault(
+    "ds", "J/(kg*K) (sensible entropy increment relative to T0=25 C)"
+)
 
 def poly(coef: list[float], dw: int, dt: int, w: float, t_c: float) -> float:
     x = w
@@ -473,7 +495,11 @@ def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
         a, b = T0_C, t_c
     else:
         a, b = t_c, T0_C
-    inner = [float(k) for k in range(math.floor(a) + 1, math.floor(b) + 1) if a < k < b]
+    inner = [
+        float(k)
+        for k in range(math.floor(a) + 1, math.floor(b) + 1)
+        if a < k < b
+    ]
     nodes = [a, *inner, b]
     cp_nodes = [_evaluate_spec(model["properties"]["cp"], w, t) for t in nodes]
     dh = 0.0
@@ -482,7 +508,10 @@ def _trapezoid_cp(model: dict, w: float, t_c: float) -> tuple[float, float]:
         t_prev, t_cur = nodes[i - 1], nodes[i]
         dt = t_cur - t_prev
         dh += 0.5 * (cp_nodes[i - 1] + cp_nodes[i]) * dt
-        ds += 0.5 * (cp_nodes[i - 1] / (t_prev + 273.15) + cp_nodes[i] / (t_cur + 273.15)) * dt
+        ds += 0.5 * (
+            cp_nodes[i - 1] / (t_prev + 273.15)
+            + cp_nodes[i] / (t_cur + 273.15)
+        ) * dt
     if t_c > T0_C:
         return dh, ds
     return -dh, -ds
@@ -534,6 +563,7 @@ def _evaluate_all_impl(
     return values
 
 
+
 def evaluate(prop, w, t_c):
     """统一物性入口：域外/相态无效返回 NaN。"""
     _require_property(prop)
@@ -562,12 +592,18 @@ def evaluate_props(w, t_c):
         _check_domain("rho", w_f, t_f, model, False)
     except DomainError:
         return {prop: float("nan") for prop in PROPERTY_NAMES}
-    return {prop: float(_evaluate_spec(model["properties"][prop], w_f, t_f)) for prop in PROPERTY_NAMES}
+    return {
+        prop: float(_evaluate_spec(model["properties"][prop], w_f, t_f))
+        for prop in PROPERTY_NAMES
+    }
 
 
 def _derive_numeric(values):
     rho, mu, cp, k = values["rho"], values["mu"], values["cp"], values["k"]
-    if all(math.isfinite(x) and x > 0 for x in (rho, cp, k)) and math.isfinite(mu):
+    if (
+        all(math.isfinite(x) and x > 0 for x in (rho, cp, k))
+        and math.isfinite(mu)
+    ):
         return mu / rho, k / (rho * cp), cp * mu / k
     return float("nan"), float("nan"), float("nan")
 
@@ -576,7 +612,14 @@ def _valid_mask_np(model, prop, w, t):
     del prop
     w = _np.asarray(w, dtype=float)
     t = _np.asarray(t, dtype=float)
-    basic = _np.isfinite(w) & _np.isfinite(t) & (w >= 0.0) & (w <= 1.0) & (t >= -50.0) & (t <= 125.0)
+    basic = (
+        _np.isfinite(w)
+        & _np.isfinite(t)
+        & (w >= 0.0)
+        & (w <= 1.0)
+        & (t >= -50.0)
+        & (t <= 125.0)
+    )
     surface = model.get("phase_surface") or {}
     mass_pct = _np.asarray(surface["mass_pct"], dtype=float)
     freezing = _np.asarray(surface["freezing_c"], dtype=float)
@@ -584,7 +627,13 @@ def _valid_mask_np(model, prop, w, t):
     with _np.errstate(all="ignore"):
         fr = _np.interp(w * 100.0, mass_pct, freezing)
         bo = _np.interp(w * 100.0, mass_pct, boiling)
-    return basic & _np.isfinite(fr) & _np.isfinite(bo) & (t >= fr - 1e-9) & (t <= bo + 1e-9)
+    return (
+        basic
+        & _np.isfinite(fr)
+        & _np.isfinite(bo)
+        & (t >= fr - 1e-9)
+        & (t <= bo + 1e-9)
+    )
 
 
 def _eval_many_prop_np(model, prop, w, t):
@@ -619,8 +668,11 @@ def _valid_masks_np(model, props, w, t):
     return {prop: mask for prop in props}
 
 
+
 def _is_scalar_pair(w_values, t_values):
-    if isinstance(w_values, (int, float)) and isinstance(t_values, (int, float)):
+    if isinstance(w_values, (int, float)) and isinstance(
+        t_values, (int, float)
+    ):
         return True
     np = _ensure_np()
     if np is None:
@@ -690,7 +742,11 @@ def _evaluate_all_one(w, t_c, strict, include_integrals):
     values["pr"] = pr
     if include_integrals:
         for prop in ("dh", "ds"):
-            values[prop] = evaluate_checked(prop, w, t_c) if strict else evaluate(prop, w, t_c)
+            values[prop] = (
+                evaluate_checked(prop, w, t_c)
+                if strict
+                else evaluate(prop, w, t_c)
+            )
     return values
 
 
@@ -708,8 +764,13 @@ def evaluate_many(prop, w_values, t_values, strict=False):
     if _ensure_np() is None:
         ws, ts = _batch_lists(w_values, t_values)
         if strict:
-            return [evaluate_checked(prop, float(w), float(t)) for w, t in zip(ws, ts, strict=False)]
-        return [evaluate(prop, float(w), float(t)) for w, t in zip(ws, ts, strict=False)]
+            return [
+                evaluate_checked(prop, float(w), float(t))
+                for w, t in zip(ws, ts, strict=False)
+            ]
+        return [
+            evaluate(prop, float(w), float(t)) for w, t in zip(ws, ts, strict=False)
+        ]
     w_arr = _np.asarray(w_values, dtype=float)
     t_arr = _np.asarray(t_values, dtype=float)
     w_b, t_b = _np.broadcast_arrays(w_arr, t_arr)
@@ -732,7 +793,9 @@ def evaluate_many(prop, w_values, t_values, strict=False):
         else:
             vals = _np.full(wf.shape, _np.nan, dtype=float)
             if bool(valid.any()):
-                vals[valid] = _eval_many_prop_np(model, prop, wf[valid], tf[valid])
+                vals[valid] = _eval_many_prop_np(
+                    model, prop, wf[valid], tf[valid]
+                )
     if strict and not bool(valid.all()):
         idx = int(_np.flatnonzero(~valid)[0])
         evaluate_checked(prop, float(wf[idx]), float(tf[idx]))
@@ -742,14 +805,18 @@ def evaluate_many(prop, w_values, t_values, strict=False):
     return vals.reshape(shape)
 
 
-def evaluate_all_many(w_values, t_values, strict=False, include_integrals=False):
+def evaluate_all_many(
+    w_values, t_values, strict=False, include_integrals=False
+):
     """批量返回六物性 + nu/alpha/pr 的列式结果。
 
     安装 numpy 时返回 dict[str, ndarray]；否则返回 dict[str, list]。
     include_integrals=True 时额外计算 dh/ds（逐点积分，较慢）。
     """
     if _is_scalar_pair(w_values, t_values):
-        return _evaluate_all_one(float(w_values), float(t_values), strict, include_integrals)
+        return _evaluate_all_one(
+            float(w_values), float(t_values), strict, include_integrals
+        )
     if _ensure_np() is None:
         ws, ts = _batch_lists(w_values, t_values)
         keys = ["rho", "mu", "cp", "k", "h", "s", "nu", "alpha", "pr"]

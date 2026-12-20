@@ -12,7 +12,7 @@ from egasp.compiled import (
     compile_tp5_mixture,
     get_runtime,
 )
-from egasp.data.egw_tp5 import TP5Runtime
+from egasp.data.runtime_adapter import TP5Runtime
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 
 

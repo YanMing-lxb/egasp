@@ -72,7 +72,7 @@ include = ["egasp*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-# 运行期只使用内嵌系数模块；历史数据包保留在源码树供回归/溯源，不打入分发包。
+# 运行期只使用内嵌系数模块（data/_egw_tp5.py、data/_egw_sr1.py）；图标供构建期使用。
 "egasp" = [
     "data/egasp.ico",
     "py.typed",
@@ -95,8 +95,8 @@ dev = [
 [tool.ruff]
 target-version = "py315"   # 按 3.15 判定废弃语法，不为旧版本保留兼容写法
 line-length = 120
-# 数据包是带 SHA256SUMS 的不可变归档，格式化会破坏校验；生成的内嵌模块保留构建输出格式。
-extend-exclude = ["src/egasp/data/egw-tp5", "src/egasp/data/egw-sr1"]
+# 内嵌系数模型是构建脚本生成的产物，保留生成时的排版，不参与 lint/format；其余源码按 120 列检查。
+extend-exclude = ["src/egasp/data/_egw_tp5.py", "src/egasp/data/_egw_sr1.py"]
 
 [tool.ruff.lint]
 # 只选迁移到 3.15 所必需的规则集：pycodestyle 子集 + pyflakes + pyupgrade

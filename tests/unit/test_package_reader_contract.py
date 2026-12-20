@@ -8,8 +8,7 @@ import numpy as np
 import pytest
 
 from egasp.data import _egw_sr1, _egw_tp5
-from egasp.data.egw_sr1 import SR1Runtime
-from egasp.data.egw_tp5 import TP5Runtime
+from egasp.data.runtime_adapter import SR1Runtime, TP5Runtime
 
 CASES = (
     (TP5Runtime, _egw_tp5),

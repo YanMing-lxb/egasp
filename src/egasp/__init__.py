@@ -28,8 +28,7 @@ from egasp.version import __version__
 if TYPE_CHECKING:
     import numpy as np
 
-    from egasp.data.egw_sr1 import SR1Runtime
-    from egasp.data.egw_tp5 import TP5Runtime
+    from egasp.data.runtime_adapter import SR1Runtime, TP5Runtime
 
 
 @lru_cache(maxsize=2)
@@ -118,14 +117,10 @@ def main() -> int:
 
 def __getattr__(name: str) -> Any:
     """延迟导出 ``TP5Runtime`` / ``SR1Runtime``，保持 ``import egasp`` 不加载内嵌模型模块。"""
-    if name == "TP5Runtime":
-        from egasp.data.egw_tp5 import TP5Runtime
+    if name in {"TP5Runtime", "SR1Runtime"}:
+        from egasp.data import runtime_adapter
 
-        return TP5Runtime
-    if name == "SR1Runtime":
-        from egasp.data.egw_sr1 import SR1Runtime
-
-        return SR1Runtime
+        return getattr(runtime_adapter, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

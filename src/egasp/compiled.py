@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
-from egasp.data.runtime_adapter import RuntimeAdapter, require_numpy
+from egasp.data.runtime_adapter import RuntimeAdapter, SR1Runtime, TP5Runtime, require_numpy
 from egasp.exceptions import InvalidInputError
 from egasp.validate import (
     clamp_or_raise,
@@ -60,7 +60,7 @@ def clear_runtime_cache() -> None:
 
 
 def get_runtime(dataset: str = "tp5") -> RuntimeAdapter:
-    """返回指定数据源的只读运行时（单例缓存，首次解码加锁）；按需导入内嵌模型模块。"""
+    """返回指定数据源的只读运行时（单例缓存，首次构造加锁）；内嵌模型按需导入。"""
     key = normalize_dataset(dataset)
     runtime = _RUNTIMES.get(key)
     if runtime is not None:
@@ -68,14 +68,7 @@ def get_runtime(dataset: str = "tp5") -> RuntimeAdapter:
     with _RUNTIME_LOCK:
         runtime = _RUNTIMES.get(key)
         if runtime is None:
-            if key == "tp5":
-                from egasp.data.egw_tp5 import TP5Runtime
-
-                runtime = TP5Runtime()
-            else:
-                from egasp.data.egw_sr1 import SR1Runtime
-
-                runtime = SR1Runtime()
+            runtime = TP5Runtime() if key == "tp5" else SR1Runtime()
             _RUNTIMES[key] = runtime
     return runtime
 

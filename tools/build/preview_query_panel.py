@@ -20,7 +20,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from egasp.data.egw_tp5 import TP5Runtime  # noqa: E402
+from egasp.data.runtime_adapter import TP5Runtime  # noqa: E402
 from egasp.version import __version__  # noqa: E402
 
 LOGO_SOURCE = ROOT / "addin" / "egasp-logo.bmp"

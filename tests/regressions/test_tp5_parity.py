@@ -11,7 +11,7 @@ import pytest
 from egasp.compiled import compile_tp5_mixture
 from egasp.core import EGASP
 from egasp.data import _egw_tp5, runtime_adapter
-from egasp.data.egw_tp5 import TP5Runtime
+from egasp.data.runtime_adapter import TP5Runtime
 
 
 def test_fb_props_uses_tp5_phase_and_mass_conversion():

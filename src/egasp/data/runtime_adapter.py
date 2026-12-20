@@ -1,23 +1,24 @@
 """内嵌系数模型的共享适配层。
 
-具体模型子类只配置内嵌模型模块与标签；浓度换算、输入校验、相界查询
-与求值统一收敛到这里。模型以质量分数与温度为原生坐标，适配层对外
-暴露 0–1 体积分数入口。
+具体模型子类（``TP5Runtime`` / ``SR1Runtime``）只配置内嵌模型模块路径与标签；
+浓度换算、输入校验、相界查询与求值统一收敛到这里。模型以质量分数与温度为
+原生坐标，适配层对外暴露 0–1 体积分数入口。
 
 标量路径（``at`` / ``prop_scalar`` / ``props_scalar`` / ``phase_limits`` /
 ``mass_fraction`` / ``volume_fraction``）只用 Python 标准库，不导入 numpy；
-数组与批量路径（``at_many``）才按需加载 numpy。
+数组与批量路径（``at_many``）才按需加载 numpy。内嵌模型模块在首次访问
+``_MODEL_MODULE`` 时才导入，保持 ``import egasp`` 轻量。
 """
 
 from __future__ import annotations
 
 import bisect
+import importlib
 import math
 from collections.abc import Callable
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
-from egasp.data import _runtime_core as core
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError, RuntimeDataError
 from egasp.validate import (
     CONC_MAX,
@@ -48,6 +49,16 @@ def require_numpy() -> Any:
     except Exception as exc:  # pragma: no cover - 取决于运行环境
         raise ImportError(_NUMPY_HINT) from exc
     return np
+
+
+def _mass_fraction(phi: Any, rho_w: float, rho_eg: float) -> Any:
+    """体积分数（0–1）→ 质量分数（0–1），按 20 °C 端点密度换算。"""
+    return phi * rho_eg / (phi * rho_eg + (1.0 - phi) * rho_w)
+
+
+def _volume_fraction(mass: Any, rho_w: float, rho_eg: float) -> Any:
+    """质量分数（0–1）→ 体积分数（0–100 vol%），按 20 °C 端点密度换算。"""
+    return 100.0 * mass * rho_w / (rho_eg * (1.0 - mass) + mass * rho_w)
 
 
 def _finite_metadata_number(value: object, name: str, label: str) -> float:
@@ -88,19 +99,37 @@ def _interp_scalar(x: float, xs: tuple[float, ...], ys: tuple[float, ...]) -> fl
     return y0 + (x - x0) / (x1 - x0) * (y1 - y0)
 
 
-class RuntimeAdapter:
-    """内嵌系数模型的只读适配层，由具体数据源子类绑定模型模块。
+class _LazyModel(type):
+    """延迟导入内嵌模型：首次访问 ``_MODEL_MODULE`` 时才 import，随后缓存为类属性。"""
+
+    def __getattr__(cls, name: str) -> Any:
+        if name == "_MODEL_MODULE":
+            path = cls._MODEL_MODULE_PATH
+            if not path:
+                return None
+            module = importlib.import_module(path)
+            cls._MODEL_MODULE = module
+            return module
+        raise AttributeError(f"type object {cls.__name__!r} has no attribute {name!r}")
+
+
+class RuntimeAdapter(metaclass=_LazyModel):
+    """内嵌系数模型的只读适配层，由具体数据源子类绑定模型模块路径。
 
     异常口径（适配层）：NaN/Inf 或非法输入抛 ``InvalidInputError``；有限值越界抛
     ``PropertyOutOfRangeError``（同时是 ``ValueError`` 与 ``EGASPError`` 子类）。
     """
 
-    _MODEL_MODULE: ClassVar[ModuleType | None] = None
+    _MODEL_MODULE_PATH: ClassVar[str | None] = None
     _LABEL: ClassVar[str] = ""
     _DEFAULT_COMPOSITION: ClassVar[tuple[float, float] | None] = None
 
+    if TYPE_CHECKING:
+        _MODEL_MODULE: ClassVar[ModuleType | None]
+
     def __init__(self) -> None:
-        if self._MODEL_MODULE is None or not self._LABEL:
+        # 通过类访问 _MODEL_MODULE，触发 _LazyModel 首次导入并缓存为类属性。
+        if type(self)._MODEL_MODULE is None or not self._LABEL:
             raise RuntimeDataError("RuntimeAdapter 子类未绑定内嵌模型模块")
         try:
             model = self._MODEL_MODULE._load_embedded()  # noqa: SLF001 - 同包内嵌模型入口
@@ -210,11 +239,11 @@ class RuntimeAdapter:
 
     def mass_fraction(self, volume_fraction: float | np.ndarray) -> float | np.ndarray:
         """体积分数（0–1）→ 质量分数（0–1）。"""
-        return self._convert_fraction(volume_fraction, core.mass_fraction, name="体积分数")
+        return self._convert_fraction(volume_fraction, _mass_fraction, name="体积分数")
 
     def volume_fraction(self, mass: float | np.ndarray) -> float | np.ndarray:
         """质量分数（0–1）→ 体积分数（0–1）。"""
-        return self._convert_fraction(mass, core.volume_fraction, name="质量分数", divisor=100.0)
+        return self._convert_fraction(mass, _volume_fraction, name="质量分数", divisor=100.0)
 
     @staticmethod
     def _fraction_scalar(value: float, *, name: str, upper: float) -> float:
@@ -254,7 +283,7 @@ class RuntimeAdapter:
         """校验体积分数与温度并换算质量分数，返回 (质量分数, 温度)。"""
         volume = self._validate_vol(volume_fraction)
         temp = self._validate_temp(T)
-        return float(core.mass_fraction(volume, self.rho_w20, self.rho_eg20)), temp
+        return float(_mass_fraction(volume, self.rho_w20, self.rho_eg20)), temp
 
     def prop_scalar(self, name: str, volume_fraction: float, T: float) -> float:
         """标量快速路径：单点单个物性；相态无效或覆盖外返回 NaN。"""
@@ -280,6 +309,27 @@ class RuntimeAdapter:
         if temp.ndim > 1:
             raise InvalidInputError("温度必须是一维数组")
         temp = validate_temperature_array(np.atleast_1d(temp))
-        mass = float(core.mass_fraction(volume, self.rho_w20, self.rho_eg20))
+        mass = float(_mass_fraction(volume, self.rho_w20, self.rho_eg20))
         values = self._MODEL_MODULE.evaluate_all_many(mass, temp)
         return {name: np.asarray(values[name], dtype=np.float64) for name in self.property_names}
+
+
+class TP5Runtime(RuntimeAdapter):
+    """EGW-TP5 连续系数模型适配层（0–100 vol%，-50–125 °C）。
+
+    TP5 内嵌元数据不带 ``composition``，端点密度由 ``_DEFAULT_COMPOSITION`` 提供。
+    """
+
+    _MODEL_MODULE_PATH = "egasp.data._egw_tp5"
+    _LABEL = "EGW-TP5 0.1.16"
+    _DEFAULT_COMPOSITION = (998.4004207139702, 1113.5904476903281)
+
+
+class SR1Runtime(RuntimeAdapter):
+    """EGW-SR1 连续系数模型适配层（10–90 vol% 覆盖，表外为 NaN）。"""
+
+    _MODEL_MODULE_PATH = "egasp.data._egw_sr1"
+    _LABEL = "EGW-SR1 0.1.5"
+
+
+__all__ = ["PROPERTY_NAMES", "RuntimeAdapter", "SR1Runtime", "TP5Runtime", "require_numpy"]

@@ -5,7 +5,7 @@ import pytest
 import egasp.spreadsheet_bridge as bridge
 from egasp import fb_props, props
 from egasp.compiled import compile_tp5_mixture
-from egasp.data.egw_tp5 import TP5Runtime
+from egasp.data.runtime_adapter import TP5Runtime
 from egasp.exceptions import RuntimeDataError
 from egasp.spreadsheet_bridge import (
     INTERNAL_ERROR,
