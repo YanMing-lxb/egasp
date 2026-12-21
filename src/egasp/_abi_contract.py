@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Final
 
 from egasp._registry import (
@@ -102,6 +103,23 @@ def _group_by_expression(
     return tuple((expression, tuple(codes)) for expression, codes in grouped.items())
 
 
+def _vba_select_function(
+    signature: str,
+    selector: str,
+    cases: Iterable[tuple[str, str]],
+    *,
+    default: str | None = None,
+    prologue: tuple[str, ...] = (),
+) -> list[str]:
+    """生成标准 ``Select Case`` 查询函数；调用方只提供签名、选择器与分支。"""
+    lines = [f"Public Function {signature}", *prologue, f"    Select Case {selector}"]
+    lines.extend(f"        Case {when}: {body}" for when, body in cases)
+    if default is not None:
+        lines.append(f"        Case Else: {default}")
+    lines += ["    End Select", "End Function", ""]
+    return lines
+
+
 def _wrapper_tokens(specs: tuple[PropertySpec, ...] = PROPERTY_SPECS) -> tuple[str, ...]:
     """按注册表顺序派生公式包装 token：相界优先，其后按物性声明顺序与 ENG/IP 展开。"""
     tokens: list[str] = []
@@ -165,176 +183,119 @@ def render_vba_module(registry: ContractRegistry = REGISTRY) -> str:
         "    EGASP_W = ChrW$(code)",
         "End Function",
         "",
-        "Public Function EGASP_UnitSystemCode(ByVal text As String) As String",
-        "    Select Case UCase$(Trim$(text))",
     ]
-    for unit in unit_systems:
-        if unit.code == unit_systems[0].code:
-            continue
-        lines.append(f'        Case "{unit.code}": EGASP_UnitSystemCode = "{unit.code}"')
-    lines += [
-        f'        Case Else: EGASP_UnitSystemCode = "{unit_systems[0].code}"',
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_UnitSystemCodeByIndex(ByVal index As Long) As String",
-        "    Select Case index",
-    ]
-    for index, unit in enumerate(unit_systems):
-        lines.append(f'        Case {index}: EGASP_UnitSystemCodeByIndex = "{unit.code}"')
-    lines += [
-        f'        Case Else: EGASP_UnitSystemCodeByIndex = "{unit_systems[0].code}"',
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_UnitSystemIndex(ByVal text As String) As Long",
-        "    Select Case EGASP_UnitSystemCode(text)",
-    ]
-    for index, unit in enumerate(unit_systems):
-        lines.append(f'        Case "{unit.code}": EGASP_UnitSystemIndex = {index}')
-    lines += [
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_UnitSystemNameZh(ByVal text As String) As String",
-        "    Select Case EGASP_UnitSystemCode(text)",
-    ]
-    for unit in unit_systems:
-        lines.append(f'        Case "{unit.code}": ' + _vba_assignment("EGASP_UnitSystemNameZh", unit.zh))
-    lines += [
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_UnitSystemNameEn(ByVal text As String) As String",
-        "    Select Case EGASP_UnitSystemCode(text)",
-    ]
-    for unit in unit_systems:
-        lines.append(f'        Case "{unit.code}": ' + _vba_assignment("EGASP_UnitSystemNameEn", unit.en))
-    lines += [
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_UnitSystemTemp(ByVal text As String) As String",
-        "    Select Case EGASP_UnitSystemCode(text)",
-    ]
-    for unit in unit_systems:
-        lines.append(f'        Case "{unit.code}": EGASP_UnitSystemTemp = "{unit.temp}"')
-    lines += [
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_UnitSystemTempFixed(ByVal text As String) As Boolean",
-        "    Select Case EGASP_UnitSystemCode(text)",
-    ]
+    first_unit = unit_systems[0].code
+    lines += _vba_select_function(
+        "EGASP_UnitSystemCode(ByVal text As String) As String",
+        "UCase$(Trim$(text))",
+        [(f'"{unit.code}"', f'EGASP_UnitSystemCode = "{unit.code}"') for unit in unit_systems[1:]],
+        default=f'EGASP_UnitSystemCode = "{first_unit}"',
+    )
+    lines += _vba_select_function(
+        "EGASP_UnitSystemCodeByIndex(ByVal index As Long) As String",
+        "index",
+        [(str(index), f'EGASP_UnitSystemCodeByIndex = "{unit.code}"') for index, unit in enumerate(unit_systems)],
+        default=f'EGASP_UnitSystemCodeByIndex = "{first_unit}"',
+    )
+    lines += _vba_select_function(
+        "EGASP_UnitSystemIndex(ByVal text As String) As Long",
+        "EGASP_UnitSystemCode(text)",
+        [(f'"{unit.code}"', f"EGASP_UnitSystemIndex = {index}") for index, unit in enumerate(unit_systems)],
+    )
+    lines += _vba_select_function(
+        "EGASP_UnitSystemNameZh(ByVal text As String) As String",
+        "EGASP_UnitSystemCode(text)",
+        [(f'"{unit.code}"', _vba_assignment("EGASP_UnitSystemNameZh", unit.zh)) for unit in unit_systems],
+    )
+    lines += _vba_select_function(
+        "EGASP_UnitSystemNameEn(ByVal text As String) As String",
+        "EGASP_UnitSystemCode(text)",
+        [(f'"{unit.code}"', _vba_assignment("EGASP_UnitSystemNameEn", unit.en)) for unit in unit_systems],
+    )
+    lines += _vba_select_function(
+        "EGASP_UnitSystemTemp(ByVal text As String) As String",
+        "EGASP_UnitSystemCode(text)",
+        [(f'"{unit.code}"', f'EGASP_UnitSystemTemp = "{unit.temp}"') for unit in unit_systems],
+    )
     fixed_codes = ", ".join(f'"{unit.code}"' for unit in unit_systems if unit.fixed)
+    lines += _vba_select_function(
+        "EGASP_UnitSystemTempFixed(ByVal text As String) As Boolean",
+        "EGASP_UnitSystemCode(text)",
+        [(fixed_codes, "EGASP_UnitSystemTempFixed = True")],
+    )
+    lines += _vba_select_function(
+        "EGASP_PropertyCode(ByVal index As Long) As String",
+        "index",
+        [(str(index), f'EGASP_PropertyCode = "{spec.code}"') for index, spec in enumerate(specs)],
+        default='EGASP_PropertyCode = ""',
+    )
+    lines += _vba_select_function(
+        "EGASP_PropertyIndex(ByVal code As String) As Long",
+        "LCase$(Trim$(code))",
+        [(f'"{spec.code}"', f"EGASP_PropertyIndex = {index}") for index, spec in enumerate(specs)],
+        default="EGASP_PropertyIndex = -1",
+    )
     lines += [
-        f"        Case {fixed_codes}: EGASP_UnitSystemTempFixed = True",
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_PropertyCode(ByVal index As Long) As String",
-        "    Select Case index",
-    ]
-    for index, spec in enumerate(specs):
-        lines.append(f'        Case {index}: EGASP_PropertyCode = "{spec.code}"')
-    lines += [
-        '        Case Else: EGASP_PropertyCode = ""',
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_PropertyIndex(ByVal code As String) As Long",
-        "    Select Case LCase$(Trim$(code))",
-    ]
-    for index, spec in enumerate(specs):
-        lines.append(f'        Case "{spec.code}": EGASP_PropertyIndex = {index}')
-    lines += [
-        "        Case Else: EGASP_PropertyIndex = -1",
-        "    End Select",
-        "End Function",
-        "",
         "Public Function EGASP_PropertyId(ByVal code As String) As Long",
         "    Dim index As Long",
         "    index = EGASP_PropertyIndex(code)",
         "    If index >= 0 Then EGASP_PropertyId = index + 1",
         "End Function",
         "",
-        "Public Function EGASP_PropertyKind(ByVal code As String) As String",
-        "    Select Case LCase$(Trim$(code))",
     ]
-    for kind in PropertyKind:
-        codes = ", ".join(f'"{spec.code}"' for spec in specs if spec.kind is kind)
-        lines.append(f'        Case {codes}: EGASP_PropertyKind = "{kind.value}"')
-    lines += [
-        '        Case Else: EGASP_PropertyKind = ""',
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_PropertyNameZh(ByVal code As String) As String",
-        "    Select Case LCase$(Trim$(code))",
-    ]
-    for spec in specs:
-        lines.append(f'        Case "{spec.code}": ' + _vba_assignment("EGASP_PropertyNameZh", spec.zh))
-    lines += [
-        '        Case Else: EGASP_PropertyNameZh = ""',
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_PropertyNameEn(ByVal code As String) As String",
-        "    Select Case LCase$(Trim$(code))",
-    ]
-    for spec in specs:
-        lines.append(f'        Case "{spec.code}": ' + _vba_assignment("EGASP_PropertyNameEn", spec.en))
-    lines += [
-        '        Case Else: EGASP_PropertyNameEn = ""',
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_PropertySiUnit(ByVal code As String) As String",
-        "    Select Case LCase$(Trim$(code))",
-    ]
-    for spec in specs:
-        lines.append(f'        Case "{spec.code}": ' + _vba_assignment("EGASP_PropertySiUnit", spec.si_unit))
-    lines += [
-        '        Case Else: EGASP_PropertySiUnit = ""',
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_CanonicalProperty(ByVal text As String) As String",
+    lines += _vba_select_function(
+        "EGASP_PropertyKind(ByVal code As String) As String",
+        "LCase$(Trim$(code))",
+        [
+            (", ".join(f'"{spec.code}"' for spec in specs if spec.kind is kind), f'EGASP_PropertyKind = "{kind.value}"')
+            for kind in PropertyKind
+        ],
+        default='EGASP_PropertyKind = ""',
+    )
+    lines += _vba_select_function(
+        "EGASP_PropertyNameZh(ByVal code As String) As String",
+        "LCase$(Trim$(code))",
+        [(f'"{spec.code}"', _vba_assignment("EGASP_PropertyNameZh", spec.zh)) for spec in specs],
+        default='EGASP_PropertyNameZh = ""',
+    )
+    lines += _vba_select_function(
+        "EGASP_PropertyNameEn(ByVal code As String) As String",
+        "LCase$(Trim$(code))",
+        [(f'"{spec.code}"', _vba_assignment("EGASP_PropertyNameEn", spec.en)) for spec in specs],
+        default='EGASP_PropertyNameEn = ""',
+    )
+    lines += _vba_select_function(
+        "EGASP_PropertySiUnit(ByVal code As String) As String",
+        "LCase$(Trim$(code))",
+        [(f'"{spec.code}"', _vba_assignment("EGASP_PropertySiUnit", spec.si_unit)) for spec in specs],
+        default='EGASP_PropertySiUnit = ""',
+    )
+    canonical_prologue = (
         "    Dim value As String",
         "    value = Trim$(text)",
         '    If Left$(value, 1) = "=" Then value = Trim$(Mid$(value, 2))',
-        "    Select Case LCase$(value)",
-    ]
-    for alias, code in sorted(property_aliases.items()):
-        lines.append(f'        Case "{alias}": EGASP_CanonicalProperty = "{code}"')
+    )
+    lines += _vba_select_function(
+        "EGASP_CanonicalProperty(ByVal text As String) As String",
+        "LCase$(value)",
+        [(f'"{alias}"', f'EGASP_CanonicalProperty = "{code}"') for alias, code in sorted(property_aliases.items())],
+        default='EGASP_CanonicalProperty = ""',
+        prologue=canonical_prologue,
+    )
+    lines += _vba_select_function(
+        "EGASP_CanonicalBasis(ByVal text As String) As String",
+        "LCase$(value)",
+        [(f'"{alias}"', f'EGASP_CanonicalBasis = "{code}"') for alias, code in sorted(basis_aliases.items())],
+        default='EGASP_CanonicalBasis = ""',
+        prologue=canonical_prologue,
+    )
+    lines += _vba_select_function(
+        "EGASP_GroupCodes(ByVal key As String) As String",
+        "LCase$(Trim$(key))",
+        [(f'"#{key}", "{key}"', f'EGASP_GroupCodes = "{codes}"') for key, codes in group_codes.items()],
+        default='EGASP_GroupCodes = ""',
+    )
     lines += [
-        '        Case Else: EGASP_CanonicalProperty = ""',
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_CanonicalBasis(ByVal text As String) As String",
-        "    Dim value As String",
-        "    value = Trim$(text)",
-        '    If Left$(value, 1) = "=" Then value = Trim$(Mid$(value, 2))',
-        "    Select Case LCase$(value)",
-    ]
-    for alias, code in sorted(basis_aliases.items()):
-        lines.append(f'        Case "{alias}": EGASP_CanonicalBasis = "{code}"')
-    lines += [
-        '        Case Else: EGASP_CanonicalBasis = ""',
-        "    End Select",
-        "End Function",
-        "",
-        "Public Function EGASP_GroupCodes(ByVal key As String) As String",
-        "    Select Case LCase$(Trim$(key))",
-    ]
-    for key, codes in group_codes.items():
-        lines.append(f'        Case "#{key}", "{key}": EGASP_GroupCodes = "{codes}"')
-    lines += [
-        '        Case Else: EGASP_GroupCodes = ""',
-        "    End Select",
-        "End Function",
-        "",
         "Public Function EGASP_NeedsTemperature(ByVal code As String) As Boolean",
         '    EGASP_NeedsTemperature = (EGASP_PropertyKind(code) = "thermal")',
         "End Function",

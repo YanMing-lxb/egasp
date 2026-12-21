@@ -18,6 +18,3 @@ def require_numpy() -> Any:
             raise ImportError(_NUMPY_HINT) from exc
         _NP = np
     return _NP
-
-
-__all__ = ["require_numpy"]

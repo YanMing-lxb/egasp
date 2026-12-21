@@ -119,6 +119,3 @@ def panel_text_by_language() -> dict[str, dict[str, str]]:
         "zh": {key: pair[0] for key, pair in PANEL_TEXT.items()},
         "en": {key: pair[1] for key, pair in PANEL_TEXT.items()},
     }
-
-
-__all__ = ["PANEL_TEXT", "panel_text_by_language"]

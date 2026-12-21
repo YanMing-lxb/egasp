@@ -118,6 +118,8 @@ def build_display_tables(
     thermal = [spec for spec in registry.properties if spec.kind is PropertyKind.THERMAL]
     display = {
         **_BASE_DISPLAY,
+        "freezing_point": (by_code["tf"].zh, ""),
+        "boiling_point": (by_code["tb"].zh, ""),
         **{spec.code: (spec.zh, spec.si_unit) for spec in thermal},
     }
     formats = {

@@ -83,6 +83,11 @@ def validate_payload(payload: Path, expected: str) -> None:
             raise ValueError("载荷校验失败：加载项版本与仓库版本不一致")
 
 
+def golden_rho_define(values: dict[str, float] = GOLDEN_VALUES) -> str:
+    """生成安装器必需的黄金密度文本宏定义。"""
+    return f"-dGoldenRhoText={values['rho']:.2f}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--payload", required=True, type=Path)
@@ -117,7 +122,7 @@ def main() -> None:
             f"-dEGASPHomepage={project['urls']['Homepage']}",
             f"-dEGASPSupportURL={project['urls']['Bug Tracker']}",
             f"-dEGASPPayloadSize={size}",
-            f"-dGoldenRhoText={GOLDEN_VALUES['rho']:.2f}",
+            golden_rho_define(),
             str(Path(__file__).with_name("spreadsheet.iss")),
         ],
         check=True,

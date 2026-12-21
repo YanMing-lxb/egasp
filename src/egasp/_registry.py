@@ -389,29 +389,44 @@ PROPERTY_INDEX: Final[MappingProxyType[str, int]] = MappingProxyType(
 PROPERTY_UNITS: Final[MappingProxyType[str, str]] = MappingProxyType(
     {spec.code: spec.si_unit for spec in PROPERTY_SPECS if spec.kind is PropertyKind.THERMAL}
 )
+NON_PROPERTY_SOURCES: Final[frozenset[str]] = frozenset(
+    {"freezing_point", "boiling_point", "volume_fraction", "mass_fraction"}
+)
 
-__all__ = [
-    "ABI_VERSION",
-    "BasisCode",
-    "BridgeStatus",
-    "CARD_GRID",
-    "CardGridSpec",
-    "ContractRegistry",
-    "Conversion",
-    "DOMAIN_TOL",
-    "KELVIN_OFFSET",
-    "PANEL_TEXT",
-    "PROPERTY_INDEX",
-    "PROPERTY_NAMES",
-    "PROPERTY_SPECS",
-    "PROPERTY_UNITS",
-    "PhaseStatus",
-    "Property",
-    "PropertyKind",
-    "PropertySpec",
-    "REFERENCE_TEMPERATURE_C",
-    "REGISTRY",
-    "TemperatureUnitCode",
-    "UNIT_SYSTEMS",
-    "UnitSystemSpec",
-]
+
+def validate_registry(registry: ContractRegistry = REGISTRY) -> None:
+    """显式校验跨语言契约的闭合性；不放在导入期执行。"""
+    specs = registry.properties
+    if [spec.prop_id for spec in specs] != list(range(1, len(specs) + 1)):
+        raise ValueError(f"物性编号必须连续从 1 开始：{[spec.prop_id for spec in specs]}")
+    codes = [spec.code for spec in specs]
+    if len(set(codes)) != len(codes):
+        raise ValueError(f"物性代码重复：{codes}")
+    if any(not alias or code not in codes for alias, code in registry.property_aliases.items()):
+        raise ValueError(f"非法物性别名：{registry.property_aliases}")
+    known_sources = {"property"} | NON_PROPERTY_SOURCES
+    for spec in specs:
+        if (spec.kind is PropertyKind.THERMAL and spec.source != "property") or spec.source not in known_sources:
+            raise ValueError(f"{spec.code} 使用非法 source：{spec.source!r}")
+        if set(dict(spec.digits)) != {"SI", "ENG", "IP"}:
+            raise ValueError(f"{spec.code} 缺少 SI/ENG/IP 精度表")
+        if not set(dict(spec.conversions)) <= {"ENG", "IP"}:
+            raise ValueError(f"{spec.code} 含未知单位制换算")
+    if not registry.unit_systems or len({unit.code for unit in registry.unit_systems}) != len(registry.unit_systems):
+        raise ValueError("单位制表为空或代码重复")
+    if registry.card_grid.columns <= 0 or registry.card_rows <= 0:
+        raise ValueError("卡片网格行列数必须为正")
+    if len({key for key, _pair in registry.panel_text}) != len(registry.panel_text) or any(
+        not key or len(pair) != 2 for key, pair in registry.panel_text
+    ):
+        raise ValueError("面板文案键重复或条目非法")
+    for table_name, table in (
+        ("statuses", registry.statuses),
+        ("bases", registry.bases),
+        ("temperature_units", registry.temperature_units),
+    ):
+        names = [name for name, _value in table]
+        if not names or len(set(names)) != len(names):
+            raise ValueError(f"{table_name} 为空或名称重复")
+    if registry.abi_version_code <= 0:
+        raise ValueError(f"ABI 版本非法：{registry.abi_version!r}")

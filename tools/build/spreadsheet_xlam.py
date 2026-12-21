@@ -22,7 +22,7 @@ from shared.utils import ok, step  # noqa: E402
 from spreadsheet_form_compat import apply_tab_order, fixed_form_guids  # noqa: E402
 
 from egasp._abi_contract import PROPERTY_SPECS, render_vba_module, render_vba_text_module  # noqa: E402
-from egasp._registry import REGISTRY  # noqa: E402
+from egasp._registry import REGISTRY, CardGridSpec  # noqa: E402
 
 _GRID = REGISTRY.card_grid
 
@@ -76,10 +76,12 @@ _GROUP_HEAD_CONTROLS = (
 )
 
 
-def _property_card_controls() -> tuple[tuple[object, ...], ...]:
+def _property_card_controls(
+    grid: CardGridSpec = _GRID,
+    codes: tuple[str, ...] = PROPERTY_CODES,
+) -> tuple[tuple[object, ...], ...]:
     controls: list[tuple[object, ...]] = []
-    grid = _GRID
-    for index, code in enumerate(PROPERTY_CODES):
+    for index, code in enumerate(codes):
         column = index % grid.columns
         row = index // grid.columns
         left = grid.left + column * (grid.card_width + grid.gap)

@@ -312,6 +312,11 @@ def stage_runtime(archive: Path, runtime_site: Path, output: Path) -> None:
         raise ValueError("私有运行时不应包含 numpy：标量接口与表格桥接不依赖数组路径")
 
 
+def golden_rho_text(values: dict[str, float] = GOLDEN_VALUES) -> str:
+    """桥接自检展示用的两位小数黄金密度文本。"""
+    return f"{values['rho']:.2f}"
+
+
 def build_cli(compiler: str, output: Path) -> None:
     work = output / "build"
     icon = (ROOT / "src/egasp/data/egasp.ico").as_posix()
@@ -357,7 +362,7 @@ def build_cli(compiler: str, output: Path) -> None:
         timeout=30,
         check=False,
     )
-    if table.returncode != 0 or f"{GOLDEN_VALUES['rho']:.2f}" not in table.stdout:
+    if table.returncode != 0 or golden_rho_text() not in table.stdout:
         raise RuntimeError(f"egasp.exe 表格输出自检未通过：rc={table.returncode}，stdout={table.stdout[:200]!r}")
 
 
@@ -441,7 +446,7 @@ def main() -> None:
         check=True,
     )
     subprocess.run([str(probe), str(output / "egasp_bridge.dll")], check=True, timeout=30)
-    ok(f"原始载荷：ABI 和私有 Python 路径正确，25 °C、乙二醇体积分数 50% 的密度为 {GOLDEN_VALUES['rho']:.2f} kg/m³。")
+    ok(f"原始载荷：ABI 和私有 Python 路径正确，25 °C、乙二醇体积分数 50% 的密度为 {golden_rho_text()} kg/m³。")
     ok("异常输入：超范围温度返回预期错误，保留原输出值。")
     verify_failures(probe, output)
     ok(f"桥接载荷构建完成：{output}")

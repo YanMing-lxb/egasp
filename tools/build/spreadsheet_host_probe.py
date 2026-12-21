@@ -22,27 +22,34 @@ HOSTS = {"excel": "Excel.Application", "wps": "ket.Application"}
 NUM_ERROR = -2146826252
 NA_ERROR = -2146826246
 VALUE_ERROR = -2146826273
-FORMULAS = (
-    ('=EGASP("CP","v",0.5,25)', GOLDEN_VALUES["cp"]),
-    ('=EGASP("enthalpy",,0.5,25)', GOLDEN_VALUES["h"]),
-    ('=EGASP("s","vf",0.5,25)', GOLDEN_VALUES["s"]),
-    ('=EGASP("entropy","vf",0.5,25)', GOLDEN_VALUES["s"]),
-    ('=EGASP("k","volume",0.5,25)', GOLDEN_VALUES["k"]),
-    ('=EGASP("mu","vf",0.5,25)', GOLDEN_VALUES["mu"]),
-    ('=EGASP("tf","vf",0.5)', REFERENCE_FREEZING_C),
-    ('=EGASP("tb","vf",0.5,,"K")', REFERENCE_BOILING_K),
-    ('=EGASP("mf","vf",0.5)', REFERENCE_MASS_FRACTION),
-    (f'=EGASP("phi","MF",{REFERENCE_MASS_FRACTION!r})', REFERENCE_VOLUME_FRACTION),
-    ('=EGASP("density","vf",0.5,298.15,"K")', GOLDEN_VALUES["rho"]),
-    ('=EGASP("rho",F1,F2,F3)', GOLDEN_VALUES["rho"]),
-    ('=EGASP("rho","vf",,25)', VALUE_ERROR),
-    ('=EGASP("rho","vf",0.5)', GOLDEN_VALUES["rho"]),
-    ('=EGASP("rho","",0.5,25)', GOLDEN_VALUES["rho"]),
-    ('=EGASP("rho","vf",0.5,"abc")', VALUE_ERROR),
-    ('=EGASP("rho","vf","abc",25)', VALUE_ERROR),
-    ('=EGASP("rho","vf",0.5,25,"celsius")', VALUE_ERROR),
-    ('=EGASP("unknown","vf",0.5,25)', VALUE_ERROR),
-)
+
+
+def build_formulas(golden: dict[str, float] = GOLDEN_VALUES) -> tuple[tuple[str, float], ...]:
+    """按唯一金值表构建探针公式清单。"""
+    return (
+        ('=EGASP("CP","v",0.5,25)', golden["cp"]),
+        ('=EGASP("enthalpy",,0.5,25)', golden["h"]),
+        ('=EGASP("s","vf",0.5,25)', golden["s"]),
+        ('=EGASP("entropy","vf",0.5,25)', golden["s"]),
+        ('=EGASP("k","volume",0.5,25)', golden["k"]),
+        ('=EGASP("mu","vf",0.5,25)', golden["mu"]),
+        ('=EGASP("tf","vf",0.5)', REFERENCE_FREEZING_C),
+        ('=EGASP("tb","vf",0.5,,"K")', REFERENCE_BOILING_K),
+        ('=EGASP("mf","vf",0.5)', REFERENCE_MASS_FRACTION),
+        (f'=EGASP("phi","MF",{REFERENCE_MASS_FRACTION!r})', REFERENCE_VOLUME_FRACTION),
+        ('=EGASP("density","vf",0.5,298.15,"K")', golden["rho"]),
+        ('=EGASP("rho",F1,F2,F3)', golden["rho"]),
+        ('=EGASP("rho","vf",,25)', VALUE_ERROR),
+        ('=EGASP("rho","vf",0.5)', golden["rho"]),
+        ('=EGASP("rho","",0.5,25)', golden["rho"]),
+        ('=EGASP("rho","vf",0.5,"abc")', VALUE_ERROR),
+        ('=EGASP("rho","vf","abc",25)', VALUE_ERROR),
+        ('=EGASP("rho","vf",0.5,25,"celsius")', VALUE_ERROR),
+        ('=EGASP("unknown","vf",0.5,25)', VALUE_ERROR),
+    )
+
+
+FORMULAS = build_formulas()
 
 
 def check_workbook(app, workbook, *, new: bool) -> dict:
