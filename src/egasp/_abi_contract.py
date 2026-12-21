@@ -411,12 +411,11 @@ def render_vba_module(registry: ContractRegistry = REGISTRY) -> str:
         "End Function",
         "",
         "Public Function EGASP_WrapperTokens() As Variant",
-        "    EGASP_WrapperTokens = Array(",
     ]
     tokens = _wrapper_tokens(specs)
-    lines.append("        " + ", ".join(f'"{token}"' for token in tokens))
+    # VBA 不支持隐式续行：Array(...) 必须写在同一行，或显式使用 " _"。
+    lines.append("    EGASP_WrapperTokens = Array(" + ", ".join(f'"{token}"' for token in tokens) + ")")
     lines += [
-        "    )",
         "End Function",
         "",
         "Public Function EGASP_WrapperSystem(ByVal wrapper As String, ByVal tempInF As Boolean) As String",

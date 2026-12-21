@@ -66,6 +66,20 @@ def test_scientific_literals_stay_within_double_range() -> None:
         assert float(literal) <= sys.float_info.max, f"{literal} exceeds the VBA Double range"
 
 
+def test_helpers_use_contract_unit_system_lookup() -> None:
+    helpers = (ROOT / "addin" / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")
+    # 辅助模块不能调用窗体私有函数 UnitSystemCode；单位制归一化统一走契约模块。
+    assert "system = EGASP_UnitSystemCode(unitSystem)" in helpers
+    assert not re.search(r"(?<!EGASP_)UnitSystemCode\(", helpers)
+
+
+def test_form_does_not_shadow_brand_left_helper() -> None:
+    form = (ROOT / "addin" / "frmEGASPQuery.bas").read_text(encoding="ascii")
+    # 局部变量与函数同名会让 VBA 把 BrandLeft() 当成数组访问而报语法错误。
+    assert "Dim brandLeft As Single" not in form
+    assert "logoLeft = BrandLeft()" in form
+
+
 def test_help_path_resolution_with_fallback() -> None:
     source = _bas()
     assert "ResolveHelpPath" in source

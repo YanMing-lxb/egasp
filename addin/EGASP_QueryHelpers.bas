@@ -151,7 +151,7 @@ Public Function EGASP_BuildFormulaWithSystem(ByVal hOut As String, ByVal basis A
     ElseIf Not EGASP_IsReference(concText) Then
         Exit Function
     End If
-    system = UnitSystemCode(unitSystem)
+    system = EGASP_UnitSystemCode(unitSystem)
     unitText = UCase$(CleanArg(unit))
     tempIsF = (unitText = "F")
     If EGASP_UnitSystemTempFixed(system) Then

@@ -1645,15 +1645,15 @@ Private Function BrandLeft() As Single
 End Function
 
 Private Sub LayoutBanner(ByVal widthValue As Single)
-    Dim brandLeft As Single
+    Dim logoLeft As Single
     fraBanner.Width = widthValue
     lblHeaderLine.Width = widthValue
     btnLang.Left = widthValue - 8 - btnLang.Width
     cboUnitSys.Left = btnLang.Left - 8 - cboUnitSys.Width
     lblUnitSys.Left = cboUnitSys.Left - 6 - lblUnitSys.Width
-    brandLeft = BrandLeft()
-    lblBrand.Left = brandLeft
-    lblBrand.Width = lblUnitSys.Left - brandLeft - 8
+    logoLeft = BrandLeft()
+    lblBrand.Left = logoLeft
+    lblBrand.Width = lblUnitSys.Left - logoLeft - 8
 End Sub
 
 Private Sub LayoutGroup(ByVal groupWidth As Single)

@@ -109,6 +109,15 @@ def test_generated_vba_symbols_cover_every_addin_reference() -> None:
     assert not missing, f"VBA 引用了未定义的符号：{missing}"
 
 
+def test_generated_vba_keeps_array_literal_on_one_line() -> None:
+    vba = contract.render_vba_module()
+    # VBA 没有隐式续行：Array(...) 换行会触发“编译错误: 语法错误”。
+    wrapper_lines = [line for line in vba.splitlines() if "EGASP_WrapperTokens = Array(" in line]
+    assert len(wrapper_lines) == 1
+    assert wrapper_lines[0].rstrip().endswith('"/2326")')
+    assert not any(line.rstrip().endswith(("(", ",")) for line in vba.splitlines())
+
+
 def test_generated_c_header_carries_contract_and_goldens() -> None:
     header = contract.render_c_header({"rho": 1064.7333959645473, "mass_fraction": 0.5272704841435676})
     assert "#define EGASP_ABI_VERSION_CODE 101" in header
