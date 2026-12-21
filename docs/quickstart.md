@@ -13,9 +13,12 @@ egasp                               # 进入交互查询
 egasp 25                            # 50% 体积分数，25 °C
 egasp -qt mass -qv 0.3 10 20 30      # 30% 质量分数，三个温度点
 egasp -u K --format json 298.15      # 开尔文输入，JSON 输出
+egasp export-starccm 0.5 -o egw50.csv  # 导出 STAR-CCM+ Table(T) 物性表（K，rho/cp/k/mu）
 egasp --help
 egasp --version
 ```
+
+`export-starccm` 子命令接收体积分数（0–1 小数），默认生成 `egasp-starccm-vf<百分比>.csv`，也可用 `-o` 指定路径；温度列为 `T_K`，物性列固定为 `rho,cp,k,mu`，均匀网格步长不超过 0.25 K 且覆盖该浓度的 `valid_range`，支持 STAR-CCM+ 的 Cubic Interpolation。网格设计、精度与 STAR-CCM+ 设置步骤见[STAR-CCM+ 物性表导出](starccm.md)。
 
 `-qt` 选择 `volume`（默认）或 `mass`，也可写 `v` 或 `m`。`-qv` 使用小数分数，默认 `0.5`。`-u K` 同时指定输入温度和温度类字段的输出单位；省略温度时默认 25 °C（K 模式 298.15 K），与 Excel 一致。若用 JSON 对接脚本，顶层带 `schema_version: 2`，`results` 始终是数组（单温度也是单元素数组），每条记录字段顺序为 `temperature, phase_status, mass, volume, valid_min, valid_max, freezing_point, boiling_point, rho, cp, k, mu, h, s`；`units` 字段给出各项单位；数值保留双精度原值不做十进制舍入；相态无效或超出物性覆盖范围时六物性字段输出 `null`。`--format json` 出错时 stdout 为空，stderr 输出 `{"error":{"code","message"}}`。退出码约定：0 成功、1 输入/范围错误、2 命令行用法错误、3 内部错误、130 中断。交互模式会先询问温度单位（C/K）。
 

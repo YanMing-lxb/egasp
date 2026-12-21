@@ -60,8 +60,13 @@ egasp --version
 egasp --format json 25                       # 体积浓度 50%，25 °C，JSON 输出
 egasp -qt mass -qv 0.3 10 20 30              # 质量浓度 30%，多温度查询
 egasp -u K 298.15                            # 开尔文输入（298.15 K = 25 °C）
+egasp export-starccm 0.5 -o egw50.csv        # 导出 STAR-CCM+ Table(T) 物性表（K，rho/cp/k/mu）
 egasp                                        # 不带参数进入交互模式
 ```
+
+`export-starccm` 子命令按体积分数导出均匀 0.25 K 网格的 `Table(T)` CSV，表头为
+`T_K,rho,cp,k,mu`，可直接在 STAR-CCM+ 中开启 Cubic Interpolation；网格设计与设置步骤见
+[STAR-CCM+ 物性表导出](docs/starccm.md)。
 
 ### Excel / WPS 表格
 
@@ -115,6 +120,7 @@ Windows 安装器通过 pyOpenVBA 从源码生成加载项，打包机无需安�
 | [API 参考](docs/api_reference.md) | Python 查询接口、物性单位、异常与数据边界 |
 | [表格版安装](docs/spreadsheet_setup.md) | Excel / WPS 安装、首次设置、静默安装、升级卸载 |
 | [Excel / WPS 公式参考](docs/spreadsheet_functions.md) | 工作表函数、参数、单位、单元格示例和错误诊断 |
+| [STAR-CCM+ 物性表导出](docs/starccm.md) | `export-starccm` 子命令、温度网格设计与 `Table(T)` 设置步骤 |
 | [表格版构建验收](docs/spreadsheet_build.md) | 嵌入包准备、桥接构建、宿主探针与安装包验收 |
 | [发布流程](docs/release.md) | 候选草稿、双宿主验收、正式发布与失败恢复 |
 
