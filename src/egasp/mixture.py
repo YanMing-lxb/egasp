@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from egasp._datasets import check_concentration_bounds, get_dataset
 from egasp._inversion import InversionSolver
+from egasp._numpy import require_numpy
 from egasp._properties import DOMAIN_TOL, PROPERTY_NAMES, PhaseStatus
 from egasp._state import State
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
@@ -29,14 +30,6 @@ from egasp.validate import (
 
 if TYPE_CHECKING:
     import numpy as np
-
-_NUMPY_HINT = "egasp 的数组/批量接口需要 numpy：请安装 egasp[array] 或 numpy"
-
-
-def _require_numpy() -> Any:
-    from egasp._model import _require_numpy as require_numpy
-
-    return require_numpy()
 
 
 def _normalize_names(names: Any) -> tuple[str, ...]:
@@ -161,8 +154,8 @@ class Mixture:
 
     # -- 标量/数组温度准备 --------------------------------------------------
 
-    def _celsius_scalar(self, T: Any) -> tuple[float, float]:
-        """校验标量温度并换算为 °C，返回 ``(原值, 摄氏值)``。"""
+    def _scalar_celsius(self, T: Any) -> tuple[float, float]:
+        """校验标量温度并换算为 °C，返回 ``(原值, 摄氏值)``；不做有效域检查。"""
         if type(T) is float:
             value = T
         elif type(T) is int:
@@ -176,7 +169,11 @@ class Mixture:
             value = check_finite(require_scalar_real(T, param="温度"), param="温度")
         if not math.isfinite(value):
             raise InvalidInputError(f"温度必须是有限数值，得到 {value!r}", value=value)
-        celsius = value - self._offset
+        return value, value - self._offset
+
+    def _celsius_scalar(self, T: Any) -> tuple[float, float]:
+        """校验标量温度并换算为 °C（与数组路径共用有效域判定，返回 ``(原值, 摄氏值)``）。"""
+        value, celsius = self._scalar_celsius(T)
         lo = self._bound.valid_lo_c
         hi = self._bound.valid_hi_c
         if celsius < lo - DOMAIN_TOL or celsius > hi + DOMAIN_TOL:
@@ -187,29 +184,34 @@ class Mixture:
             celsius = hi
         return value, celsius
 
-    def _celsius_array(self, T: Any) -> Any:
-        """校验数组温度并换算为 °C（返回 float64 ndarray）。"""
-        np = _require_numpy()
+    def _as_celsius_array(self, T: Any) -> tuple[Any, Any]:
+        """校验实数数组并换算为 °C，返回 ``(原数组, 摄氏数组)``；不做有效域检查。"""
+        np = require_numpy()
         raw = np.asarray(T)
         if raw.dtype.kind not in "iuf":
             raise InvalidInputError(f"温度必须是实数或实数数组，得到 {T!r}", value=T)
         arr = raw.astype(np.float64, copy=False)
-        if arr.size:
-            if not bool(np.isfinite(arr).all()):
-                raise InvalidInputError("温度必须是有限数值", value=T)
-            offset = self._offset
-            low = float(arr.min()) - offset
-            high = float(arr.max()) - offset
-            lo = self._bound.valid_lo_c
-            hi = self._bound.valid_hi_c
-            if low < lo - DOMAIN_TOL or high > hi + DOMAIN_TOL:
-                outlier = float(arr.min()) if low < lo - DOMAIN_TOL else float(arr.max())
-                raise PropertyOutOfRangeError(outlier, self.valid_range[0], self.valid_range[1], param="温度")
-            celsius = arr - offset if offset else arr
-            if low < lo or high > hi:
-                celsius = np.clip(celsius, lo, hi)
+        if arr.size and not bool(np.isfinite(arr).all()):
+            raise InvalidInputError("温度必须是有限数值", value=T)
+        return arr, (arr - self._offset if self._offset else arr)
+
+    def _celsius_array(self, T: Any) -> Any:
+        """校验数组温度并换算为 °C（返回 float64 ndarray）。"""
+        np = require_numpy()
+        arr, celsius = self._as_celsius_array(T)
+        if not arr.size:
             return celsius
-        return arr - self._offset if self._offset else arr
+        offset = self._offset
+        lo = self._bound.valid_lo_c
+        hi = self._bound.valid_hi_c
+        low = float(arr.min()) - offset
+        high = float(arr.max()) - offset
+        if low < lo - DOMAIN_TOL or high > hi + DOMAIN_TOL:
+            outlier = float(arr.min()) if low < lo - DOMAIN_TOL else float(arr.max())
+            raise PropertyOutOfRangeError(outlier, self.valid_range[0], self.valid_range[1], param="温度")
+        if low < lo or high > hi:
+            celsius = np.clip(celsius, lo, hi)
+        return celsius
 
     # -- 权威物性接口 --------------------------------------------------------
 
@@ -221,7 +223,7 @@ class Mixture:
         ``rho, cp, k, mu, h, s``。
         """
         prop_names = _normalize_names(names)
-        np = _require_numpy()
+        np = require_numpy()
         if is_scalar_real(T):
             _, celsius = self._celsius_scalar(T)
             rows = self._bound.eval_props_scalar(prop_names, celsius)
@@ -241,24 +243,10 @@ class Mixture:
     def property(self, name: str, T: Any) -> float | np.ndarray:
         """单物性查询：标量走纯 Python 快路径，数组返回同形状 ndarray。"""
         prop_name = normalize_property_name(name)
-        if type(T) is float:
-            value = T
-            celsius = value - self._offset
-            if not math.isfinite(celsius):
-                raise InvalidInputError(f"温度必须是有限数值，得到 {value!r}", value=value)
-            lo = self._bound.valid_lo_c
-            hi = self._bound.valid_hi_c
-            if celsius < lo - DOMAIN_TOL or celsius > hi + DOMAIN_TOL:
-                raise PropertyOutOfRangeError(value, self.valid_range[0], self.valid_range[1], param="温度")
-            if celsius < lo:
-                celsius = lo
-            elif celsius > hi:
-                celsius = hi
-            return self._bound.eval_prop_scalar(prop_name, celsius)
         if is_scalar_real(T):
             _, celsius = self._celsius_scalar(T)
             return self._bound.eval_prop_scalar(prop_name, celsius)
-        np = _require_numpy()
+        np = require_numpy()
         raw = np.asarray(T)
         if raw.ndim == 0 and raw.dtype.kind in "iuf":
             _, celsius = self._celsius_scalar(float(raw))
@@ -276,23 +264,16 @@ class Mixture:
         ``property`` / ``properties`` / ``state`` 的可接受温区严格一致。
         """
         if is_scalar_real(T):
-            value = check_finite(require_scalar_real(T, param="温度"), param="温度")
-            celsius = value - self._offset
+            celsius = self._scalar_celsius(T)[1]
             if celsius < self._domain_lo_c - DOMAIN_TOL or celsius > self._domain_hi_c + DOMAIN_TOL:
                 return PhaseStatus.OUTSIDE_DOMAIN
             if self._bound.valid_lo_c - DOMAIN_TOL <= celsius <= self._bound.valid_hi_c + DOMAIN_TOL:
                 return PhaseStatus.SINGLE_PHASE
             return PhaseStatus.PHASE_INVALID
-        np = _require_numpy()
-        raw = np.asarray(T)
-        if raw.dtype.kind not in "iuf":
-            raise InvalidInputError(f"温度必须是实数或实数数组，得到 {T!r}", value=T)
-        arr = raw.astype(np.float64, copy=False)
-        if arr.size and not bool(np.isfinite(arr).all()):
-            raise InvalidInputError("温度必须是有限数值", value=T)
+        np = require_numpy()
+        arr, celsius = self._as_celsius_array(T)
         if arr.ndim == 0:
             return self.phase_status(float(arr))
-        celsius = arr - self._offset if self._offset else arr
         outside = (celsius < self._domain_lo_c - DOMAIN_TOL) | (celsius > self._domain_hi_c + DOMAIN_TOL)
         single = (celsius >= self._bound.valid_lo_c - DOMAIN_TOL) & (celsius <= self._bound.valid_hi_c + DOMAIN_TOL)
         result = np.empty(celsius.shape, dtype=object)
@@ -304,19 +285,11 @@ class Mixture:
     def in_valid_range(self, T: Any) -> bool | np.ndarray:
         """温度是否处于可用单相有效域（与 ``phase_status(T) == 'single_phase'`` 一致）。"""
         if is_scalar_real(T):
-            value = check_finite(require_scalar_real(T, param="温度"), param="温度")
-            celsius = value - self._offset
+            celsius = self._scalar_celsius(T)[1]
             return bool(self._bound.valid_lo_c - DOMAIN_TOL <= celsius <= self._bound.valid_hi_c + DOMAIN_TOL)
-        np = _require_numpy()
-        raw = np.asarray(T)
-        if raw.dtype.kind not in "iuf":
-            raise InvalidInputError(f"温度必须是实数或实数数组，得到 {T!r}", value=T)
-        arr = raw.astype(np.float64, copy=False)
-        if arr.size and not bool(np.isfinite(arr).all()):
-            raise InvalidInputError("温度必须是有限数值", value=T)
+        arr, celsius = self._as_celsius_array(T)
         if arr.ndim == 0:
             return self.in_valid_range(float(arr))
-        celsius = arr - self._offset if self._offset else arr
         return (celsius >= self._bound.valid_lo_c - DOMAIN_TOL) & (celsius <= self._bound.valid_hi_c + DOMAIN_TOL)
 
     # -- 统一状态查询 --------------------------------------------------------

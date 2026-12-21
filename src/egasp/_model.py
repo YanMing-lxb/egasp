@@ -18,14 +18,17 @@ from bisect import bisect_left
 from types import MappingProxyType
 from typing import Any
 
-from egasp._properties import PROPERTY_NAMES
+from egasp._numpy import require_numpy
+from egasp._properties import KELVIN_OFFSET, PROPERTY_NAMES
 from egasp.exceptions import RuntimeDataError
 
 _MAGIC = b"EGWEMB01"
 _VOL_EPS = 1e-9
 _VOL_SNAP = 1e-3
+# 全局温度归一化区间：[-50, 125] °C 对应 Chebyshev [-1, 1] 与幂基 [0, 1]。
+_T_LO = -50.0
+_T_SPAN = 175.0
 _EMBED_KEY_SUFFIX = "|embed-v1"
-_NUMPY_HINT = "egasp 的数组/批量接口需要 numpy：请安装 egasp[array] 或 numpy"
 
 _SPEC_CHEB = 0
 _SPEC_RECIP = 1
@@ -36,20 +39,7 @@ _BASIS_RECIP = 1
 _BASIS_POW = 2
 
 
-_NP: Any = None
 _CHEB_K_CACHE: dict[int, Any] = {}
-
-
-def _require_numpy() -> Any:
-    """按需导入并缓存 numpy；确保 ``import egasp`` 不会提前加载 numpy。"""
-    global _NP
-    if _NP is None:
-        try:
-            import numpy as np
-        except Exception as exc:  # pragma: no cover - 取决于运行环境
-            raise ImportError(_NUMPY_HINT) from exc
-        _NP = np
-    return _NP
 
 
 def freeze(value: Any) -> Any:
@@ -151,7 +141,7 @@ def decode_module(module: Any) -> dict[str, Any]:
 class _Spec:
     """单个物性的预编译标量计划。"""
 
-    __slots__ = ("exp", "mode", "name", "rows", "t_max", "t_min", "x_mode", "y_deg")
+    __slots__ = ("exp", "mode", "name", "recip_hot", "recip_span", "rows", "t_max", "t_min", "x_mode", "y_deg")
 
     def __init__(self, name: str, spec: dict[str, Any]) -> None:
         kind = spec.get("kind")
@@ -199,6 +189,29 @@ class _Spec:
         self.t_min = t_min
         self.t_max = t_max
         self.rows = tuple(rows)
+        if self.mode == _SPEC_RECIP:
+            cold = 1.0 / (t_min + KELVIN_OFFSET)
+            hot = 1.0 / (t_max + KELVIN_OFFSET)
+            self.recip_hot = hot
+            self.recip_span = cold - hot
+        else:
+            self.recip_hot = 0.0
+            self.recip_span = 1.0
+
+
+def _cheb_arg(t: Any) -> Any:
+    """全局温度节点 [-50, 125] °C 映射到 Chebyshev 区间 [-1, 1]（标量与 ndarray 通用）。"""
+    return 2.0 * (t - _T_LO) / _T_SPAN - 1.0
+
+
+def _pow_arg(t: Any) -> Any:
+    """全局温度节点 [-50, 125] °C 映射到幂基区间 [0, 1]（标量与 ndarray 通用）。"""
+    return (t - _T_LO) / _T_SPAN
+
+
+def _recip_arg(t: Any, spec: _Spec) -> Any:
+    """倒数温度 Chebyshev 映射：1/(T+K) 在物性温区两端之间归一到 [-1, 1]。"""
+    return 2.0 * (1.0 / (t + KELVIN_OFFSET) - spec.recip_hot) / spec.recip_span - 1.0
 
 
 def _cheb_basis_scalar(x: float, n: int) -> tuple[float, ...]:
@@ -219,7 +232,7 @@ def _pow_basis_scalar(x: float, n: int) -> tuple[float, ...]:
 
 
 def _cheb_basis_np(x: Any, n: int) -> Any:
-    np = _require_numpy()
+    np = require_numpy()
     if x.size <= 64:
         # 小批量用三角形恒等式展开；比递推少大量 Python 循环，数值误差仍为机器精度量级。
         k = _CHEB_K_CACHE.get(n)
@@ -246,7 +259,7 @@ def _cheb_basis_np(x: Any, n: int) -> Any:
 
 
 def _pow_basis_np(x: Any, n: int) -> Any:
-    np = _require_numpy()
+    np = require_numpy()
     out = np.empty((n + 1, x.size), dtype=np.float64)
     out[0].fill(1.0)
     for k in range(1, n + 1):
@@ -345,33 +358,33 @@ class BoundModel:
         specs = self._model._specs
         cheb_deg = -1
         pow_deg = -1
-        entries: list[tuple[str, _Spec, int]] = []
+        selected: list[tuple[str, _Spec, int]] = []
         for name in names:
             spec = specs[name]
+            selected.append((name, spec, spec.mode))
             if spec.mode == _SPEC_CHEB:
-                entry = (name, spec, _SPEC_CHEB)
-                if spec.y_deg > cheb_deg:
-                    cheb_deg = spec.y_deg
+                cheb_deg = max(cheb_deg, spec.y_deg)
             elif spec.mode == _SPEC_POW:
-                entry = (name, spec, _SPEC_POW)
-                if spec.y_deg > pow_deg:
-                    pow_deg = spec.y_deg
-            else:
-                entry = (name, spec, _SPEC_RECIP)
-            entries.append(entry)
+                pow_deg = max(pow_deg, spec.y_deg)
+        # 同组物性共用一次基函数计算：低阶物性权重在尾部补零到组最大阶数，求值时不再截断。
+        entries: list[tuple[str, _Spec, int, tuple[float, ...]]] = []
+        for name, spec, source in selected:
+            weights = self._scalar_weights(name)
+            if source == _SPEC_CHEB:
+                weights += (0.0,) * (cheb_deg + 1 - len(weights))
+            elif source == _SPEC_POW:
+                weights += (0.0,) * (pow_deg + 1 - len(weights))
+            entries.append((name, spec, source, weights))
         plan = (tuple(entries), cheb_deg, pow_deg)
         self._scalar_plan_cache[names] = plan
         return plan
 
     def _scalar_y(self, spec: _Spec, t_c: float) -> tuple[float, ...]:
         if spec.mode == _SPEC_POW:
-            return _pow_basis_scalar((t_c + 50.0) / 175.0, spec.y_deg)
+            return _pow_basis_scalar(_pow_arg(t_c), spec.y_deg)
         if spec.mode == _SPEC_RECIP:
-            cold = 1.0 / (spec.t_min + 273.15)
-            hot = 1.0 / (spec.t_max + 273.15)
-            y = 2.0 * (1.0 / (t_c + 273.15) - hot) / (cold - hot) - 1.0
-            return _cheb_basis_scalar(y, spec.y_deg)
-        return _cheb_basis_scalar(2.0 * (t_c + 50.0) / 175.0 - 1.0, spec.y_deg)
+            return _cheb_basis_scalar(_recip_arg(t_c, spec), spec.y_deg)
+        return _cheb_basis_scalar(_cheb_arg(t_c), spec.y_deg)
 
     def eval_prop_scalar(self, name: str, t_c: float) -> float:
         spec = self._model._specs[name]
@@ -384,24 +397,17 @@ class BoundModel:
 
     def eval_props_scalar(self, names: tuple[str, ...], t_c: float) -> tuple[float, ...]:
         entries, cheb_deg, pow_deg = self._scalar_plan(names)
-        y_cheb = _cheb_basis_scalar(2.0 * (t_c + 50.0) / 175.0 - 1.0, cheb_deg) if cheb_deg >= 0 else ()
-        y_pow = _pow_basis_scalar((t_c + 50.0) / 175.0, pow_deg) if pow_deg >= 0 else ()
-        weights_cache = self._scalar_weights_cache
+        y_cheb = _cheb_basis_scalar(_cheb_arg(t_c), cheb_deg) if cheb_deg >= 0 else ()
+        y_pow = _pow_basis_scalar(_pow_arg(t_c), pow_deg) if pow_deg >= 0 else ()
         out: list[float] = []
-        for name, spec, source in entries:
+        for _name, spec, source, weights in entries:
             if source == _SPEC_CHEB:
                 y = y_cheb
             elif source == _SPEC_POW:
                 y = y_pow
             else:
                 y = self._scalar_y(spec, t_c)
-            weights = weights_cache.get(name)
-            if weights is None:
-                weights = self._scalar_weights(name)
-            if len(y) == len(weights):
-                total = math.sumprod(weights, y)
-            else:
-                total = math.sumprod(weights, y[: len(weights)])
+            total = math.sumprod(weights, y)
             out.append(math.exp(total) if spec.exp else total)
         return tuple(out)
 
@@ -411,7 +417,7 @@ class BoundModel:
     # -- 数组路径 -----------------------------------------------------------
 
     def _np_weights(self, name: str) -> Any:
-        np = _require_numpy()
+        np = require_numpy()
         cached = self._np_weights_cache.get(name)
         if cached is None:
             spec = self._model._specs[name]
@@ -423,7 +429,7 @@ class BoundModel:
 
     def _np_plan(self, names: tuple[str, ...]) -> Any:
         """按基函数分组并预堆叠物性权重矩阵，减少批量求值固定开销。"""
-        np = _require_numpy()
+        np = require_numpy()
         specs = self._model._specs
         groups: dict[tuple[int, float, float], tuple[_Spec, list[tuple[_Spec, str, int]]]] = {}
         for row_index, name in enumerate(names):
@@ -453,21 +459,18 @@ class BoundModel:
     def eval_props_many(self, names: tuple[str, ...], t_arr: Any) -> Any:
         if not isinstance(names, tuple):
             names = tuple(names)
-        np = _require_numpy()
+        np = require_numpy()
         plan = self._np_plan_cache.get(names)
         if plan is None:
             plan = self._np_plan(names)
         out = np.empty((len(names), t_arr.size), dtype=np.float64)
         for mode, spec0, max_deg, rows, weights, exp_flags in plan:
             if mode == _SPEC_POW:
-                basis = _pow_basis_np((t_arr + 50.0) / 175.0, max_deg)
+                basis = _pow_basis_np(_pow_arg(t_arr), max_deg)
             elif mode == _SPEC_RECIP:
-                cold = 1.0 / (spec0.t_min + 273.15)
-                hot = 1.0 / (spec0.t_max + 273.15)
-                y = 2.0 * (1.0 / (t_arr + 273.15) - hot) / (cold - hot) - 1.0
-                basis = _cheb_basis_np(y, max_deg)
+                basis = _cheb_basis_np(_recip_arg(t_arr, spec0), max_deg)
             else:
-                basis = _cheb_basis_np(2.0 * (t_arr + 50.0) / 175.0 - 1.0, max_deg)
+                basis = _cheb_basis_np(_cheb_arg(t_arr), max_deg)
             totals = weights @ basis[: max_deg + 1]
             if all(exp_flags):
                 np.exp(totals, out=totals)

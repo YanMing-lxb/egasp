@@ -357,7 +357,7 @@ def build_cli(compiler: str, output: Path) -> None:
         timeout=30,
         check=False,
     )
-    if table.returncode != 0 or "1064.73" not in table.stdout:
+    if table.returncode != 0 or f"{GOLDEN_VALUES['rho']:.2f}" not in table.stdout:
         raise RuntimeError(f"egasp.exe 表格输出自检未通过：rc={table.returncode}，stdout={table.stdout[:200]!r}")
 
 
@@ -441,7 +441,7 @@ def main() -> None:
         check=True,
     )
     subprocess.run([str(probe), str(output / "egasp_bridge.dll")], check=True, timeout=30)
-    ok("原始载荷：ABI 和私有 Python 路径正确，25 °C、乙二醇体积分数 50% 的密度为 1064.73 kg/m³。")
+    ok(f"原始载荷：ABI 和私有 Python 路径正确，25 °C、乙二醇体积分数 50% 的密度为 {GOLDEN_VALUES['rho']:.2f} kg/m³。")
     ok("异常输入：超范围温度返回预期错误，保留原输出值。")
     verify_failures(probe, output)
     ok(f"桥接载荷构建完成：{output}")

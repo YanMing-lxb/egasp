@@ -30,7 +30,7 @@ CASES: dict[str, tuple[float, ...]] = {
     "tp5": (0.0, 0.0445, 0.25, 0.5, 0.75, 0.9, 1.0),
     "sr1": (0.1, 0.3, 0.5, 0.7, 0.9),
 }
-NAMES_FIVE = ("rho", "cp", "k", "mu", "h")
+NAMES_FIVE = PROPERTY_NAMES[:5]
 TARGETS = {
     "scalar_props_us": 6.0,
     "array_props_n24_us": 30.0,

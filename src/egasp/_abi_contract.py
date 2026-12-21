@@ -1,291 +1,37 @@
-"""表格桥接 ABI 与物性元数据的唯一来源。
+"""表格桥接 ABI 渲染器与既有导入路径。
 
-所有跨 Python、VBA 与 C 探针共享的编号、状态码、物性别名、展示单位、
-换算系数和内置物性组都在这里定义一次；VBA 模块、C 头文件与查询面板
-预览数据均由本模块生成，其他位置不得再手写第二份映射。
+跨语言事实统一定义在 ``egasp._registry``；本模块只保留既有公开私有常量与
+生成 VBA、C 头文件、预览契约的纯渲染函数。
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from enum import IntEnum, StrEnum
 from typing import Final
 
-from egasp._properties import PROPERTY_NAMES, PROPERTY_UNITS
-
-ABI_VERSION: Final[str] = "1.1"
-
-
-def _version_code(text: str) -> int:
-    """人类可读版本转跨语言整数码：major * 100 + minor（1.1 -> 101）。"""
-    major, minor = (int(part) for part in text.split("."))
-    return major * 100 + minor
-
-
-# C/VBA 跨语言只比较整数码，避免浮点相等。
-ABI_VERSION_CODE: Final[int] = _version_code(ABI_VERSION)
-
-
-class BridgeStatus(IntEnum):
-    """表格桥接返回状态；数值进入 VBA 后映射为 Excel 错误。"""
-
-    SUCCESS = 1
-    INVALID_ARGUMENT = 2
-    OUT_OF_RANGE = 3
-    NOT_AVAILABLE = 4
-    INTERNAL_ERROR = 5
-
-
-class BasisCode(IntEnum):
-    """浓度基准编码。"""
-
-    VOLUME_FRACTION = 1
-    MASS_FRACTION = 2
-
-
-class TemperatureUnitCode(IntEnum):
-    """温度单位编码。"""
-
-    CELSIUS = 1
-    KELVIN = 2
-
-
-class PropertyKind(StrEnum):
-    """物性类别决定温度/相态处理方式。"""
-
-    THERMAL = "thermal"
-    PHASE = "phase"
-    FRACTION = "fraction"
-
-
-@dataclass(frozen=True)
-class Conversion:
-    """SI 到目标单位制的线性换算：``value * mul / div + add``。"""
-
-    mul: float = 1.0
-    div: float = 1.0
-    add: float = 0.0
-
-    def is_identity(self) -> bool:
-        return self.mul == 1.0 and self.div == 1.0 and self.add == 0.0
-
-    def apply(self, value: float) -> float:
-        return value * self.mul / self.div + self.add
-
-
-@dataclass(frozen=True)
-class PropertySpec:
-    """一项表格 ABI 物性的完整元数据。"""
-
-    prop_id: int
-    code: str
-    kind: PropertyKind
-    zh: str
-    en: str
-    aliases: tuple[str, ...]
-    si_unit: str
-    display_units: tuple[tuple[str, str], ...]
-    digits: tuple[tuple[str, int], ...]
-    conversions: tuple[tuple[str, Conversion], ...]
-    source: str = "property"
-    cli_format: str = ""
-
-    def unit(self, system: str) -> str:
-        return dict(self.display_units).get(system, self.si_unit)
-
-    def digits_for(self, system: str) -> int:
-        table = dict(self.digits)
-        return table.get(system, table["SI"])
-
-    def conversion(self, system: str) -> Conversion:
-        return dict(self.conversions).get(system, Conversion())
-
-
-@dataclass(frozen=True)
-class UnitSystemSpec:
-    """查询面板单位制条目（离线预览与 VBA 面板共用）。"""
-
-    code: str
-    zh: str
-    en: str
-    temp: str
-    fixed: bool
-
-
-# 编号顺序与核心库 PROPERTY_NAMES 及查询面板卡片顺序一致，ID = 下标 + 1：
-# 1-6 热物性（rho, cp, k, mu, h, s），7-8 相界，9-10 浓度换算。
-PROPERTY_SPECS: Final[tuple[PropertySpec, ...]] = (
-    PropertySpec(
-        1,
-        "rho",
-        PropertyKind.THERMAL,
-        "密度",
-        "Density",
-        ("density",),
-        PROPERTY_UNITS["rho"],
-        (("ENG", PROPERTY_UNITS["rho"]), ("IP", "lb/ft³")),
-        (("SI", 2), ("ENG", 2), ("IP", 2)),
-        (("IP", Conversion(mul=0.0624279606)),),
-        cli_format=".2f",
-    ),
-    PropertySpec(
-        2,
-        "cp",
-        PropertyKind.THERMAL,
-        "比热容",
-        "Specific heat",
-        ("specific_heat",),
-        PROPERTY_UNITS["cp"],
-        (("ENG", f"k{PROPERTY_UNITS['cp']}"), ("IP", "BTU/(lb·°F)")),
-        (("SI", 1), ("ENG", 3), ("IP", 4)),
-        (("ENG", Conversion(div=1000.0)), ("IP", Conversion(div=4186.8))),
-        cli_format=".2f",
-    ),
-    PropertySpec(
-        3,
-        "k",
-        PropertyKind.THERMAL,
-        "导热系数",
-        "Thermal cond.",
-        ("thermal_conductivity",),
-        PROPERTY_UNITS["k"],
-        (("ENG", PROPERTY_UNITS["k"]), ("IP", "BTU/(h·ft·°F)")),
-        (("SI", 4), ("ENG", 4), ("IP", 4)),
-        (("IP", Conversion(mul=0.5777893165)),),
-        cli_format=".4f",
-    ),
-    PropertySpec(
-        4,
-        "mu",
-        PropertyKind.THERMAL,
-        "动力粘度",
-        "Viscosity",
-        ("viscosity",),
-        PROPERTY_UNITS["mu"],
-        (("ENG", f"m{PROPERTY_UNITS['mu']}"), ("IP", "cP")),
-        (("SI", 6), ("ENG", 3), ("IP", 3)),
-        (("ENG", Conversion(mul=1000.0)), ("IP", Conversion(mul=1000.0))),
-        cli_format=".4e",
-    ),
-    PropertySpec(
-        5,
-        "h",
-        PropertyKind.THERMAL,
-        "比焓",
-        "Enthalpy",
-        ("enthalpy",),
-        PROPERTY_UNITS["h"],
-        (("ENG", f"k{PROPERTY_UNITS['h']}"), ("IP", "BTU/lb")),
-        (("SI", 0), ("ENG", 3), ("IP", 2)),
-        (("ENG", Conversion(div=1000.0)), ("IP", Conversion(div=2326.0))),
-        cli_format=".2f",
-    ),
-    PropertySpec(
-        6,
-        "s",
-        PropertyKind.THERMAL,
-        "熵值",
-        "Entropy",
-        ("entropy",),
-        PROPERTY_UNITS["s"],
-        (("ENG", f"k{PROPERTY_UNITS['s']}"), ("IP", "BTU/(lb·°F)")),
-        (("SI", 0), ("ENG", 3), ("IP", 2)),
-        (("ENG", Conversion(div=1000.0)), ("IP", Conversion(div=4186.8))),
-        cli_format=".2f",
-    ),
-    PropertySpec(
-        7,
-        "tf",
-        PropertyKind.PHASE,
-        "冰点",
-        "Freezing point",
-        ("freezing", "freezing_point"),
-        "°C / K",
-        (),
-        (("SI", 2), ("ENG", 2), ("IP", 2)),
-        (("IP", Conversion(mul=9.0, div=5.0, add=32.0)),),
-        "freezing_point",
-    ),
-    PropertySpec(
-        8,
-        "tb",
-        PropertyKind.PHASE,
-        "沸点",
-        "Boiling point",
-        ("boiling", "boiling_point"),
-        "°C / K",
-        (),
-        (("SI", 2), ("ENG", 2), ("IP", 2)),
-        (("IP", Conversion(mul=9.0, div=5.0, add=32.0)),),
-        "boiling_point",
-    ),
-    PropertySpec(
-        9,
-        "vf",
-        PropertyKind.FRACTION,
-        "体积分数",
-        "Volume fraction",
-        ("vol", "phi", "volume", "volume_fraction", "volume_concentration"),
-        "-",
-        (),
-        (("SI", 4), ("ENG", 4), ("IP", 4)),
-        (),
-        "volume_fraction",
-    ),
-    PropertySpec(
-        10,
-        "mf",
-        PropertyKind.FRACTION,
-        "质量分数",
-        "Mass fraction",
-        ("wm", "mass", "mass_fraction", "mass_concentration"),
-        "-",
-        (),
-        (("SI", 4), ("ENG", 4), ("IP", 4)),
-        (),
-        "mass_fraction",
-    ),
+from egasp._registry import (
+    ABI_VERSION,
+    CARD_GRID,
+    PROPERTY_NAMES,
+    PROPERTY_SPECS,
+    REGISTRY,
+    UNIT_SYSTEMS,
+    BasisCode,
+    BridgeStatus,
+    CardGridSpec,
+    ContractRegistry,
+    Conversion,
+    PropertyKind,
+    PropertySpec,
+    TemperatureUnitCode,
+    UnitSystemSpec,
 )
 
-if tuple(spec.code for spec in PROPERTY_SPECS if spec.kind is PropertyKind.THERMAL) != PROPERTY_NAMES:
-    raise RuntimeError("ABI 热物性编号顺序与 egasp._properties.PROPERTY_NAMES 不一致")
-if tuple(spec.prop_id for spec in PROPERTY_SPECS) != tuple(range(1, len(PROPERTY_SPECS) + 1)):
-    raise RuntimeError("ABI 物性编号必须从 1 连续递增")
-if tuple(spec.code for spec in PROPERTY_SPECS) != (*PROPERTY_NAMES, "tf", "tb", "vf", "mf"):
-    raise RuntimeError("ABI 物性代码顺序与核心物性顺序不一致")
-if not all(spec.cli_format for spec in PROPERTY_SPECS if spec.kind is PropertyKind.THERMAL):
-    raise RuntimeError("ABI 热物性缺少 CLI 展示格式")
-
-PROPERTY_BY_ID: Final[dict[int, PropertySpec]] = {spec.prop_id: spec for spec in PROPERTY_SPECS}
-PROPERTY_BY_CODE: Final[dict[str, PropertySpec]] = {spec.code: spec for spec in PROPERTY_SPECS}
-
-PROPERTY_ALIASES: Final[dict[str, str]] = {
-    alias: spec.code for spec in PROPERTY_SPECS for alias in (spec.code, *spec.aliases)
-}
-# 浓度基准别名由 vf/mf 两项 PropertySpec 派生；仅单字母简写 v/m 不能作为物性别名，单独登记。
-_BASIS_SHORT_ALIASES: Final[dict[str, tuple[str, ...]]] = {"vf": ("v",), "mf": ("m",)}
-BASIS_ALIASES: Final[dict[str, str]] = {
-    alias: spec.code
-    for spec in PROPERTY_SPECS
-    if spec.kind is PropertyKind.FRACTION
-    for alias in (spec.code, *spec.aliases, *_BASIS_SHORT_ALIASES[spec.code])
-}
-
-# 内置物性组代码串；键值同时兼容 VBA 的 #single 形式。
-GROUP_CODES: Final[dict[str, str]] = {
-    "single": PROPERTY_SPECS[0].code,
-    "thermal": ",".join(spec.code for spec in PROPERTY_SPECS if spec.kind is PropertyKind.THERMAL),
-    "phase": ",".join(spec.code for spec in PROPERTY_SPECS if spec.kind in (PropertyKind.PHASE, PropertyKind.FRACTION)),
-    "all": ",".join(spec.code for spec in PROPERTY_SPECS),
-}
-
-UNIT_SYSTEMS: Final[tuple[UnitSystemSpec, ...]] = (
-    UnitSystemSpec("SI", "SI (°C)", "SI (°C)", "C", False),
-    UnitSystemSpec("SI_K", "SI (K)", "SI (K)", "K", True),
-    UnitSystemSpec("STARCCM", "STAR-CCM+ (默认)", "STAR-CCM+ (Default)", "K", True),
-    UnitSystemSpec("ENG", "工程常用 (kJ, mPa·s)", "Engineering (kJ, mPa·s)", "C", False),
-    UnitSystemSpec("IP", "英制 (IP)", "Imperial (IP)", "F", True),
-)
+ABI_VERSION_CODE: Final[int] = REGISTRY.abi_version_code
+PROPERTY_BY_ID: Final[dict[int, PropertySpec]] = REGISTRY.property_by_id
+PROPERTY_BY_CODE: Final[dict[str, PropertySpec]] = REGISTRY.property_by_code
+PROPERTY_ALIASES: Final[dict[str, str]] = REGISTRY.property_aliases
+BASIS_ALIASES: Final[dict[str, str]] = REGISTRY.basis_aliases
+GROUP_CODES: Final[dict[str, str]] = REGISTRY.group_codes
 
 
 def _format_number(value: float) -> str:
@@ -306,7 +52,7 @@ def _vba_ascii(text: str) -> str:
 
 
 def _vba_string(text: str) -> str:
-    """把任意文本编码为纯 ASCII 的 VBA 字符串表达式（中文用 ChrW$ 拼接）。"""
+    """把任意文本编码为纯 ASCII 的 VBA 字符串表达式（中文用 EGASP_W 拼接）。"""
     if not text:
         return '""'
     parts: list[str] = []
@@ -318,13 +64,13 @@ def _vba_string(text: str) -> str:
             if buffer:
                 parts.append(_vba_ascii(buffer))
                 buffer = ""
-            parts.append(f"W(&H{ord(char):04X})")
+            parts.append(f"EGASP_W(&H{ord(char):04X})")
     if buffer:
         parts.append(_vba_ascii(buffer))
     return " & ".join(parts)
 
 
-def _vba_assignment(name: str, text: str, indent: str = "            ") -> str:
+def _vba_assignment(name: str, text: str, indent: str = "") -> str:
     return f"{indent}{name} = {_vba_string(text)}"
 
 
@@ -339,9 +85,14 @@ def _vba_conversion_expr(conversion: Conversion) -> str:
     )
 
 
-def _group_by_expression(system: str, *, include_phase: bool = False) -> tuple[tuple[str, tuple[str, ...]], ...]:
+def _group_by_expression(
+    system: str,
+    *,
+    include_phase: bool = False,
+    specs: tuple[PropertySpec, ...] = PROPERTY_SPECS,
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
     grouped: dict[str, list[str]] = {}
-    for spec in PROPERTY_SPECS:
+    for spec in specs:
         if spec.kind is not PropertyKind.THERMAL and not (include_phase and spec.kind is PropertyKind.PHASE):
             continue
         conversion = spec.conversion(system)
@@ -351,79 +102,95 @@ def _group_by_expression(system: str, *, include_phase: bool = False) -> tuple[t
     return tuple((expression, tuple(codes)) for expression, codes in grouped.items())
 
 
-def _wrapper_tokens() -> tuple[str, ...]:
+def _wrapper_tokens(specs: tuple[PropertySpec, ...] = PROPERTY_SPECS) -> tuple[str, ...]:
+    """按注册表顺序派生公式包装 token：相界优先，其后按物性声明顺序与 ENG/IP 展开。"""
     tokens: list[str] = []
-    for spec in PROPERTY_SPECS:
+
+    def add(token: str) -> None:
+        if token not in tokens:
+            tokens.append(token)
+
+    for spec in specs:
+        if spec.kind is PropertyKind.PHASE:
+            conversion = spec.conversion("IP")
+            if not conversion.is_identity():
+                add(conversion_expression(conversion))
+    for spec in specs:
+        if spec.kind is not PropertyKind.THERMAL:
+            continue
         for system in ("ENG", "IP"):
             conversion = spec.conversion(system)
-            if spec.kind is PropertyKind.THERMAL and not conversion.is_identity():
-                token = conversion_expression(conversion)
-                if token not in tokens:
-                    tokens.append(token)
-    phase_token = next(
-        conversion_expression(spec.conversion("IP")) for spec in PROPERTY_SPECS if spec.kind is PropertyKind.PHASE
-    )
-    if phase_token not in tokens:
-        tokens.insert(0, phase_token)
-
-    def sort_key(token: str) -> tuple[int, int]:
-        order = ("*9/5+32", "*0.0624279606", "*0.5777893165", "/4186.8", "/2326", "*1000", "/1000")
-        return (order.index(token) if token in order else len(order), len(token))
-
-    return tuple(sorted(tokens, key=sort_key))
+            if not conversion.is_identity():
+                add(conversion_expression(conversion))
+    return tuple(tokens)
 
 
-def render_vba_module() -> str:
+def render_vba_module(registry: ContractRegistry = REGISTRY) -> str:
     """生成纯 ASCII 的 VBA 契约模块（构建时注入 .xlam）。"""
+    specs = registry.properties
+    by_code = registry.property_by_code
+    unit_systems = registry.unit_systems
+    property_aliases = registry.property_aliases
+    basis_aliases = registry.basis_aliases
+    group_codes = registry.group_codes
+    grid = registry.card_grid
     lines: list[str] = [
         "Option Explicit",
         "Option Private Module",
         "",
-        "' Generated from egasp._abi_contract.py; do not edit by hand.",
-        f"Public Const EGASP_ABI_VERSION_CODE As Long = {ABI_VERSION_CODE}",
-        f"Public Const EGASP_PROPERTY_COUNT As Long = {len(PROPERTY_SPECS)}",
-        f"Public Const EGASP_UNIT_SYSTEM_COUNT As Long = {len(UNIT_SYSTEMS)}",
+        "' Generated from egasp._registry; do not edit by hand.",
+        f"Public Const EGASP_ABI_VERSION_CODE As Long = {registry.abi_version_code}",
+        f"Public Const EGASP_PROPERTY_COUNT As Long = {len(specs)}",
+        f"Public Const EGASP_UNIT_SYSTEM_COUNT As Long = {len(unit_systems)}",
+        f"Public Const EGASP_CARD_COLUMNS As Long = {grid.columns}",
+        f"Public Const EGASP_CARD_ROWS As Long = {registry.card_rows}",
+        f"Public Const EGASP_CARD_GAP As Single = {grid.gap}",
+        f"Public Const EGASP_CARD_PADDING As Single = {grid.padding}",
+        f"Public Const EGASP_CARD_LEFT As Single = {grid.left}",
+        f"Public Const EGASP_CARD_CHECK_INSET As Single = {grid.check_inset}",
+        f"Public Const EGASP_CARD_TEXT_INSET As Single = {grid.text_inset}",
+        f"Public Const EGASP_CARD_TEXT_PAD As Single = {grid.gap}",
     ]
-    for status in BridgeStatus:
-        lines.append(f"Public Const EGASP_STATUS_{status.name} As Long = {status.value}")
-    for basis_name, basis in (("VF", BasisCode.VOLUME_FRACTION), ("MF", BasisCode.MASS_FRACTION)):
-        lines.append(f"Public Const EGASP_BASIS_{basis_name} As Long = {basis.value}")
+    for status_name, status_value in registry.statuses:
+        lines.append(f"Public Const EGASP_STATUS_{status_name} As Long = {status_value}")
+    for basis_name, basis_value in registry.bases:
+        lines.append(f"Public Const EGASP_BASIS_{basis_name} As Long = {basis_value}")
     lines.append('Public Const EGASP_BASIS_CODE_VF As String = "vf"')
     lines.append('Public Const EGASP_BASIS_CODE_MF As String = "mf"')
-    for unit_name, unit in (("C", TemperatureUnitCode.CELSIUS), ("K", TemperatureUnitCode.KELVIN)):
-        lines.append(f"Public Const EGASP_UNIT_{unit_name} As Long = {unit.value}")
+    for unit_name, unit_value in registry.temperature_units:
+        lines.append(f"Public Const EGASP_UNIT_{unit_name} As Long = {unit_value}")
     lines += [
         "",
-        "Private Function W(ByVal code As Long) As String",
-        "    W = ChrW$(code)",
+        "Public Function EGASP_W(ByVal code As Long) As String",
+        "    EGASP_W = ChrW$(code)",
         "End Function",
         "",
         "Public Function EGASP_UnitSystemCode(ByVal text As String) As String",
         "    Select Case UCase$(Trim$(text))",
     ]
-    for unit in UNIT_SYSTEMS:
-        if unit.code == UNIT_SYSTEMS[0].code:
+    for unit in unit_systems:
+        if unit.code == unit_systems[0].code:
             continue
         lines.append(f'        Case "{unit.code}": EGASP_UnitSystemCode = "{unit.code}"')
     lines += [
-        f'        Case Else: EGASP_UnitSystemCode = "{UNIT_SYSTEMS[0].code}"',
+        f'        Case Else: EGASP_UnitSystemCode = "{unit_systems[0].code}"',
         "    End Select",
         "End Function",
         "",
         "Public Function EGASP_UnitSystemCodeByIndex(ByVal index As Long) As String",
         "    Select Case index",
     ]
-    for index, unit in enumerate(UNIT_SYSTEMS):
+    for index, unit in enumerate(unit_systems):
         lines.append(f'        Case {index}: EGASP_UnitSystemCodeByIndex = "{unit.code}"')
     lines += [
-        f'        Case Else: EGASP_UnitSystemCodeByIndex = "{UNIT_SYSTEMS[0].code}"',
+        f'        Case Else: EGASP_UnitSystemCodeByIndex = "{unit_systems[0].code}"',
         "    End Select",
         "End Function",
         "",
         "Public Function EGASP_UnitSystemIndex(ByVal text As String) As Long",
         "    Select Case EGASP_UnitSystemCode(text)",
     ]
-    for index, unit in enumerate(UNIT_SYSTEMS):
+    for index, unit in enumerate(unit_systems):
         lines.append(f'        Case "{unit.code}": EGASP_UnitSystemIndex = {index}')
     lines += [
         "    End Select",
@@ -432,8 +199,8 @@ def render_vba_module() -> str:
         "Public Function EGASP_UnitSystemNameZh(ByVal text As String) As String",
         "    Select Case EGASP_UnitSystemCode(text)",
     ]
-    for unit in UNIT_SYSTEMS:
-        lines.append(f'        Case "{unit.code}": ' + _vba_assignment("EGASP_UnitSystemNameZh", unit.zh, "").lstrip())
+    for unit in unit_systems:
+        lines.append(f'        Case "{unit.code}": ' + _vba_assignment("EGASP_UnitSystemNameZh", unit.zh))
     lines += [
         "    End Select",
         "End Function",
@@ -441,8 +208,8 @@ def render_vba_module() -> str:
         "Public Function EGASP_UnitSystemNameEn(ByVal text As String) As String",
         "    Select Case EGASP_UnitSystemCode(text)",
     ]
-    for unit in UNIT_SYSTEMS:
-        lines.append(f'        Case "{unit.code}": ' + _vba_assignment("EGASP_UnitSystemNameEn", unit.en, "").lstrip())
+    for unit in unit_systems:
+        lines.append(f'        Case "{unit.code}": ' + _vba_assignment("EGASP_UnitSystemNameEn", unit.en))
     lines += [
         "    End Select",
         "End Function",
@@ -450,7 +217,7 @@ def render_vba_module() -> str:
         "Public Function EGASP_UnitSystemTemp(ByVal text As String) As String",
         "    Select Case EGASP_UnitSystemCode(text)",
     ]
-    for unit in UNIT_SYSTEMS:
+    for unit in unit_systems:
         lines.append(f'        Case "{unit.code}": EGASP_UnitSystemTemp = "{unit.temp}"')
     lines += [
         "    End Select",
@@ -459,7 +226,7 @@ def render_vba_module() -> str:
         "Public Function EGASP_UnitSystemTempFixed(ByVal text As String) As Boolean",
         "    Select Case EGASP_UnitSystemCode(text)",
     ]
-    fixed_codes = ", ".join(f'"{unit.code}"' for unit in UNIT_SYSTEMS if unit.fixed)
+    fixed_codes = ", ".join(f'"{unit.code}"' for unit in unit_systems if unit.fixed)
     lines += [
         f"        Case {fixed_codes}: EGASP_UnitSystemTempFixed = True",
         "    End Select",
@@ -468,7 +235,7 @@ def render_vba_module() -> str:
         "Public Function EGASP_PropertyCode(ByVal index As Long) As String",
         "    Select Case index",
     ]
-    for index, spec in enumerate(PROPERTY_SPECS):
+    for index, spec in enumerate(specs):
         lines.append(f'        Case {index}: EGASP_PropertyCode = "{spec.code}"')
     lines += [
         '        Case Else: EGASP_PropertyCode = ""',
@@ -478,7 +245,7 @@ def render_vba_module() -> str:
         "Public Function EGASP_PropertyIndex(ByVal code As String) As Long",
         "    Select Case LCase$(Trim$(code))",
     ]
-    for index, spec in enumerate(PROPERTY_SPECS):
+    for index, spec in enumerate(specs):
         lines.append(f'        Case "{spec.code}": EGASP_PropertyIndex = {index}')
     lines += [
         "        Case Else: EGASP_PropertyIndex = -1",
@@ -495,7 +262,7 @@ def render_vba_module() -> str:
         "    Select Case LCase$(Trim$(code))",
     ]
     for kind in PropertyKind:
-        codes = ", ".join(f'"{spec.code}"' for spec in PROPERTY_SPECS if spec.kind is kind)
+        codes = ", ".join(f'"{spec.code}"' for spec in specs if spec.kind is kind)
         lines.append(f'        Case {codes}: EGASP_PropertyKind = "{kind.value}"')
     lines += [
         '        Case Else: EGASP_PropertyKind = ""',
@@ -505,8 +272,8 @@ def render_vba_module() -> str:
         "Public Function EGASP_PropertyNameZh(ByVal code As String) As String",
         "    Select Case LCase$(Trim$(code))",
     ]
-    for spec in PROPERTY_SPECS:
-        lines.append(f'        Case "{spec.code}": ' + _vba_assignment("EGASP_PropertyNameZh", spec.zh, "").lstrip())
+    for spec in specs:
+        lines.append(f'        Case "{spec.code}": ' + _vba_assignment("EGASP_PropertyNameZh", spec.zh))
     lines += [
         '        Case Else: EGASP_PropertyNameZh = ""',
         "    End Select",
@@ -515,8 +282,8 @@ def render_vba_module() -> str:
         "Public Function EGASP_PropertyNameEn(ByVal code As String) As String",
         "    Select Case LCase$(Trim$(code))",
     ]
-    for spec in PROPERTY_SPECS:
-        lines.append(f'        Case "{spec.code}": ' + _vba_assignment("EGASP_PropertyNameEn", spec.en, "").lstrip())
+    for spec in specs:
+        lines.append(f'        Case "{spec.code}": ' + _vba_assignment("EGASP_PropertyNameEn", spec.en))
     lines += [
         '        Case Else: EGASP_PropertyNameEn = ""',
         "    End Select",
@@ -525,10 +292,8 @@ def render_vba_module() -> str:
         "Public Function EGASP_PropertySiUnit(ByVal code As String) As String",
         "    Select Case LCase$(Trim$(code))",
     ]
-    for spec in PROPERTY_SPECS:
-        lines.append(
-            f'        Case "{spec.code}": ' + _vba_assignment("EGASP_PropertySiUnit", spec.si_unit, "").lstrip()
-        )
+    for spec in specs:
+        lines.append(f'        Case "{spec.code}": ' + _vba_assignment("EGASP_PropertySiUnit", spec.si_unit))
     lines += [
         '        Case Else: EGASP_PropertySiUnit = ""',
         "    End Select",
@@ -540,7 +305,7 @@ def render_vba_module() -> str:
         '    If Left$(value, 1) = "=" Then value = Trim$(Mid$(value, 2))',
         "    Select Case LCase$(value)",
     ]
-    for alias, code in sorted(PROPERTY_ALIASES.items()):
+    for alias, code in sorted(property_aliases.items()):
         lines.append(f'        Case "{alias}": EGASP_CanonicalProperty = "{code}"')
     lines += [
         '        Case Else: EGASP_CanonicalProperty = ""',
@@ -553,7 +318,7 @@ def render_vba_module() -> str:
         '    If Left$(value, 1) = "=" Then value = Trim$(Mid$(value, 2))',
         "    Select Case LCase$(value)",
     ]
-    for alias, code in sorted(BASIS_ALIASES.items()):
+    for alias, code in sorted(basis_aliases.items()):
         lines.append(f'        Case "{alias}": EGASP_CanonicalBasis = "{code}"')
     lines += [
         '        Case Else: EGASP_CanonicalBasis = ""',
@@ -563,7 +328,7 @@ def render_vba_module() -> str:
         "Public Function EGASP_GroupCodes(ByVal key As String) As String",
         "    Select Case LCase$(Trim$(key))",
     ]
-    for key, codes in GROUP_CODES.items():
+    for key, codes in group_codes.items():
         lines.append(f'        Case "#{key}", "{key}": EGASP_GroupCodes = "{codes}"')
     lines += [
         '        Case Else: EGASP_GroupCodes = ""',
@@ -594,22 +359,21 @@ def render_vba_module() -> str:
         "        Case Else",
         "            Select Case system",
     ]
-    thermal_specs = [spec for spec in PROPERTY_SPECS if spec.kind is PropertyKind.THERMAL]
+    thermal_specs = [spec for spec in specs if spec.kind is PropertyKind.THERMAL]
     for system in ("ENG", "IP"):
         lines.append(f'                Case "{system}"')
         lines.append("                    Select Case key")
         for spec in thermal_specs:
             lines.append(
                 f'                        Case "{spec.code}": '
-                + _vba_assignment("EGASP_DisplayUnit", spec.unit(system), "").lstrip()
+                + _vba_assignment("EGASP_DisplayUnit", spec.unit(system))
             )
         lines.append('                        Case Else: EGASP_DisplayUnit = ""')
         lines.append("                    End Select")
     lines += ["                Case Else", "                    Select Case key"]
     for spec in thermal_specs:
         lines.append(
-            f'                        Case "{spec.code}": '
-            + _vba_assignment("EGASP_DisplayUnit", spec.si_unit, "").lstrip()
+            f'                        Case "{spec.code}": ' + _vba_assignment("EGASP_DisplayUnit", spec.si_unit)
         )
     lines += [
         '                        Case Else: EGASP_DisplayUnit = ""',
@@ -625,7 +389,7 @@ def render_vba_module() -> str:
         "    system = UCase$(Trim$(unitSystem))",
         "    Select Case key",
     ]
-    for spec in PROPERTY_SPECS:
+    for spec in specs:
         table = dict(spec.digits)
         if len(set(table.values())) == 1:
             lines.append(f'        Case "{spec.code}": EGASP_DisplayDigits = {table["SI"]}')
@@ -654,9 +418,9 @@ def render_vba_module() -> str:
     for system in ("ENG", "IP"):
         lines.append(f'        Case "{system}"')
         lines.append("            Select Case key")
-        for _expression, codes in _group_by_expression(system, include_phase=True):
+        for _expression, codes in _group_by_expression(system, include_phase=True, specs=specs):
             case_list = ", ".join(f'"{code}"' for code in codes)
-            spec = PROPERTY_BY_CODE[codes[0]]
+            spec = by_code[codes[0]]
             expr = _vba_conversion_expr(spec.conversion(system))
             lines.append(f"                Case {case_list}: EGASP_ConvertFromSI = {expr}")
         lines.append("            End Select")
@@ -674,7 +438,7 @@ def render_vba_module() -> str:
     for system in ("ENG", "IP"):
         lines.append(f'        Case "{system}"')
         lines.append("            Select Case key")
-        for expression, codes in _group_by_expression(system):
+        for expression, codes in _group_by_expression(system, specs=specs):
             case_list = ", ".join(f'"{code}"' for code in codes)
             lines.append(f'                Case {case_list}: EGASP_FormulaWrapper = "{expression}"')
         lines.append("            End Select")
@@ -688,7 +452,7 @@ def render_vba_module() -> str:
         "Public Function EGASP_WrapperTokens() As Variant",
         "    EGASP_WrapperTokens = Array(",
     ]
-    tokens = _wrapper_tokens()
+    tokens = _wrapper_tokens(specs)
     lines.append("        " + ", ".join(f'"{token}"' for token in tokens))
     lines += [
         "    )",
@@ -699,7 +463,7 @@ def render_vba_module() -> str:
     ]
     eng_tokens: set[str] = set()
     ip_tokens: set[str] = set()
-    for spec in PROPERTY_SPECS:
+    for spec in specs:
         if spec.kind is not PropertyKind.THERMAL:
             continue
         eng = spec.conversion("ENG")
@@ -708,7 +472,7 @@ def render_vba_module() -> str:
             eng_tokens.add(conversion_expression(eng))
         if not ip.is_identity():
             ip_tokens.add(conversion_expression(ip))
-    ip_tokens.add(conversion_expression(PROPERTY_BY_CODE["tf"].conversion("IP")))
+    ip_tokens.add(conversion_expression(by_code["tf"].conversion("IP")))
     ip_only = [token for token in tokens if token in ip_tokens and token not in eng_tokens]
     if ip_only:
         lines.append("        Case " + ", ".join(f'"{token}"' for token in ip_only))
@@ -733,23 +497,51 @@ def render_vba_module() -> str:
     return "\n".join(lines)
 
 
-def render_c_header(golden: dict[str, float] | None = None) -> str:
+def render_vba_text_module(registry: ContractRegistry = REGISTRY) -> str:
+    """生成纯 ASCII 的 VBA 面板文案模块（构建时注入 .xlam）。"""
+    lines: list[str] = [
+        "Option Explicit",
+        "Option Private Module",
+        "",
+        "' Generated from egasp._panel_text.py; do not edit by hand.",
+    ]
+    for suffix, index in (("Zh", 0), ("En", 1)):
+        function = f"EGASP_Text{suffix}"
+        lines += [
+            "",
+            f"Public Function {function}(ByVal key As String) As String",
+            "    Select Case key",
+        ]
+        for key, pair in registry.panel_text:
+            lines.append(f'        Case "{key}": ' + _vba_assignment(function, pair[index]))
+        lines += [
+            f"        Case Else: {function} = key",
+            "    End Select",
+            "End Function",
+        ]
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_c_header(golden: dict[str, float] | None = None, registry: ContractRegistry = REGISTRY) -> str:
     """生成 C 探针使用的 ABI 常量头文件。"""
     lines = [
         "#ifndef EGASP_ABI_CONTRACT_H",
         "#define EGASP_ABI_CONTRACT_H",
         "",
-        f"#define EGASP_ABI_VERSION_CODE {ABI_VERSION_CODE}",
-        f"#define EGASP_PROPERTY_COUNT {len(PROPERTY_SPECS)}",
+        f"#define EGASP_ABI_VERSION_CODE {registry.abi_version_code}",
+        f"#define EGASP_PROPERTY_COUNT {len(registry.properties)}",
     ]
-    for spec in PROPERTY_SPECS:
+    for spec in registry.properties:
         lines.append(f"#define EGASP_PROP_{spec.code.upper()} {spec.prop_id}")
-    for basis_name, basis in (("VF", BasisCode.VOLUME_FRACTION), ("MF", BasisCode.MASS_FRACTION)):
-        lines.append(f"#define EGASP_BASIS_{basis_name} {basis.value}")
-    for unit_name, unit in (("C", TemperatureUnitCode.CELSIUS), ("K", TemperatureUnitCode.KELVIN)):
-        lines.append(f"#define EGASP_UNIT_{unit_name} {unit.value}")
-    for status in BridgeStatus:
-        lines.append(f"#define EGASP_STATUS_{status.name} {status.value}")
+    for basis_name, basis_value in registry.bases:
+        short = "VF" if basis_name == "VOLUME_FRACTION" else "MF"
+        lines.append(f"#define EGASP_BASIS_{short} {basis_value}")
+    for unit_name, unit_value in registry.temperature_units:
+        short = "C" if unit_name == "CELSIUS" else "K"
+        lines.append(f"#define EGASP_UNIT_{short} {unit_value}")
+    for status_name, status_value in registry.statuses:
+        lines.append(f"#define EGASP_STATUS_{status_name} {status_value}")
     if golden:
         lines.append("")
         for key, value in golden.items():
@@ -758,10 +550,10 @@ def render_c_header(golden: dict[str, float] | None = None) -> str:
     return "\n".join(lines)
 
 
-def preview_contract() -> dict[str, object]:
+def preview_contract(registry: ContractRegistry = REGISTRY) -> dict[str, object]:
     """生成查询面板离线预览使用的只读元数据。"""
     properties: dict[str, object] = {}
-    for spec in PROPERTY_SPECS:
+    for spec in registry.properties:
         properties[spec.code] = {
             "id": spec.prop_id,
             "kind": spec.kind.value,
@@ -781,17 +573,30 @@ def preview_contract() -> dict[str, object]:
                 if not (conversion := spec.conversion(system)).is_identity()
             },
         }
+    grid = registry.card_grid
     return {
-        "abiVersion": ABI_VERSION,
-        "abiVersionCode": ABI_VERSION_CODE,
-        "codes": [spec.code for spec in PROPERTY_SPECS],
+        "abiVersion": registry.abi_version,
+        "abiVersionCode": registry.abi_version_code,
+        "codes": [spec.code for spec in registry.properties],
         "properties": properties,
-        "propertyAliases": dict(PROPERTY_ALIASES),
-        "basisAliases": dict(BASIS_ALIASES),
-        "groups": dict(GROUP_CODES),
+        "propertyAliases": registry.property_aliases,
+        "basisAliases": registry.basis_aliases,
+        "groups": registry.group_codes,
+        "layout": {
+            "columns": grid.columns,
+            "rows": registry.card_rows,
+            "padding": grid.padding,
+            "gap": grid.gap,
+            "left": grid.left,
+            "top": grid.top,
+            "rowPitch": grid.row_pitch,
+            "cardHeight": grid.card_height,
+            "checkInset": grid.check_inset,
+            "textInset": grid.text_inset,
+        },
         "unitSystems": [
             {"code": unit.code, "zh": unit.zh, "en": unit.en, "temp": unit.temp, "fixed": unit.fixed}
-            for unit in UNIT_SYSTEMS
+            for unit in registry.unit_systems
         ],
     }
 
@@ -802,18 +607,24 @@ __all__ = [
     "BASIS_ALIASES",
     "BasisCode",
     "BridgeStatus",
+    "CARD_GRID",
+    "CardGridSpec",
+    "ContractRegistry",
     "Conversion",
     "GROUP_CODES",
     "PROPERTY_ALIASES",
     "PROPERTY_BY_CODE",
     "PROPERTY_BY_ID",
+    "PROPERTY_NAMES",
     "PROPERTY_SPECS",
     "PropertyKind",
     "PropertySpec",
+    "REGISTRY",
     "TemperatureUnitCode",
     "UNIT_SYSTEMS",
     "UnitSystemSpec",
     "preview_contract",
     "render_c_header",
     "render_vba_module",
+    "render_vba_text_module",
 ]

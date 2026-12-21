@@ -71,3 +71,26 @@ def test_reference_state_temperature_is_finite_and_monotonic(dataset: str) -> No
     assert all(math.isfinite(getattr(state, name)) for name in PROPERTY_NAMES)
     assert state.h < mix.state(T=25.1).h
     assert state.s < mix.state(T=25.1).s
+
+
+def test_temperature_basis_mapping_uses_shared_constants() -> None:
+    from egasp._model import _T_LO, _T_SPAN, _cheb_arg, _pow_arg
+
+    assert (_T_LO, _T_SPAN) == (-50.0, 175.0)
+    assert _cheb_arg(_T_LO) == -1.0
+    assert _cheb_arg(_T_LO + _T_SPAN) == 1.0
+    assert _pow_arg(_T_LO) == 0.0
+    assert _pow_arg(_T_LO + _T_SPAN) == 1.0
+
+
+@pytest.mark.parametrize("dataset", ["tp5", "sr1"])
+def test_mixed_basis_plan_matches_individual_property_evaluations(dataset: str) -> None:
+    mix = Mixture(0.5, dataset=dataset)
+    lo, hi = mix.valid_range
+    for temp in (lo + 0.5, 10.0, 25.0, hi - 0.5):
+        state = mix.state(T=temp)
+        for name in PROPERTY_NAMES:
+            assert getattr(state, name) == pytest.approx(mix.property(name, temp), rel=1e-13, abs=1e-12)
+        array_rows = mix.properties(temp)
+        for row, name in enumerate(PROPERTY_NAMES):
+            assert float(array_rows[row]) == pytest.approx(mix.property(name, temp), rel=1e-13, abs=1e-12)

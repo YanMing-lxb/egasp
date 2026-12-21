@@ -19,7 +19,7 @@ from shared.config import __version__  # noqa: E402
 from shared.python_runtime import PYTHON_DLL  # noqa: E402
 from shared.utils import ok, step  # noqa: E402
 
-from egasp._abi_contract import PROPERTY_SPECS, render_vba_module  # noqa: E402
+from egasp._abi_contract import PROPERTY_SPECS, render_vba_module, render_vba_text_module  # noqa: E402
 
 ADDIN_SOURCE = ROOT / "addin"
 HELP_SOURCE = ROOT / "docs/EGASP-Spreadsheet-Help.html"
@@ -37,6 +37,7 @@ DCTERMS_NS = "http://purl.org/dc/terms/"
 
 HELPERS_MODULE = "EGASP_QueryHelpers"
 CONTRACT_MODULE = "EGASP_Contract"
+TEXT_MODULE = "EGASP_PanelText"
 FORM_NAME = "frmEGASPQuery"
 FORM_WIDTH = 480
 FORM_HEIGHT = 520
@@ -580,6 +581,12 @@ def check_query_panel(workbook) -> None:
     for symbol in ("EGASP_ABI_VERSION_CODE", "EGASP_PropertyCode", "EGASP_CanonicalProperty"):
         if symbol not in contract:
             raise ValueError(f"自检未通过：EGASP_Contract 缺少 {symbol}")
+    text_module = workbook.get_module(TEXT_MODULE)
+    if "Option Private Module" not in text_module:
+        raise ValueError("自检未通过：EGASP_PanelText 缺少 Option Private Module")
+    for symbol in ("EGASP_TextZh", "EGASP_TextEn"):
+        if symbol not in text_module:
+            raise ValueError(f"自检未通过：EGASP_PanelText 缺少 {symbol}")
     helpers = workbook.get_module(HELPERS_MODULE)
     if "Option Private Module" not in helpers:
         raise ValueError("自检未通过：EGASP_QueryHelpers 缺少 Option Private Module")
@@ -601,6 +608,9 @@ def check_query_panel(workbook) -> None:
         raise ValueError("自检未通过：窗体代码未写入初始化事件")
     if "ForTest" in code or "SelfTest" in code:
         raise ValueError("自检未通过：窗体代码不应包含测试钩子")
+    for dead in ("AuditContainer", "AuditTextFit", "AuditFonts"):
+        if dead in code:
+            raise ValueError(f"自检未通过：窗体代码不应包含运行期自检 {dead}")
     for symbol in (
         "InsertBatch",
         "ApplyTheme",
@@ -656,6 +666,7 @@ def build_xlam(output: Path) -> None:
             native_source = native_source.replace("__EGASP_PYTHON_DLL__", PYTHON_DLL)
             workbook.set_module("EGASP_Native", native_source)
             workbook.vba_project().add_module(CONTRACT_MODULE, render_vba_module())
+            workbook.vba_project().add_module(TEXT_MODULE, render_vba_text_module())
             workbook.vba_project().add_module(
                 HELPERS_MODULE, (ADDIN_SOURCE / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")
             )

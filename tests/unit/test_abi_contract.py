@@ -131,6 +131,55 @@ def test_consumers_no_longer_hand_write_abi_numbers() -> None:
     assert 'canonicalProperty(code) === "tf"' not in preview
 
 
+def _decode_vba_string(expr: str) -> str:
+    parts: list[str] = []
+    for match in re.finditer(r'"((?:[^"]|"")*)"|W\(&H([0-9A-Fa-f]+)\)', expr):
+        if match.group(1) is not None:
+            parts.append(match.group(1).replace('""', '"'))
+        else:
+            parts.append(chr(int(match.group(2), 16)))
+    return "".join(parts)
+
+
+def test_generated_vba_text_matches_panel_text_source() -> None:
+    from egasp._panel_text import PANEL_TEXT, panel_text_by_language
+
+    vba = contract.render_vba_text_module()
+    assert vba.isascii()
+    assert all(len(line) < 1024 for line in vba.splitlines())
+    assert "Option Private Module" in vba
+    expected = panel_text_by_language()
+    assert list(expected["zh"]) == list(PANEL_TEXT) == list(expected["en"])
+    for suffix, language in (("Zh", "zh"), ("En", "en")):
+        function = f"EGASP_Text{suffix}"
+        parsed = {
+            match.group(1): _decode_vba_string(match.group(2))
+            for match in re.finditer(rf'^\s*Case "([^"]+)": {function} = (.+)$', vba, re.M)
+        }
+        assert parsed == expected[language]
+        assert f"Case Else: {function} = key" in vba
+    # 关键中文文案仍以 ChrW$ 编码，源码保持纯 ASCII。
+    assert 'Case "title": EGASP_TextZh = "EGASP " & EGASP_W(&H7269)' in vba
+    assert 'Case "title": EGASP_TextEn = "EGASP Property Query"' in vba
+
+
+def test_panel_text_has_single_source() -> None:
+    form = (ROOT / "addin" / "frmEGASPQuery.bas").read_text(encoding="ascii")
+    helpers = (ROOT / "addin" / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")
+    preview = (ROOT / "tools" / "build" / "preview_query_panel.py").read_text(encoding="utf-8")
+    assert "Private Function Zh(" not in form
+    assert "Private Function En(" not in form
+    assert "EGASP_TextZh(key)" in form and "EGASP_TextEn(key)" in form
+    assert not re.search(r"(?<!EGASP_Text)(?<![A-Za-z0-9_])Zh\(", form)
+    assert not re.search(r"(?<!EGASP_Text)(?<![A-Za-z0-9_])En\(", form)
+    assert 'EGASP_TextZh("group_all")' in form and 'EGASP_TextEn("group_all")' in form
+    assert "PanelText = EGASP_TextZh(key)" in helpers
+    assert "ChrW$" not in helpers
+    assert "const L = __TEXT__;" in preview
+    assert 'title: "EGASP 物性查询"' not in preview
+    assert "panel_text_by_language" in preview
+
+
 def test_preview_contract_exposes_single_registry() -> None:
     payload = contract.preview_contract()
     assert payload["abiVersion"] == "1.1"

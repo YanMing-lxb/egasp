@@ -13,10 +13,7 @@ CONC_MIN: Final[float] = 0.0
 CONC_MAX: Final[float] = 1.0
 FRACTION_EPS: Final[float] = 1e-12
 
-_FRACTION_TYPES: Final[dict[str, str]] = {
-    "volume": "volume",
-    "mass": "mass",
-}
+_FRACTION_TYPES: Final[frozenset[str]] = frozenset({"volume", "mass"})
 _TEMPERATURE_UNIT_MAP: Final[dict[str, str]] = {
     "c": "C",
     "celsius": "C",
@@ -38,7 +35,7 @@ def normalize_fraction_type(fraction_type: str) -> str:
             f"无效浓度类型 {fraction_type!r}，支持的值: volume/mass",
             value=fraction_type,
         )
-    return _FRACTION_TYPES[key]
+    return key
 
 
 def normalize_property_name(name: str) -> str:

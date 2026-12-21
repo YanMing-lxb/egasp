@@ -12,8 +12,8 @@ import math
 import sys
 from typing import Any
 
-from egasp._abi_contract import PROPERTY_BY_CODE
-from egasp._properties import PROPERTY_NAMES, PROPERTY_UNITS, PhaseStatus
+from egasp._abi_contract import REGISTRY, ContractRegistry, PropertyKind
+from egasp._properties import PROPERTY_NAMES, PhaseStatus
 from egasp.exceptions import EGASPError, InvalidInputError, PropertyOutOfRangeError
 from egasp.mixture import Mixture
 from egasp.validate import (
@@ -91,7 +91,7 @@ def _logger() -> Any:
 # ---------------------------------------------------------------------------
 
 
-_DISPLAY: dict[str, tuple[str, str]] = {
+_BASE_DISPLAY: dict[str, tuple[str, str]] = {
     "mass": ("质量浓度", "fraction"),
     "volume": ("体积浓度", "fraction"),
     # 温度类属性随查询单位在 °C / K 间切换，单位由 _result_units 填充，这里只占位。
@@ -99,33 +99,42 @@ _DISPLAY: dict[str, tuple[str, str]] = {
     "valid_max": ("有效上界", ""),
     "freezing_point": ("冰点", ""),
     "boiling_point": ("沸点", ""),
-    **{prop: (PROPERTY_BY_CODE[prop].zh, PROPERTY_UNITS[prop]) for prop in PROPERTY_NAMES},
 }
-
-# 单温度表左右两栏的属性顺序（物性统一为 rho, cp, k, mu, h, s）
-_SINGLE_ROWS: list[tuple[str, str]] = [
-    ("mass", PROPERTY_NAMES[0]),
-    ("volume", PROPERTY_NAMES[1]),
-    ("freezing_point", PROPERTY_NAMES[2]),
-    ("boiling_point", PROPERTY_NAMES[3]),
-    ("h", PROPERTY_NAMES[5]),
-]
-
-# 单温度表按物性选择展示精度，避免 k、质量/体积分数被统一 .2f 截断
-_SINGLE_FORMATS: dict[str, str] = {
-    "mass": ".4f",
-    "volume": ".4f",
-    "valid_min": ".2f",
-    "valid_max": ".2f",
-    "freezing_point": ".2f",
-    "boiling_point": ".2f",
-    **{prop: PROPERTY_BY_CODE[prop].cli_format for prop in PROPERTY_NAMES},
-}
-
-# 多温度表展示的属性与数值格式（格式与单一来源契约保持一致）
-_MULTI_COLS: list[tuple[str, str]] = [(prop, PROPERTY_BY_CODE[prop].cli_format) for prop in PROPERTY_NAMES]
-
+_SINGLE_ROW_CODES: tuple[tuple[str, str], ...] = (
+    ("mass", "rho"),
+    ("volume", "cp"),
+    ("freezing_point", "k"),
+    ("boiling_point", "mu"),
+    ("h", "s"),
+)
 _TEMP_UNIT_SUFFIX = {"C": "°C", "K": "K"}
+
+
+def build_display_tables(
+    registry: ContractRegistry = REGISTRY,
+) -> tuple[dict[str, tuple[str, str]], dict[str, str], list[tuple[str, str]], tuple[tuple[str, str], ...]]:
+    """从注册表构建 CLI 展示表；模块常量只是默认注册表的缓存。"""
+    by_code = registry.property_by_code
+    thermal = [spec for spec in registry.properties if spec.kind is PropertyKind.THERMAL]
+    display = {
+        **_BASE_DISPLAY,
+        **{spec.code: (spec.zh, spec.si_unit) for spec in thermal},
+    }
+    formats = {
+        "mass": ".4f",
+        "volume": ".4f",
+        "valid_min": ".2f",
+        "valid_max": ".2f",
+        "freezing_point": ".2f",
+        "boiling_point": ".2f",
+        **{spec.code: spec.cli_format for spec in thermal},
+    }
+    multi_cols = [(spec.code, spec.cli_format) for spec in thermal]
+    single_rows = tuple((left, by_code[right].code) for left, right in _SINGLE_ROW_CODES)
+    return display, formats, multi_cols, single_rows
+
+
+_DISPLAY, _SINGLE_FORMATS, _MULTI_COLS, _SINGLE_ROWS = build_display_tables()
 
 # JSON 记录字段顺序：温度/相态自描述 + 有效域/物理相界 + State 的统一六物性顺序
 _PAYLOAD_KEYS = (

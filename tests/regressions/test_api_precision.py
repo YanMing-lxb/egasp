@@ -60,3 +60,33 @@ def test_inversion_anchor_table_and_warmup_are_consistent() -> None:
     assert array_t.shape == (2,)
     assert array_t[0] == pytest.approx(31.25, abs=1e-9)
     assert array_t[1] == pytest.approx(60.0, abs=1e-9)
+
+
+def test_inversion_coordinate_specs_define_derivatives() -> None:
+    from egasp._inversion import _COORDS
+    from egasp._properties import KELVIN_OFFSET
+
+    cp = 3500.0
+    t_c = 25.0
+    assert _COORDS["h"].props == ("h", "cp")
+    assert _COORDS["s"].props == ("s", "cp")
+    assert _COORDS["h"].slope(cp, t_c) == cp
+    assert _COORDS["s"].slope(cp, t_c) == cp / (t_c + KELVIN_OFFSET)
+
+
+def test_scalar_and_array_paths_share_one_anchor_table() -> None:
+    # 标量先建表：数组路径直接惰性转换同一张表
+    mix = Mixture(0.5, dataset="tp5")
+    h25 = float(mix.property("h", 25.0))
+    for _ in range(4):
+        assert mix.temperature(h=h25) == pytest.approx(25.0, abs=1e-9)
+    temps = np.array([10.0, 25.0, 70.0])
+    solved = mix.temperature(h=mix.property("h", temps))
+    assert solved == pytest.approx(temps, abs=1e-9)
+    # 数组先建表：标量路径直接复用同一张表的元组表示
+    mix2 = Mixture(0.5, dataset="tp5")
+    temps2 = np.array([5.0, 60.0])
+    solved2 = mix2.temperature(h=mix2.property("h", temps2))
+    assert solved2 == pytest.approx(temps2, abs=1e-9)
+    for temp, h_value in zip(temps2, mix2.property("h", temps2), strict=True):
+        assert mix2.temperature(h=float(h_value)) == pytest.approx(float(temp), abs=1e-9)

@@ -20,29 +20,12 @@ Private Function UiChinese() As Boolean
     End Select
 End Function
 
-Private Function W(ByVal code As Long) As String
-    W = ChrW$(code)
-End Function
-
 Public Function PanelText(ByVal key As String) As String
+    ' Copy comes from the build-generated EGASP_PanelText module.
     If UiChinese() Then
-        Select Case key
-            Case "no_workbook"
-                PanelText = W(&H8BF7) & W(&H5148) & W(&H6253) & W(&H5F00) & W(&H4E00) & W(&H4E2A) & W(&H5DE5) & W(&H4F5C) & W(&H7C3F) & W(&H3002)
-            Case "no_sheet"
-                PanelText = W(&H8BF7) & W(&H5148) & W(&H6FC0) & W(&H6D3B) & W(&H4E00) & W(&H4E2A) & W(&H5DE5) & W(&H4F5C) & W(&H8868) & W(&H3002)
-            Case "protected"
-                PanelText = W(&H5F53) & W(&H524D) & W(&H5DE5) & W(&H4F5C) & W(&H8868) & W(&H53D7) & W(&H4FDD) & W(&H62A4) & W(&HFF0C) & W(&H65E0) & W(&H6CD5) & W(&H63D2) & W(&H5165) & W(&H516C) & W(&H5F0F) & W(&H3002)
-            Case "panel_error"
-                PanelText = W(&H65E0) & W(&H6CD5) & W(&H6253) & W(&H5F00) & W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2) & W(&H9762) & W(&H677F) & W(&H3002)
-        End Select
+        PanelText = EGASP_TextZh(key)
     Else
-        Select Case key
-            Case "no_workbook": PanelText = "Open a workbook first."
-            Case "no_sheet": PanelText = "Activate a worksheet first."
-            Case "protected": PanelText = "The active sheet is protected; cannot insert a formula."
-            Case "panel_error": PanelText = "Could not open the property query panel."
-        End Select
+        PanelText = EGASP_TextEn(key)
     End If
 End Function
 

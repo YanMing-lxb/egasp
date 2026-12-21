@@ -178,8 +178,12 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
             "SaveWindowSize",
             "RestoreWindowSize",
             "CenterBeforeWpsAutoShow",
-            "AuditFonts",
-            "AuditTextFit",
+            "BrandLeft",
+            "LayoutBanner",
+            "LayoutGroup",
+            "LayoutInput",
+            "LayoutPreview",
+            "LayoutFooter",
             "chkProp0",
             "imgLogo",
             "lblUnitSys",
@@ -190,12 +194,57 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         ):
             assert symbol in code
         assert all(ord(character) < 128 for character in code)
-        # Every card row shares the computed column lefts, and the layout audit
-        # filters by the MSForms Parent reference instead of the VB6 Container.
+        # 运行期自检与文本宽/字体审计代码没有调用点，已整体删除，改由构建自检约束。
+        for dead in (
+            "AuditContainer",
+            "AuditTextFit",
+            "AuditFonts",
+            "RectsOverlap",
+            "InContainer",
+            "IsButtonLabelPair",
+            "MeasureLabelWidth",
+            "MeasureButtonWidth",
+            "FontInfo",
+        ):
+            assert dead not in code
+        # 卡片行共享按列计算的 Left/Width；Top/Height 由设计期属性烘焙。
         assert "Set card = PropCard(row * 2 + column)" in code
         assert "card.Left = 4 + column * (cardWidth + cardGap)" in code
-        assert "card.Top = 54 + row * 40" in code
-        assert "ctrl.Parent Is parent" in code
+        assert "card.Width = cardWidth" in code
+        assert "card.Top" not in code
+        # 固定尺寸回收到设计期，运行期不再重复写入。
+        for fixed_assignment in (
+            "fraBanner.Height = 52",
+            "fraGroup.Top = 56",
+            "fraGroup.Height = 254",
+            "fraInput.Top = 56",
+            "fraInput.Height = 254",
+            "fraPreview.Top = 314",
+            "fraFooter.Height = 44",
+            "btnLang.Width = 42",
+            "imgLogo.Left = 8",
+            "cboLayout.Width = 110",
+        ):
+            assert fixed_assignment not in code
+        assert "LayoutBanner widthValue" in code
+        assert "LayoutGroup groupWidth" in code
+        assert "LayoutInput groupWidth, inputWidth" in code
+        assert "LayoutPreview widthValue, heightValue" in code
+        assert "LayoutFooter widthValue, heightValue" in code
+        # 按钮文字层高度取设计期属性，不再在 VBA 里重复写 14。
+        assert "textHeight = 14" not in code
+        assert "textCtrl.Top = btn.Top + (btn.Height - textCtrl.Height) / 2" in code
+        # 面板文案表已移入生成的 EGASP_PanelText 模块。
+        assert "Private Function Zh(" not in code
+        assert "Private Function En(" not in code
+        assert "EGASP_TextZh(key)" in code and "EGASP_TextEn(key)" in code
+        text_module = workbook.get_module("EGASP_PanelText")
+        assert "Option Private Module" in text_module
+        assert "Public Function EGASP_TextZh" in text_module
+        assert "Public Function EGASP_TextEn" in text_module
+        assert all(ord(character) < 128 for character in text_module)
+        assert "PanelText = EGASP_TextZh(key)" in helpers
+        assert "ChrW$" not in helpers
         # Font weight is written explicitly: MSForms keeps Weight 700 when
         # Font.Bold is cleared through automation.
         assert "ctrl.Font.Weight = IIf(bold, 700, 400)" in code

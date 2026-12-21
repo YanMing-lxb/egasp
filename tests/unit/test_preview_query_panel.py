@@ -55,6 +55,14 @@ def test_preview_build_writes_self_contained_html(tmp_path):
     positions = [html.index(key) for key in group_keys]
     assert positions == sorted(positions)
     assert "egasp-logo.bmp" in html
+    # 面板文案与 VBA 侧来自同一份 Python 文案表。
+    from egasp._panel_text import panel_text_by_language
+
+    text_prefix = "const L = "
+    text_start = html.index(text_prefix) + len(text_prefix)
+    text_end = html.index(";\nconst STORAGE_KEY", text_start)
+    assert json.loads(html[text_start:text_end]) == panel_text_by_language()
+    assert 'title: "EGASP 物性查询"' not in html
     assert (output.parent / "egasp-logo.bmp").is_file()
     # 页面不依赖任何外部 URL 或远程脚本，file:// 离线可用
     assert "<script src" not in html

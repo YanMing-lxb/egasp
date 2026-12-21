@@ -487,3 +487,30 @@ def test_dataset_still_enforces_reference_temperature_tolerance(monkeypatch: pyt
     monkeypatch.setattr("egasp._datasets.decode_module", lambda module: metadata)
     with pytest.raises(egasp.RuntimeDataError, match="原定参考温度"):
         Dataset("tp5", real)
+
+
+def test_temperature_validation_paths_agree_between_scalar_and_array() -> None:
+    mix = Mixture(0.5)
+    expected = float(mix.properties(25.0)[0])
+    assert mix.property("rho", 25.0) == pytest.approx(expected, rel=1e-15)
+    assert mix.property("rho", 25) == pytest.approx(expected, rel=1e-15)
+    assert mix.property("rho", np.float64(25.0)) == pytest.approx(expected, rel=1e-15)
+    assert float(mix.property("rho", np.array(25.0))) == pytest.approx(expected, rel=1e-15)
+    assert np.allclose(mix.property("rho", np.array([25.0])), [expected], rtol=1e-15)
+    for bad in (True, "25", float("nan")):
+        with pytest.raises(InvalidInputError):
+            mix.property("rho", bad)
+        with pytest.raises(InvalidInputError):
+            mix.phase_status(bad)
+        with pytest.raises(InvalidInputError):
+            mix.in_valid_range(bad)
+    for bad_temp in (mix.valid_range[1] + 1.0, mix.valid_range[0] - 1.0):
+        with pytest.raises(PropertyOutOfRangeError) as scalar_error:
+            mix.property("rho", bad_temp)
+        with pytest.raises(PropertyOutOfRangeError) as array_error:
+            mix.property("rho", np.array([bad_temp]))
+        assert str(scalar_error.value) == str(array_error.value)
+    # 0 维数组与标量走同一判定
+    assert mix.phase_status(np.array(25.0)) is mix.phase_status(25.0)
+    assert mix.in_valid_range(np.array(25.0)) is mix.in_valid_range(25.0)
+    assert mix.phase_status(np.array([mix.model_temperature_range[1] + 1.0]))[0] is PhaseStatus.OUTSIDE_DOMAIN

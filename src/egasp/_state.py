@@ -42,7 +42,7 @@ class State:
     @property
     def values(self) -> tuple[float, ...]:
         """六物性按 ``PROPERTY_NAMES`` 顺序组成的元组。"""
-        return (self.rho, self.cp, self.k, self.mu, self.h, self.s)
+        return tuple(getattr(self, name) for name in PROPERTY_NAMES)
 
     def derived(self) -> dict[str, float]:
         """按定义计算派生量 ``nu`` / ``alpha`` / ``pr``。"""
@@ -56,7 +56,5 @@ class State:
         """按字段定义顺序导出字典（六物性顺序同 ``PROPERTY_NAMES``）。"""
         return {field.name: getattr(self, field.name) for field in fields(self)}
 
-
-assert tuple(State.__dataclass_fields__)[-len(PROPERTY_NAMES) :] == PROPERTY_NAMES
 
 __all__ = ["State"]

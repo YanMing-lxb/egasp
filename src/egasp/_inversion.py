@@ -1,17 +1,21 @@
 """T(h) / T(s) 统一坐标反解：惰性单调锚点 + 区间定位 + safeguarded Newton。
 
 反解只使用现有 ``h(T)`` / ``s(T)`` 曲面与 ``cp`` 曲面作为唯一权威，不修改
-数据包、不引入新的拟合系数。锚点表惰性构建并缓存：包含单调坐标值、端点位
-置与三次 Hermite 初值系数；之后按区间定位并执行带区间保护的 Newton 精修。
-标量路径保持纯 Python；数组路径按需使用 numpy，单点数组直接复用标量核心。
+数据包、不引入新的拟合系数。锚点表惰性构建并缓存：以 Python 元组保存单调
+坐标值、端点位置与三次 Hermite 初值系数，numpy 数组路径首次使用时再惰性
+转换；之后按区间定位并执行带区间保护的 Newton 精修。标量路径保持纯 Python；
+数组路径按需使用 numpy，单点数组直接复用标量核心。
 """
 
 from __future__ import annotations
 
 import math
 from bisect import bisect_right
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
+from egasp._numpy import require_numpy
 from egasp._properties import KELVIN_OFFSET
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError, RuntimeDataError
 from egasp.validate import check_finite, require_scalar_real
@@ -19,78 +23,80 @@ from egasp.validate import check_finite, require_scalar_real
 _NEWTON_TOL = 1e-10
 _NEWTON_MAX_ITER = 60
 _ANCHOR_COUNT = 49
+# 前两次标量调用不建锚点表：单点反解用割线初值 + Newton 已足够快，
+# 避免一次性标量查询（例如表格公式）为构建 49 点锚点表付出初始化成本。
 _ANCHOR_WARMUP = 2
 
 
-def _require_numpy() -> Any:
-    from egasp._model import _require_numpy
+def _value_tolerance(v_lo: float, v_hi: float) -> float:
+    """反解边界容差：标量与数组共用同一相对尺度。"""
+    return 1e-9 * max(1.0, abs(v_lo), abs(v_hi))
 
-    return _require_numpy()
+
+def _slope_h(cp: Any, _t_c: Any) -> Any:
+    """h'(T) = cp。"""
+    return cp
+
+
+def _slope_s(cp: Any, t_c: Any) -> Any:
+    """s'(T) = cp / (T + K)。"""
+    return cp / (t_c + KELVIN_OFFSET)
+
+
+@dataclass(frozen=True)
+class _CoordSpec:
+    """单个反解坐标的物性对与导数定义。"""
+
+    props: tuple[str, str]
+    label: str
+    slope: Callable[[Any, Any], Any]
+
+
+_COORDS: dict[str, _CoordSpec] = {
+    "h": _CoordSpec(("h", "cp"), "比焓 h", _slope_h),
+    "s": _CoordSpec(("s", "cp"), "比熵 s", _slope_s),
+}
 
 
 class _AnchorTable:
-    """单坐标的单调锚点表，预计算逐区间三次 Hermite 系数。"""
+    """单坐标的单调锚点表：Python 元组为唯一表示，numpy 数组首次需要时惰性转换。"""
 
-    __slots__ = (
-        "c1",
-        "c1_s",
-        "c2",
-        "c2_s",
-        "c3",
-        "c3_s",
-        "inv_dh",
-        "inv_dh_s",
-        "is_numpy",
-        "temps",
-        "temps_s",
-        "values",
-        "values_s",
-    )
+    __slots__ = ("_np_arrays", "c1", "c2", "c3", "inv_dh", "temps", "values")
 
-    def __init__(self, temps: Any, values: Any, slopes: Any, *, is_numpy: bool) -> None:
-        if is_numpy:
-            dt = temps[1:] - temps[:-1]
-            dh = values[1:] - values[:-1]
-            m0 = dh / slopes[:-1]
-            m1 = dh / slopes[1:]
-            self.inv_dh = 1.0 / dh
-            self.c1 = m0
-            self.c2 = 3.0 * dt - 2.0 * m0 - m1
-            self.c3 = m0 + m1 - 2.0 * dt
-            self.temps_s = temps.tolist()
-            self.values_s = values.tolist()
-            self.inv_dh_s = self.inv_dh.tolist()
-            self.c1_s = self.c1.tolist()
-            self.c2_s = self.c2.tolist()
-            self.c3_s = self.c3.tolist()
-        else:
-            count = len(temps) - 1
-            inv_dh: list[float] = []
-            c1: list[float] = []
-            c2: list[float] = []
-            c3: list[float] = []
-            for index in range(count):
-                dt = temps[index + 1] - temps[index]
-                dh = values[index + 1] - values[index]
-                m0 = dh / slopes[index]
-                m1 = dh / slopes[index + 1]
-                inv_dh.append(1.0 / dh)
-                c1.append(m0)
-                c2.append(3.0 * dt - 2.0 * m0 - m1)
-                c3.append(m0 + m1 - 2.0 * dt)
-            self.inv_dh = tuple(inv_dh)
-            self.c1 = tuple(c1)
-            self.c2 = tuple(c2)
-            self.c3 = tuple(c3)
-            self.temps_s = temps
-            self.values_s = values
-            self.inv_dh_s = self.inv_dh
-            self.c1_s = self.c1
-            self.c2_s = self.c2
-            self.c3_s = self.c3
-        self.temps = temps
-        self.values = values
-        self.is_numpy = is_numpy
+    def __init__(self, temps: Sequence[float], values: Sequence[float], slopes: Sequence[float]) -> None:
+        temps_t = tuple(float(x) for x in temps)
+        values_t = tuple(float(x) for x in values)
+        slopes_t = tuple(float(x) for x in slopes)
+        inv_dh: list[float] = []
+        c1: list[float] = []
+        c2: list[float] = []
+        c3: list[float] = []
+        for index in range(len(temps_t) - 1):
+            dt = temps_t[index + 1] - temps_t[index]
+            dh = values_t[index + 1] - values_t[index]
+            m0 = dh / slopes_t[index]
+            m1 = dh / slopes_t[index + 1]
+            inv_dh.append(1.0 / dh)
+            c1.append(m0)
+            c2.append(3.0 * dt - 2.0 * m0 - m1)
+            c3.append(m0 + m1 - 2.0 * dt)
+        self.temps = temps_t
+        self.values = values_t
+        self.inv_dh = tuple(inv_dh)
+        self.c1 = tuple(c1)
+        self.c2 = tuple(c2)
+        self.c3 = tuple(c3)
+        self._np_arrays: tuple[Any, ...] | None = None
+
+    def as_numpy(self) -> tuple[Any, ...]:
+        """返回 ``(temps, values, inv_dh, c1, c2, c3)`` 的 float64 数组并缓存。"""
+        if self._np_arrays is None:
+            np = require_numpy()
+            self._np_arrays = tuple(
+                np.asarray(part, dtype=np.float64)
+                for part in (self.temps, self.values, self.inv_dh, self.c1, self.c2, self.c3)
+            )
+        return self._np_arrays
 
 
 class InversionSolver:
@@ -106,10 +112,6 @@ class InversionSolver:
         self._last_t: dict[str, float] = {}
         self._scalar_calls: dict[str, int] = {}
 
-    @staticmethod
-    def _label(coord: str) -> str:
-        return "比焓 h" if coord == "h" else "比熵 s"
-
     def _bounds(self, coord: str) -> tuple[float, float]:
         bounds = self._bounds_cache.get(coord)
         if bounds is None:
@@ -124,19 +126,18 @@ class InversionSolver:
         return bounds
 
     def _build_anchors_scalar(self, coord: str, lo: float, hi: float, v_lo: float, v_hi: float) -> _AnchorTable | bool:
+        spec = _COORDS[coord]
         count = _ANCHOR_COUNT
         span = hi - lo
-        kelvin = KELVIN_OFFSET
-        coord_props = ("h", "cp") if coord == "h" else ("s", "cp")
         eval_props = self._bound.eval_props_scalar
         temps = [lo + span * index / (count - 1) for index in range(count)]
         values = [v_lo]
         slopes: list[float] = []
         for index, t_c in enumerate(temps):
-            coord_value, cp = eval_props(coord_props, t_c)
+            coord_value, cp = eval_props(spec.props, t_c)
             if not (math.isfinite(coord_value) and math.isfinite(cp) and cp > 0.0):
                 return False
-            slope = cp if coord == "h" else cp / (t_c + kelvin)
+            slope = spec.slope(cp, t_c)
             if not (math.isfinite(slope) and slope > 0.0):
                 return False
             slopes.append(slope)
@@ -148,25 +149,25 @@ class InversionSolver:
         if not (v_hi > values[-1]):
             return False
         values.append(v_hi)
-        return _AnchorTable(tuple(temps), tuple(values), tuple(slopes), is_numpy=False)
+        return _AnchorTable(temps, values, slopes)
 
     def _build_anchors_array(self, coord: str, lo: float, hi: float, v_lo: float, v_hi: float) -> _AnchorTable | bool:
-        np = _require_numpy()
+        np = require_numpy()
+        spec = _COORDS[coord]
         temps = np.linspace(lo, hi, _ANCHOR_COUNT)
-        coord_props = ("h", "cp") if coord == "h" else ("s", "cp")
-        rows = self._bound.eval_props_many(coord_props, temps)
+        rows = self._bound.eval_props_many(spec.props, temps)
         values = np.asarray(rows[0], dtype=np.float64).copy()
         cp = np.asarray(rows[1], dtype=np.float64)
         if values.shape != temps.shape or not bool(np.isfinite(values).all()) or not bool(np.isfinite(cp).all()):
             return False
-        slopes = cp if coord == "h" else cp / (temps + KELVIN_OFFSET)
+        slopes = spec.slope(cp, temps)
         if not bool(np.all(slopes > 0.0)):
             return False
         values[0] = v_lo
         values[-1] = v_hi
         if not bool(np.all(values[1:] > values[:-1])):
             return False
-        return _AnchorTable(temps, values, np.asarray(slopes, dtype=np.float64), is_numpy=True)
+        return _AnchorTable(temps, values, slopes)
 
     def _anchors_scalar(self, coord: str) -> _AnchorTable | None:
         if coord in self._anchor_cache:
@@ -186,7 +187,7 @@ class InversionSolver:
     def _anchors_array(self, coord: str) -> _AnchorTable | None:
         cached = self._anchor_cache.get(coord)
         if isinstance(cached, _AnchorTable):
-            return cached if cached.is_numpy else self._promote_anchors(coord, cached)
+            return cached
         if cached is False:
             return None
         lo = self._bound.valid_lo_c
@@ -196,25 +197,13 @@ class InversionSolver:
         self._anchor_cache[coord] = built
         return built if isinstance(built, _AnchorTable) else None
 
-    def _promote_anchors(self, coord: str, table: _AnchorTable) -> _AnchorTable:
-        np = _require_numpy()
-        temps = np.asarray(table.temps, dtype=np.float64)
-        values = np.asarray(table.values, dtype=np.float64)
-        # 由预计算的区间多项式反推端点斜率并非必要：直接重建锚点表更稳妥。
-        lo = float(temps[0])
-        hi = float(temps[-1])
-        v_lo = float(values[0])
-        v_hi = float(values[-1])
-        built = self._build_anchors_array(coord, lo, hi, v_lo, v_hi)
-        self._anchor_cache[coord] = built
-        return built if isinstance(built, _AnchorTable) else None
-
     def solve_scalar(self, coord: str, value: Any) -> float:
         """标量 h/s → 摄氏温度；返回 °C（由调用方换算显示单位）。"""
-        label = self._label(coord)
+        spec = _COORDS[coord]
+        label = spec.label
         target = check_finite(require_scalar_real(value, param=label), param=label)
         v_lo, v_hi = self._bounds(coord)
-        tol = 1e-9 * max(1.0, abs(v_lo), abs(v_hi))
+        tol = _value_tolerance(v_lo, v_hi)
         if target < v_lo - tol or target > v_hi + tol:
             raise PropertyOutOfRangeError(target, v_lo, v_hi, param=label)
         lo = self._bound.valid_lo_c
@@ -226,12 +215,12 @@ class InversionSolver:
 
         table = self._anchors_scalar(coord)
         if table is not None:
-            values = table.values_s
-            temps = table.temps_s
-            inv_dh = table.inv_dh_s
-            c1 = table.c1_s
-            c2 = table.c2_s
-            c3 = table.c3_s
+            values = table.values
+            temps = table.temps
+            inv_dh = table.inv_dh
+            c1 = table.c1
+            c2 = table.c2
+            c3 = table.c3
             index = bisect_right(values, target) - 1
             if index < 0:
                 index = 0
@@ -254,14 +243,12 @@ class InversionSolver:
             bracket_lo = lo
             bracket_hi = hi
 
-        bound = self._bound
-        coord_props = ("h", "cp") if coord == "h" else ("s", "cp")
-        kelvin = KELVIN_OFFSET
-        eval_props = bound.eval_props_scalar
+        eval_props = self._bound.eval_props_scalar
+        slope = spec.slope
         for _ in range(_NEWTON_MAX_ITER):
-            coord_value, cp = eval_props(coord_props, t)
+            coord_value, cp = eval_props(spec.props, t)
             residual = coord_value - target
-            deriv = cp if coord == "h" else cp / (t + kelvin)
+            deriv = slope(cp, t)
             if residual > 0.0:
                 bracket_hi = t
             elif residual < 0.0:
@@ -283,8 +270,9 @@ class InversionSolver:
 
     def solve_array(self, coord: str, values: Any) -> float | Any:
         """数组 h/s → 摄氏温度数组；保持输入形状，0 维数组返回标量。"""
-        np = _require_numpy()
-        label = self._label(coord)
+        np = require_numpy()
+        spec = _COORDS[coord]
+        label = spec.label
         raw = np.asarray(values)
         if raw.dtype.kind not in "iuf":
             raise InvalidInputError(f"{label} 必须是实数或实数数组，得到 {values!r}", value=values)
@@ -299,7 +287,7 @@ class InversionSolver:
         if not bool(np.isfinite(arr).all()):
             raise InvalidInputError(f"{label} 必须是有限数值", value=values)
         v_lo, v_hi = self._bounds(coord)
-        tol = 1e-9 * max(1.0, abs(v_lo), abs(v_hi))
+        tol = _value_tolerance(v_lo, v_hi)
         low = float(arr.min())
         high = float(arr.max())
         if low < v_lo - tol or high > v_hi + tol:
@@ -320,32 +308,26 @@ class InversionSolver:
             targets = flat[active_mask]
             table = self._anchors_array(coord)
             if table is not None:
-                temps = table.temps
-                anchor_values = table.values
+                temps, anchor_values, inv_dh, c1, c2, c3 = table.as_numpy()
                 index = np.searchsorted(anchor_values, targets, side="right") - 1
-                s = (targets - anchor_values[index]) * table.inv_dh[index]
-                c1 = table.c1[index]
-                c2 = table.c2[index]
-                c3 = table.c3[index]
+                s = (targets - anchor_values[index]) * inv_dh[index]
                 bracket_lo = temps[index]
                 bracket_hi = temps[index + 1]
-                t_act = bracket_lo + s * (c1 + s * (c2 + s * c3))
+                t_act = bracket_lo + s * (c1[index] + s * (c2[index] + s * c3[index]))
                 np.clip(t_act, bracket_lo, bracket_hi, out=t_act)
             else:
                 t_act = lo + (targets - v_lo) / (v_hi - v_lo) * (hi - lo)
                 bracket_lo = np.full(targets.shape, lo, dtype=np.float64)
                 bracket_hi = np.full(targets.shape, hi, dtype=np.float64)
 
-            bound = self._bound
-            coord_props = ("h", "cp") if coord == "h" else ("s", "cp")
-            kelvin = KELVIN_OFFSET
-            eval_props = bound.eval_props_many
+            eval_props = self._bound.eval_props_many
+            slope = spec.slope
             with np.errstate(divide="ignore", invalid="ignore"):
                 for _ in range(_NEWTON_MAX_ITER):
-                    rows = eval_props(coord_props, t_act)
+                    rows = eval_props(spec.props, t_act)
                     residual = rows[0] - targets
                     cp = rows[1]
-                    deriv = cp if coord == "h" else cp / (t_act + kelvin)
+                    deriv = slope(cp, t_act)
                     candidate = t_act - residual / deriv
                     step = candidate - t_act
                     if float(np.abs(step).max()) <= _NEWTON_TOL:

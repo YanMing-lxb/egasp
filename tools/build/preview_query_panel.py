@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from egasp._abi_contract import preview_contract  # noqa: E402
 from egasp._datasets import get_dataset  # noqa: E402
+from egasp._panel_text import panel_text_by_language  # noqa: E402
 from egasp._properties import PROPERTY_NAMES  # noqa: E402
 from egasp.version import __version__  # noqa: E402
 
@@ -624,62 +625,7 @@ const BUILT_GROUPS = [
   { key: "phase", codes: CONTRACT.groups.phase, label: "group_phase" },
   { key: "all", codes: CONTRACT.groups.all, label: "group_all" }
 ];
-const L = {
-  zh: {
-    unit_system: "单位制", title: "EGASP 物性查询", solution: "乙二醇水溶液",
-    group_card: "物性与分组", input_card: "工况与写入位置", preview_card: "实时预览",
-    formula_title: "写入公式", formula_title_batch: "实时结果与公式", batch_value: "数值",
-    batch_adjust_hint: "选择至少 2 项后可调整", basis_vf: "vf · 体积分数", basis_mf: "mf · 质量分数",
-    dimensionless: "无量纲", selected_items: "已选 %1 项", group: "物性组", save_group: "保存",
-    delete_group: "删除", select_all: "全选", reset: "重置", layout: "批量排列",
-    layout_vertical: "纵向（按行）", layout_horizontal: "横向（按列）", include_header: "附带名称与单位",
-    group_all: "全部物性 10 项", group_thermal: "热物性 6 项", group_phase: "相变与浓度 4 项", group_single: "单物性",
-    group_none: "请至少勾选一项物性", group_single_mode: "已选 %1 项 · 单物性",
-    group_batch_mode: "已选 %1 项 · 批量模式", batch_name: "物性名", batch_unit: "单位", items: "项",
-    group_name: "组名", group_name_prompt: "请输入组名", group_name_invalid: "组名无效或与内置组重名",
-    group_saved: "组已保存", group_builtin_locked: "内置组不可删除", group_delete_confirm: "确定删除该组？",
-    group_deleted: "组已删除", group_not_custom: "当前不是自定义组",
-    batch_written: "已写入 %1 项，跳过 %2 项，异常 %3 项",
-    hint: "勾选物性并填写工况，预览会实时更新。", batch_hint: "批量模式：可一次预览并写入所选物性。",
-    single_hint: "单物性模式：公式与结果实时更新。", basis: "浓度基准", cellref: "单元格引用",
-    conc: "浓度值", temp: "温度", unit: "温度单位", absolute: "绝对引用 $A$1", target: "写入目标",
-    keepopen: "插入后保持面板打开", insert: "插入公式", insertvalue: "仅插入数值", close: "关闭",
-    pick: "拾取", lang: "EN", err_num: "超出范围 (#NUM!)", err_value: "输入无效 (#VALUE!)",
-    err_na: "无可用数据 (#N/A)", incomplete: "参数不完整，无法计算。", temp_missing: "该物性需要温度。",
-    basis_invalid: "浓度基准无效，请输入 vf、mf 或单元格引用。", no_value: "当前参数无法得到有效数值。",
-    target_invalid: "目标单元格无效，请输入有效地址。", inserted: "公式已插入。", value_inserted: "数值已插入。",
-    pick_prompt: "请选择单元格或区域", closed: "面板已关闭（预览模拟）", reopen: "重新打开预览",
-    custom_group: "自定义组合", ready: "就绪", pick_filled: "预览模式：已模拟拾取单元格 %1",
-    empty_selection: "请至少勾选一项物性。"
-  },
-  en: {
-    unit_system: "Units", title: "EGASP Property Query", solution: "Ethylene glycol solution",
-    group_card: "Properties & groups", input_card: "Conditions & target", preview_card: "Live preview",
-    formula_title: "Write formula", formula_title_batch: "Live results & formulas", batch_value: "Value",
-    batch_adjust_hint: "Select 2 or more to adjust", basis_vf: "vf · Vol. frac.", basis_mf: "mf · Mass frac.",
-    dimensionless: "unitless", selected_items: "%1 selected", group: "Group", save_group: "Save",
-    delete_group: "Delete", select_all: "All", reset: "Reset", layout: "Batch layout",
-    layout_vertical: "Vertical (by row)", layout_horizontal: "Horizontal (by column)", include_header: "Names & units",
-    group_all: "All 10", group_thermal: "Thermal 6", group_phase: "Phase & conc. 4", group_single: "Single property",
-    group_none: "Select at least one property.", group_single_mode: "%1 selected · single",
-    group_batch_mode: "%1 selected · batch", batch_name: "Property", batch_unit: "Unit", items: "items",
-    group_name: "Group name", group_name_prompt: "Enter a group name", group_name_invalid: "Invalid name or clashes with a built-in group.",
-    group_saved: "Group saved.", group_builtin_locked: "Built-in groups cannot be deleted.", group_delete_confirm: "Delete this group?",
-    group_deleted: "Group deleted.", group_not_custom: "The current group is not a custom group.",
-    batch_written: "Wrote %1, skipped %2, errors %3.",
-    hint: "Tick properties and fill in the conditions; the preview updates live.", batch_hint: "Batch mode: preview and write all selected properties at once.",
-    single_hint: "Single-property mode: formula and result update live.", basis: "Basis", cellref: "Cell ref",
-    conc: "Conc.", temp: "Temp.", unit: "Unit", absolute: "Absolute $A$1", target: "Target",
-    keepopen: "Keep open", insert: "Insert formula", insertvalue: "Insert values", close: "Close",
-    pick: "Pick", lang: "中文", err_num: "Out of range (#NUM!)", err_value: "Invalid input (#VALUE!)",
-    err_na: "No data (#N/A)", incomplete: "Inputs incomplete; cannot calculate.", temp_missing: "This property needs a temperature.",
-    basis_invalid: "Basis must be vf, mf, or a valid cell reference.", no_value: "No valid numeric result for these inputs.",
-    target_invalid: "Invalid target cell address.", inserted: "Inserted.", value_inserted: "Value inserted.",
-    pick_prompt: "Select a cell or range", closed: "Panel closed (preview simulation)", reopen: "Reopen preview",
-    custom_group: "Custom selection", ready: "Ready", pick_filled: "Preview: simulated pick %1",
-    empty_selection: "Select at least one property."
-  }
-};
+const L = __TEXT__;
 const STORAGE_KEY = "egasp.preview.groups.v1";
 
 const state = {
@@ -1785,11 +1731,17 @@ buildDom();
 
 
 def render_html(data: dict[str, object]) -> str:
-    """把只读运行时数据与 ABI 契约嵌入单文件交互预览 HTML。"""
+    """把只读运行时数据、ABI 契约与面板文案嵌入单文件交互预览 HTML。"""
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     contract = json.dumps(preview_contract(), ensure_ascii=False, separators=(",", ":"))
+    text = json.dumps(panel_text_by_language(), ensure_ascii=False, separators=(",", ":"))
     version = str(data["version"])
-    return TEMPLATE.replace("__DATA__", payload).replace("__CONTRACT__", contract).replace("__VERSION__", version)
+    return (
+        TEMPLATE.replace("__TEXT__", text)
+        .replace("__DATA__", payload)
+        .replace("__CONTRACT__", contract)
+        .replace("__VERSION__", version)
+    )
 
 
 def build_preview(output: Path | None = None, *, open_browser: bool = False) -> Path:

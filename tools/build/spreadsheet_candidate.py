@@ -14,6 +14,7 @@ from zipfile import ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.config import __version__  # noqa: E402
+from shared.golden import GOLDEN_VALUES  # noqa: E402
 from shared.payload import is_ignored_package_path  # noqa: E402
 from shared.python_runtime import PYTHON_DLL, PYTHON_ZIP  # noqa: E402
 from shared.utils import ok, step  # noqa: E402
@@ -116,6 +117,7 @@ def main() -> None:
             f"-dEGASPHomepage={project['urls']['Homepage']}",
             f"-dEGASPSupportURL={project['urls']['Bug Tracker']}",
             f"-dEGASPPayloadSize={size}",
+            f"-dGoldenRhoText={GOLDEN_VALUES['rho']:.2f}",
             str(Path(__file__).with_name("spreadsheet.iss")),
         ],
         check=True,

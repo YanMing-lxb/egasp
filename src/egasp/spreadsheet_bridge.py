@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from math import isfinite
+from operator import attrgetter
 
 from egasp._abi_contract import (
     ABI_VERSION,
@@ -23,6 +24,14 @@ from egasp._abi_contract import (
 from egasp._properties import PhaseStatus
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 from egasp.mixture import Mixture
+
+# 非热物性 source 的显式读取表；新增 source 必须同步登记，否则契约测试立即失败。
+_SOURCE_GETTERS = {
+    "freezing_point": attrgetter("freezing_point"),
+    "boiling_point": attrgetter("boiling_point"),
+    "volume_fraction": attrgetter("volume_fraction"),
+    "mass_fraction": attrgetter("mass_fraction"),
+}
 
 __all__ = [
     "ABI_VERSION",
@@ -75,7 +84,10 @@ def evaluate_property(
                 return BridgeStatus.NOT_AVAILABLE, None
             value = float(mix.property(spec.code, temperature))
         else:
-            raw = getattr(mix, spec.source)
+            reader = _SOURCE_GETTERS.get(spec.source)
+            if reader is None:
+                return BridgeStatus.INTERNAL_ERROR, None
+            raw = reader(mix)
             if raw is None:
                 return BridgeStatus.NOT_AVAILABLE, None
             value = float(raw)

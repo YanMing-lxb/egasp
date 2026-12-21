@@ -1,8 +1,9 @@
 Option Explicit
 
 ' Code-behind for frmEGASPQuery, the visual formula builder.
-' The source is deliberately pure ASCII: every localized caption is built
-' with ChrW$ at run time, so CP936 and CP1252 hosts show the same text.
+' The source is deliberately pure ASCII: localized panel copy is generated
+' from egasp._panel_text into EGASP_PanelText and the contract module carries
+' ChrW$ tables, so CP936 and CP1252 hosts show the same text.
 
 Private Const GROUP_ALL As String = "#all"
 Private Const GROUP_THERMAL As String = "#thermal"
@@ -63,6 +64,7 @@ Private Const MIN_FORM_WIDTH As Single = 480
 Private Const MIN_FORM_HEIGHT As Single = 520
 Private Const UI_SECTION As String = "QueryUI"
 Private Const WM_SETREDRAW As Long = &HB
+Private Const LAYOUT_GAP As Single = 4
 
 Private Const GWL_STYLE As Long = -16
 Private Const WS_THICKFRAME As Long = &H40000
@@ -102,227 +104,10 @@ End Function
 
 Private Function L(ByVal key As String) As String
     If mChinese Then
-        L = Zh(key)
+        L = EGASP_TextZh(key)
     Else
-        L = En(key)
+        L = EGASP_TextEn(key)
     End If
-End Function
-
-Private Function Zh(ByVal key As String) As String
-    Select Case key
-        Case "unit_system"
-            Zh = W(&H5355) & W(&H4F4D) & W(&H5236)
-        Case "title"
-            Zh = "EGASP " & W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2)
-        Case "solution"
-            Zh = W(&H4E59) & W(&H4E8C) & W(&H9187) & W(&H6C34) & W(&H6EB6) & W(&H6DB2)
-        Case "group_card"
-            Zh = W(&H7269) & W(&H6027) & W(&H4E0E) & W(&H5206) & W(&H7EC4)
-        Case "input_card"
-            Zh = W(&H5DE5) & W(&H51B5) & W(&H4E0E) & W(&H5199) & W(&H5165) & W(&H4F4D) & W(&H7F6E)
-        Case "preview_card"
-            Zh = W(&H5B9E) & W(&H65F6) & W(&H9884) & W(&H89C8)
-        Case "formula_title"
-            Zh = W(&H5199) & W(&H5165) & W(&H516C) & W(&H5F0F)
-        Case "formula_title_batch"
-            Zh = W(&H5B9E) & W(&H65F6) & W(&H7ED3) & W(&H679C) & W(&H4E0E) & W(&H516C) & W(&H5F0F)
-        Case "batch_value"
-            Zh = W(&H6570) & W(&H503C)
-        Case "batch_adjust_hint"
-            Zh = W(&H9009) & W(&H62E9) & W(&H81F3) & W(&H5C11) & " 2 " & W(&H9879) & W(&H540E) & W(&H53EF) & W(&H8C03) & W(&H6574)
-        Case "basis_vf"
-            Zh = "vf " & W(&H00B7) & " " & W(&H4F53) & W(&H79EF) & W(&H5206) & W(&H6570)
-        Case "basis_mf"
-            Zh = "mf " & W(&H00B7) & " " & W(&H8D28) & W(&H91CF) & W(&H5206) & W(&H6570)
-        Case "dimensionless"
-            Zh = W(&H65E0) & W(&H91CF) & W(&H7EB2)
-        Case "selected_items"
-            Zh = W(&H5DF2) & W(&H9009) & " %1 " & W(&H9879)
-        Case "group"
-            Zh = W(&H7269) & W(&H6027) & W(&H7EC4)
-        Case "save_group"
-            Zh = W(&H4FDD) & W(&H5B58)
-        Case "delete_group"
-            Zh = W(&H5220) & W(&H9664)
-        Case "select_all"
-            Zh = W(&H5168) & W(&H9009)
-        Case "reset"
-            Zh = W(&H91CD) & W(&H7F6E)
-        Case "layout"
-            Zh = W(&H6279) & W(&H91CF) & W(&H6392) & W(&H5217)
-        Case "layout_vertical"
-            Zh = W(&H7EB5) & W(&H5411) & W(&HFF08) & W(&H6309) & W(&H884C) & W(&HFF09)
-        Case "layout_horizontal"
-            Zh = W(&H6A2A) & W(&H5411) & W(&HFF08) & W(&H6309) & W(&H5217) & W(&HFF09)
-        Case "include_header"
-            Zh = W(&H9644) & W(&H5E26) & W(&H540D) & W(&H79F0) & W(&H4E0E) & W(&H5355) & W(&H4F4D)
-        Case "group_all"
-            Zh = W(&H5168) & W(&H90E8) & W(&H7269) & W(&H6027) & " 10 " & W(&H9879)
-        Case "group_thermal"
-            Zh = W(&H70ED) & W(&H7269) & W(&H6027) & " 6 " & W(&H9879)
-        Case "group_phase"
-            Zh = W(&H76F8) & W(&H53D8) & W(&H4E0E) & W(&H6D53) & W(&H5EA6) & " 4 " & W(&H9879)
-        Case "group_single"
-            Zh = W(&H5355) & W(&H7269) & W(&H6027)
-        Case "group_none"
-            Zh = W(&H8BF7) & W(&H81F3) & W(&H5C11) & W(&H52FE) & W(&H9009) & W(&H4E00) & W(&H9879) & W(&H7269) & W(&H6027)
-        Case "group_single_mode"
-            Zh = W(&H5DF2) & W(&H9009) & " %1 " & W(&H9879) & " " & W(&H00B7) & " " & W(&H5355) & W(&H7269) & W(&H6027)
-        Case "group_batch_mode"
-            Zh = W(&H5DF2) & W(&H9009) & " %1 " & W(&H9879) & " " & W(&H00B7) & " " & W(&H6279) & W(&H91CF) & W(&H6A21) & W(&H5F0F)
-        Case "batch_name"
-            Zh = W(&H7269) & W(&H6027) & W(&H540D)
-        Case "batch_unit"
-            Zh = W(&H5355) & W(&H4F4D)
-        Case "items"
-            Zh = W(&H9879)
-        Case "group_name"
-            Zh = W(&H7EC4) & W(&H540D)
-        Case "group_name_prompt"
-            Zh = W(&H8BF7) & W(&H8F93) & W(&H5165) & W(&H7EC4) & W(&H540D)
-        Case "group_name_invalid"
-            Zh = W(&H7EC4) & W(&H540D) & W(&H65E0) & W(&H6548) & W(&H6216) & W(&H4E0E) & W(&H5185) & W(&H7F6E) & W(&H7EC4) & W(&H91CD) & W(&H540D)
-        Case "group_saved"
-            Zh = W(&H7EC4) & W(&H5DF2) & W(&H4FDD) & W(&H5B58)
-        Case "group_builtin_locked"
-            Zh = W(&H5185) & W(&H7F6E) & W(&H7EC4) & W(&H4E0D) & W(&H53EF) & W(&H5220) & W(&H9664)
-        Case "group_delete_confirm"
-            Zh = W(&H786E) & W(&H5B9A) & W(&H5220) & W(&H9664) & W(&H8BE5) & W(&H7EC4) & W(&HFF1F)
-        Case "group_deleted"
-            Zh = W(&H7EC4) & W(&H5DF2) & W(&H5220) & W(&H9664)
-        Case "group_not_custom"
-            Zh = W(&H5F53) & W(&H524D) & W(&H4E0D) & W(&H662F) & W(&H81EA) & W(&H5B9A) & W(&H4E49) & W(&H7EC4)
-        Case "batch_written"
-            Zh = W(&H5DF2) & W(&H5199) & W(&H5165) & " %1 " & W(&H9879) & W(&HFF0C) & W(&H8DF3) & W(&H8FC7) & " %2 " & W(&H9879) & W(&HFF0C) & W(&H5F02) & W(&H5E38) & " %3 " & W(&H9879)
-        Case "hint"
-            Zh = W(&H52FE) & W(&H9009) & W(&H7269) & W(&H6027) & W(&H5E76) & W(&H586B) & W(&H5199) & W(&H5DE5) & W(&H51B5) & W(&HFF0C) & W(&H9884) & W(&H89C8) & W(&H4F1A) & W(&H5B9E) & W(&H65F6) & W(&H66F4) & W(&H65B0) & W(&H3002)
-        Case "batch_hint"
-            Zh = W(&H6279) & W(&H91CF) & W(&H6A21) & W(&H5F0F) & W(&HFF1A) & W(&H53EF) & W(&H4E00) & W(&H6B21) & W(&H9884) & W(&H89C8) & W(&H5E76) & W(&H5199) & W(&H5165) & W(&H6240) & W(&H9009) & W(&H7269) & W(&H6027) & W(&H3002)
-        Case "single_hint"
-            Zh = W(&H5355) & W(&H7269) & W(&H6027) & W(&H6A21) & W(&H5F0F) & W(&HFF1A) & W(&H516C) & W(&H5F0F) & W(&H4E0E) & W(&H7ED3) & W(&H679C) & W(&H5B9E) & W(&H65F6) & W(&H66F4) & W(&H65B0) & W(&H3002)
-        Case "basis"
-            Zh = W(&H6D53) & W(&H5EA6) & W(&H57FA) & W(&H51C6)
-        Case "cellref"
-            Zh = W(&H5355) & W(&H5143) & W(&H683C) & W(&H5F15) & W(&H7528)
-        Case "conc"
-            Zh = W(&H6D53) & W(&H5EA6) & W(&H503C)
-        Case "temp"
-            Zh = W(&H6E29) & W(&H5EA6)
-        Case "unit"
-            Zh = W(&H6E29) & W(&H5EA6) & W(&H5355) & W(&H4F4D)
-        Case "absolute"
-            Zh = W(&H7EDD) & W(&H5BF9) & W(&H5F15) & W(&H7528) & " $A$1"
-        Case "target"
-            Zh = W(&H5199) & W(&H5165) & W(&H76EE) & W(&H6807)
-        Case "keepopen"
-            Zh = W(&H63D2) & W(&H5165) & W(&H540E) & W(&H4FDD) & W(&H6301) & W(&H9762) & W(&H677F) & W(&H6253) & W(&H5F00)
-        Case "insert"
-            Zh = W(&H63D2) & W(&H5165) & W(&H516C) & W(&H5F0F)
-        Case "insertvalue"
-            Zh = W(&H4EC5) & W(&H63D2) & W(&H5165) & W(&H6570) & W(&H503C)
-        Case "close"
-            Zh = W(&H5173) & W(&H95ED)
-        Case "pick"
-            Zh = W(&H62FE) & W(&H53D6)
-        Case "lang"
-            Zh = "EN"
-        Case "err_num"
-            Zh = W(&H8D85) & W(&H51FA) & W(&H8303) & W(&H56F4) & " (#NUM!)"
-        Case "err_value"
-            Zh = W(&H8F93) & W(&H5165) & W(&H65E0) & W(&H6548) & " (#VALUE!)"
-        Case "err_na"
-            Zh = W(&H65E0) & W(&H53EF) & W(&H7528) & W(&H6570) & W(&H636E) & " (#N/A)"
-        Case "incomplete"
-            Zh = W(&H53C2) & W(&H6570) & W(&H4E0D) & W(&H5B8C) & W(&H6574) & W(&HFF0C) & W(&H65E0) & W(&H6CD5) & W(&H8BA1) & W(&H7B97) & W(&H3002)
-        Case "temp_missing"
-            Zh = W(&H8BE5) & W(&H7269) & W(&H6027) & W(&H9700) & W(&H8981) & W(&H6E29) & W(&H5EA6) & W(&H3002)
-        Case "basis_invalid"
-            Zh = W(&H6D53) & W(&H5EA6) & W(&H57FA) & W(&H51C6) & W(&H65E0) & W(&H6548) & W(&HFF0C) & W(&H8BF7) & W(&H8F93) & W(&H5165) & " vf" & W(&H3001) & "mf " & W(&H6216) & W(&H5355) & W(&H5143) & W(&H683C) & W(&H5F15) & W(&H7528) & W(&H3002)
-        Case "no_value"
-            Zh = W(&H5F53) & W(&H524D) & W(&H53C2) & W(&H6570) & W(&H65E0) & W(&H6CD5) & W(&H5F97) & W(&H5230) & W(&H6709) & W(&H6548) & W(&H6570) & W(&H503C) & W(&H3002)
-        Case "target_invalid"
-            Zh = W(&H76EE) & W(&H6807) & W(&H5355) & W(&H5143) & W(&H683C) & W(&H65E0) & W(&H6548) & W(&HFF0C) & W(&H8BF7) & W(&H8F93) & W(&H5165) & W(&H6709) & W(&H6548) & W(&H5730) & W(&H5740) & W(&H3002)
-        Case "inserted"
-            Zh = W(&H516C) & W(&H5F0F) & W(&H5DF2) & W(&H63D2) & W(&H5165) & W(&H3002)
-        Case "value_inserted"
-            Zh = W(&H6570) & W(&H503C) & W(&H5DF2) & W(&H63D2) & W(&H5165) & W(&H3002)
-        Case "pick_prompt"
-            Zh = W(&H8BF7) & W(&H9009) & W(&H62E9) & W(&H5355) & W(&H5143) & W(&H683C) & W(&H6216) & W(&H533A) & W(&H57DF)
-    End Select
-End Function
-
-Private Function En(ByVal key As String) As String
-    Select Case key
-        Case "unit_system": En = "Units"
-        Case "title": En = "EGASP Property Query"
-        Case "solution": En = "Ethylene glycol solution"
-        Case "group_card": En = "Properties & groups"
-        Case "input_card": En = "Conditions & target"
-        Case "preview_card": En = "Live preview"
-        Case "formula_title": En = "Write formula"
-        Case "formula_title_batch": En = "Live results & formulas"
-        Case "batch_value": En = "Value"
-        Case "batch_adjust_hint": En = "Select 2 or more to adjust"
-        Case "basis_vf": En = "vf " & W(&H00B7) & " Vol. frac."
-        Case "basis_mf": En = "mf " & W(&H00B7) & " Mass frac."
-        Case "dimensionless": En = "unitless"
-        Case "selected_items": En = "%1 selected"
-        Case "group": En = "Group"
-        Case "save_group": En = "Save"
-        Case "delete_group": En = "Delete"
-        Case "select_all": En = "All"
-        Case "reset": En = "Reset"
-        Case "layout": En = "Batch layout"
-        Case "layout_vertical": En = "Vertical (by row)"
-        Case "layout_horizontal": En = "Horizontal (by column)"
-        Case "include_header": En = "Names & units"
-        Case "group_all": En = "All 10"
-        Case "group_thermal": En = "Thermal 6"
-        Case "group_phase": En = "Phase & conc. 4"
-        Case "group_single": En = "Single property"
-        Case "group_none": En = "Select at least one property."
-        Case "group_single_mode": En = "%1 selected " & W(&H00B7) & " single"
-        Case "group_batch_mode": En = "%1 selected " & W(&H00B7) & " batch"
-        Case "batch_name": En = "Property"
-        Case "batch_unit": En = "Unit"
-        Case "items": En = "items"
-        Case "group_name": En = "Group name"
-        Case "group_name_prompt": En = "Enter a group name"
-        Case "group_name_invalid": En = "Invalid name or clashes with a built-in group."
-        Case "group_saved": En = "Group saved."
-        Case "group_builtin_locked": En = "Built-in groups cannot be deleted."
-        Case "group_delete_confirm": En = "Delete this group?"
-        Case "group_deleted": En = "Group deleted."
-        Case "group_not_custom": En = "The current group is not a custom group."
-        Case "batch_written": En = "Wrote %1, skipped %2, errors %3."
-        Case "hint": En = "Tick properties and fill in the conditions; the preview updates live."
-        Case "batch_hint": En = "Batch mode: preview and write all selected properties at once."
-        Case "single_hint": En = "Single-property mode: formula and result update live."
-        Case "basis": En = "Basis"
-        Case "cellref": En = "Cell ref"
-        Case "conc": En = "Conc."
-        Case "temp": En = "Temp."
-        Case "unit": En = "Unit"
-        Case "absolute": En = "Absolute $A$1"
-        Case "target": En = "Target"
-        Case "keepopen": En = "Keep open"
-        Case "insert": En = "Insert formula"
-        Case "insertvalue": En = "Insert values"
-        Case "close": En = "Close"
-        Case "pick": En = "Pick"
-        Case "lang": En = W(&H4E2D) & W(&H6587)
-        Case "err_num": En = "Out of range (#NUM!)"
-        Case "err_value": En = "Invalid input (#VALUE!)"
-        Case "err_na": En = "No data (#N/A)"
-        Case "incomplete": En = "Inputs incomplete; cannot calculate."
-        Case "temp_missing": En = "This property needs a temperature."
-        Case "basis_invalid": En = "Basis must be vf, mf, or a valid cell reference."
-        Case "no_value": En = "No valid numeric result for these inputs."
-        Case "target_invalid": En = "Invalid target cell address."
-        Case "inserted": En = "Inserted."
-        Case "value_inserted": En = "Value inserted."
-        Case "pick_prompt": En = "Select a cell or range"
-    End Select
 End Function
 
 Private Sub InitProperties()
@@ -928,18 +713,6 @@ Private Sub LayoutInputRows()
     btnPickBasis.Visible = expanded
     btnPickBasisText.Visible = expanded
     cboBasis.Visible = Not expanded
-    lblBasis.Left = 6
-    lblBasis.Width = 46
-    lblBasis.Top = 22
-    lblBasis.Height = 16
-    cboBasis.Top = 20
-    cboBasis.Height = 20
-    chkCellBasis.Top = 20
-    chkCellBasis.Height = 20
-    txtBasis.Top = 60
-    txtBasis.Height = 20
-    btnPickBasis.Top = 60
-    btnPickBasis.Height = 20
     If expanded Then
         rowTop = 100
         rowStep = 40
@@ -947,34 +720,17 @@ Private Sub LayoutInputRows()
         rowTop = 70
         rowStep = 50
     End If
-    lblConc.Left = 6
-    lblConc.Width = 46
     lblConc.Top = rowTop + 2
-    lblConc.Height = 16
     txtConc.Top = rowTop
-    txtConc.Height = 20
     btnPickConc.Top = rowTop
-    btnPickConc.Height = 20
-    lblTemp.Left = 6
-    lblTemp.Width = 46
     lblTemp.Top = rowTop + rowStep + 2
-    lblTemp.Height = 16
     txtTemp.Top = rowTop + rowStep
-    txtTemp.Height = 20
     cboUnit.Top = rowTop + rowStep
-    cboUnit.Height = 20
     btnPickTemp.Top = rowTop + rowStep
-    btnPickTemp.Height = 20
-    lblTarget.Left = 6
-    lblTarget.Width = 46
     lblTarget.Top = rowTop + rowStep * 2 + 2
-    lblTarget.Height = 16
     txtTarget.Top = rowTop + rowStep * 2
-    txtTarget.Height = 20
     btnPickTarget.Top = rowTop + rowStep * 2
-    btnPickTarget.Height = 20
     chkAbsolute.Top = rowTop + rowStep * 3
-    chkAbsolute.Height = 18
     SyncButtonLabels
 End Sub
 
@@ -1433,14 +1189,14 @@ Private Function FindCustomGroup(ByVal groupName As String) As Long
 End Function
 
 Private Function IsBuiltinLabel(ByVal groupName As String) As Boolean
-    If StrComp(groupName, Zh("group_all"), vbTextCompare) = 0 Then IsBuiltinLabel = True
-    If StrComp(groupName, En("group_all"), vbTextCompare) = 0 Then IsBuiltinLabel = True
-    If StrComp(groupName, Zh("group_thermal"), vbTextCompare) = 0 Then IsBuiltinLabel = True
-    If StrComp(groupName, En("group_thermal"), vbTextCompare) = 0 Then IsBuiltinLabel = True
-    If StrComp(groupName, Zh("group_phase"), vbTextCompare) = 0 Then IsBuiltinLabel = True
-    If StrComp(groupName, En("group_phase"), vbTextCompare) = 0 Then IsBuiltinLabel = True
-    If StrComp(groupName, Zh("group_single"), vbTextCompare) = 0 Then IsBuiltinLabel = True
-    If StrComp(groupName, En("group_single"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, EGASP_TextZh("group_all"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, EGASP_TextEn("group_all"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, EGASP_TextZh("group_thermal"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, EGASP_TextEn("group_thermal"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, EGASP_TextZh("group_phase"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, EGASP_TextEn("group_phase"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, EGASP_TextZh("group_single"), vbTextCompare) = 0 Then IsBuiltinLabel = True
+    If StrComp(groupName, EGASP_TextEn("group_single"), vbTextCompare) = 0 Then IsBuiltinLabel = True
 End Function
 
 Private Sub LoadCustomGroups()
@@ -1628,7 +1384,7 @@ Private Function ApplyLogo(ByVal path As String) As String
         mLogoErrorNumber = 0
         mLogoErrorDescription = ""
         imgLogo.Visible = True
-        lblBrand.Left = 58
+        lblBrand.Left = BrandLeft()
         ApplyLogo = mLogoState
         Exit Function
     End If
@@ -1652,14 +1408,14 @@ Private Function ApplyLogo(ByVal path As String) As String
     If mLogoErrorNumber = 0 Then
         mLogoState = "loaded"
         imgLogo.Visible = True
-        lblBrand.Left = 58
+        lblBrand.Left = BrandLeft()
     Else
         mLogoState = "fallback"
         On Error Resume Next
         Set imgLogo.Picture = Nothing
         On Error GoTo 0
         imgLogo.Visible = False
-        lblBrand.Left = 8
+        lblBrand.Left = BrandLeft()
     End If
     ApplyLogo = mLogoState
 End Function
@@ -1871,27 +1627,8 @@ Private Sub ApplyLayout()
     Dim widthValue As Single
     Dim heightValue As Single
     Dim contentWidth As Single
-    Dim gap As Single
-    Dim margin As Single
     Dim groupWidth As Single
     Dim inputWidth As Single
-    Dim cardWidth As Single
-    Dim cardGap As Single
-    Dim column As Long
-    Dim row As Long
-    Dim previewTop As Single
-    Dim footerTop As Single
-    Dim footerHeight As Single
-    Dim previewHeight As Single
-    Dim previewWidth As Single
-    Dim dividerLeft As Single
-    Dim batchTop As Single
-    Dim brandLeft As Single
-    Dim controlLeft As Single
-    Dim card As Object
-    Dim cardCheck As Object
-    Dim cardX As Single
-    Dim cardY As Single
     widthValue = Me.InsideWidth
     heightValue = Me.InsideHeight
     If widthValue < 100 Or heightValue < 100 Then Exit Sub
@@ -1904,93 +1641,55 @@ Private Sub ApplyLayout()
     mLastLayoutWidth = widthValue
     mLastLayoutHeight = heightValue
     mLastLayoutLogo = mLogoState
-    margin = 4
-    gap = 4
-    contentWidth = widthValue - margin * 2
-    groupWidth = Int((contentWidth - gap) * 0.55)
-    inputWidth = contentWidth - gap - groupWidth
-    previewTop = 314
-    footerHeight = 44
-    footerTop = heightValue - footerHeight
-    previewHeight = footerTop - previewTop - 4
-    If previewHeight < 78 Then previewHeight = 78
-    previewWidth = contentWidth
-    controlLeft = 52
+    ' Fixed positions and sizes come from the designer; only stretch-dependent
+    ' geometry is computed here.
+    contentWidth = widthValue - fraGroup.Left * 2
+    groupWidth = Int((contentWidth - LAYOUT_GAP) * 0.55)
+    inputWidth = contentWidth - LAYOUT_GAP - groupWidth
+    LayoutBanner widthValue
+    LayoutGroup groupWidth
+    LayoutInput groupWidth, inputWidth
+    LayoutPreview widthValue, heightValue
+    LayoutFooter widthValue, heightValue
+    LayoutInputRows
+    SyncButtonLabels
+End Sub
 
-    fraBanner.Left = 0
-    fraBanner.Top = 0
+Private Function BrandLeft() As Single
+    If mLogoState = "fallback" Then
+        BrandLeft = 8
+    Else
+        BrandLeft = 58
+    End If
+End Function
+
+Private Sub LayoutBanner(ByVal widthValue As Single)
+    Dim brandLeft As Single
     fraBanner.Width = widthValue
-    fraBanner.Height = 52
-    lblHeaderLine.Left = 0
-    lblHeaderLine.Top = 51
     lblHeaderLine.Width = widthValue
-    lblHeaderLine.Height = 1
-
-    imgLogo.Left = 8
-    imgLogo.Top = 4
-    imgLogo.Width = 44
-    imgLogo.Height = 44
-    btnLang.Width = 42
-    btnLang.Height = 20
-    btnLang.Top = 16
     btnLang.Left = widthValue - 8 - btnLang.Width
-    cboUnitSys.Width = 114
-    cboUnitSys.Height = 20
-    cboUnitSys.Top = 16
     cboUnitSys.Left = btnLang.Left - 8 - cboUnitSys.Width
-    lblUnitSys.Width = 48
-    lblUnitSys.Height = 16
-    lblUnitSys.Top = 18
     lblUnitSys.Left = cboUnitSys.Left - 6 - lblUnitSys.Width
-    brandLeft = 58
-    If mLogoState = "fallback" Then brandLeft = 8
+    brandLeft = BrandLeft()
     lblBrand.Left = brandLeft
-    lblBrand.Top = 14
     lblBrand.Width = lblUnitSys.Left - brandLeft - 8
-    lblBrand.Height = 22
+End Sub
 
-    fraGroup.Left = margin
-    fraGroup.Top = 56
+Private Sub LayoutGroup(ByVal groupWidth As Single)
+    Dim cardWidth As Single
+    Dim cardGap As Single
+    Dim cardX As Single
+    Dim column As Long
+    Dim row As Long
+    Dim index As Long
+    Dim card As Object
     fraGroup.Width = groupWidth
-    fraGroup.Height = 254
-    fraInput.Left = margin + groupWidth + gap
-    fraInput.Top = 56
-    fraInput.Width = inputWidth
-    fraInput.Height = 254
-
-    lblGroupTitle.Left = 6
-    lblGroupTitle.Top = 4
-    lblGroupTitle.Width = 100
-    lblGroupTitle.Height = 14
-    lblGroupHint.Width = 112
     lblGroupHint.Left = groupWidth - 8 - lblGroupHint.Width
-    lblGroupHint.Top = 5
-    lblGroupHint.Height = 14
-    lblGroup.Left = 6
-    lblGroup.Width = 30
-    lblGroup.Top = 23
-    lblGroup.Height = 16
-    cboGroup.Left = 40
-    cboGroup.Top = 20
-    cboGroup.Height = 20
-    btnSaveGroup.Width = 34
-    btnDeleteGroup.Width = 28
-    btnSelectAll.Width = 28
-    btnReset.Width = 28
     btnReset.Left = groupWidth - 7 - btnReset.Width
     btnSelectAll.Left = btnReset.Left - 2 - btnSelectAll.Width
     btnDeleteGroup.Left = btnSelectAll.Left - 2 - btnDeleteGroup.Width
     btnSaveGroup.Left = btnDeleteGroup.Left - 2 - btnSaveGroup.Width
     cboGroup.Width = btnSaveGroup.Left - 4 - cboGroup.Left
-    btnSaveGroup.Top = 20
-    btnDeleteGroup.Top = 20
-    btnSelectAll.Top = 20
-    btnReset.Top = 20
-    btnSaveGroup.Height = 20
-    btnDeleteGroup.Height = 20
-    btnSelectAll.Height = 20
-    btnReset.Height = 20
-
     cardGap = 4
     cardWidth = Int((groupWidth - 8 - cardGap) / 2)
     For column = 0 To 1
@@ -1998,154 +1697,92 @@ Private Sub ApplyLayout()
             If row * 2 + column < EGASP_PROPERTY_COUNT Then
                 Set card = PropCard(row * 2 + column)
                 card.Left = 4 + column * (cardWidth + cardGap)
-                card.Top = 54 + row * 40
                 card.Width = cardWidth
-                card.Height = 32
             End If
         Next row
     Next column
-    For column = 0 To EGASP_PROPERTY_COUNT - 1
-        Set card = mPropCards(column)
-        Set cardCheck = mPropChecks(column)
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
+        Set card = mPropCards(index)
         cardX = card.Left
-        cardY = card.Top
-        cardCheck.Left = cardX + 3
-        cardCheck.Top = cardY + 9
-        cardCheck.Width = 14
-        cardCheck.Height = 14
-        Set card = mPropNames(column)
+        Set card = mPropChecks(index)
+        card.Left = cardX + 3
+        Set card = mPropNames(index)
         card.Left = cardX + 20
-        card.Top = cardY + 1
         card.Width = cardWidth - 24
-        card.Height = 14
-        Set card = mPropCodeLabels(column)
+        Set card = mPropCodeLabels(index)
         card.Left = cardX + 20
-        card.Top = cardY + 16
         card.Width = cardWidth - 24
-        card.Height = 13
-    Next column
+    Next index
+End Sub
 
-    lblInputTitle.Left = 6
-    lblInputTitle.Top = 4
-    lblInputTitle.Width = 200
-    lblInputTitle.Height = 14
-    lblBasis.Width = 46
-    lblConc.Width = 46
-    lblTemp.Width = 46
-    lblTarget.Width = 46
-
-    btnPickBasis.Width = 38
-    btnPickConc.Width = 38
-    btnPickTemp.Width = 38
-    btnPickTarget.Width = 38
-    chkCellBasis.Width = 68
+Private Sub LayoutInput(ByVal groupWidth As Single, ByVal inputWidth As Single)
+    fraInput.Left = fraGroup.Left + groupWidth + LAYOUT_GAP
+    fraInput.Width = inputWidth
     chkCellBasis.Left = inputWidth - 8 - chkCellBasis.Width
-    cboBasis.Left = controlLeft
     cboBasis.Width = chkCellBasis.Left - 6 - cboBasis.Left
-    txtBasis.Left = controlLeft
     btnPickBasis.Left = inputWidth - 8 - btnPickBasis.Width
     txtBasis.Width = btnPickBasis.Left - 4 - txtBasis.Left
-    txtConc.Left = controlLeft
     btnPickConc.Left = inputWidth - 8 - btnPickConc.Width
     txtConc.Width = btnPickConc.Left - 4 - txtConc.Left
-    txtTemp.Left = controlLeft
     btnPickTemp.Left = inputWidth - 8 - btnPickTemp.Width
     cboUnit.Left = btnPickTemp.Left - 4 - cboUnit.Width
     txtTemp.Width = cboUnit.Left - 4 - txtTemp.Left
-    txtTarget.Left = controlLeft
     btnPickTarget.Left = inputWidth - 8 - btnPickTarget.Width
     txtTarget.Width = btnPickTarget.Left - 4 - txtTarget.Left
-    chkAbsolute.Left = controlLeft
-    chkAbsolute.Width = inputWidth - controlLeft - 8
+    chkAbsolute.Width = inputWidth - chkAbsolute.Left - 8
+End Sub
 
-    fraPreview.Left = margin
-    fraPreview.Top = previewTop
+Private Sub LayoutPreview(ByVal widthValue As Single, ByVal heightValue As Single)
+    Dim previewHeight As Single
+    Dim previewWidth As Single
+    Dim dividerLeft As Single
+    Dim batchTop As Single
+    previewHeight = heightValue - fraFooter.Height - fraPreview.Top - 4
+    If previewHeight < 78 Then previewHeight = 78
+    previewWidth = widthValue - fraGroup.Left * 2
     fraPreview.Width = previewWidth
     fraPreview.Height = previewHeight
     lblBatchSep.Top = previewHeight - 32
     dividerLeft = Int(previewWidth * 0.37)
     If dividerLeft < 190 Then dividerLeft = 190
-    lblPreviewTitle.Left = 8
-    lblPreviewTitle.Top = 3
-    lblPreviewTitle.Width = 70
-    lblPreviewTitle.Height = 14
-    lblPreviewName.Left = 80
-    lblPreviewName.Top = 3
     lblPreviewName.Width = dividerLeft - 86
-    lblPreviewName.Height = 14
-    lblResultValue.Left = 8
     lblResultValue.Top = 18 + Int((lblBatchSep.Top - 4 - 18 - 28) / 2 + 0.5)
-    lblResultValue.Width = 110
-    lblResultValue.Height = 28
-    lblResultUnit.Left = 122
     lblResultUnit.Top = lblResultValue.Top + 8
     lblResultUnit.Width = dividerLeft - 128
-    lblResultUnit.Height = 16
     lblDivider.Left = dividerLeft
-    lblDivider.Top = 18
-    lblDivider.Width = 1
     lblDivider.Height = lblBatchSep.Top - 4 - lblDivider.Top
     lblFormulaTitle.Left = dividerLeft + 8
-    lblFormulaTitle.Top = 3
     lblFormulaTitle.Width = previewWidth - lblFormulaTitle.Left - 8
-    lblFormulaTitle.Height = 14
     txtPreview.Left = dividerLeft + 8
-    txtPreview.Top = 18
     txtPreview.Width = previewWidth - txtPreview.Left - 8
     txtPreview.Height = lblBatchSep.Top - 4 - txtPreview.Top
-    batchTop = previewHeight - 28
-    lblBatchSep.Left = 8
     lblBatchSep.Width = previewWidth - 16
-    lblBatchSep.Height = 1
-    lblLayout.Left = 8
+    batchTop = previewHeight - 28
     lblLayout.Top = batchTop + 3
-    lblLayout.Width = 50
-    lblLayout.Height = 14
-    cboLayout.Left = 62
     cboLayout.Top = batchTop
-    cboLayout.Width = 110
-    cboLayout.Height = 20
     chkIncludeHeader.Left = cboLayout.Left + cboLayout.Width + 6
     chkIncludeHeader.Top = batchTop
-    chkIncludeHeader.Width = 88
-    chkIncludeHeader.Height = 20
     lblBatchHint.Left = chkIncludeHeader.Left + chkIncludeHeader.Width + 8
     lblBatchHint.Top = batchTop + 3
     lblBatchHint.Width = previewWidth - lblBatchHint.Left - 8
-    lblBatchHint.Height = 14
+End Sub
 
-    fraFooter.Left = 0
-    fraFooter.Top = footerTop
+Private Sub LayoutFooter(ByVal widthValue As Single, ByVal heightValue As Single)
+    fraFooter.Top = heightValue - fraFooter.Height
     fraFooter.Width = widthValue
-    fraFooter.Height = footerHeight
-    btnClose.Width = 58
-    btnInsertValue.Width = 92
-    btnInsert.Width = 92
-    btnClose.Height = 24
-    btnInsertValue.Height = 24
-    btnInsert.Height = 24
-    btnClose.Top = 10
-    btnInsertValue.Top = 10
-    btnInsert.Top = 10
     btnInsert.Left = widthValue - 8 - btnInsert.Width
     btnInsertValue.Left = btnInsert.Left - 6 - btnInsertValue.Width
     btnClose.Left = btnInsertValue.Left - 6 - btnClose.Width
-    chkKeepOpen.Left = 8
-    chkKeepOpen.Top = 13
-    chkKeepOpen.Height = 18
     chkKeepOpen.Width = btnClose.Left - 8 - 8
-    LayoutInputRows
-    SyncButtonLabels
 End Sub
 
 Private Sub SyncButtonPair(ByVal btn As Object, ByVal textCtrl As Object)
-    Dim textHeight As Single
+    ' The label layer takes its height (BUTTON_TEXT_HEIGHT) from the designer;
+    ' only its position and width follow the backdrop label.
     On Error Resume Next
-    textHeight = 14
     textCtrl.Left = btn.Left
     textCtrl.Width = btn.Width
-    textCtrl.Height = textHeight
-    textCtrl.Top = btn.Top + (btn.Height - textHeight) / 2
+    textCtrl.Top = btn.Top + (btn.Height - textCtrl.Height) / 2
     On Error GoTo 0
 End Sub
 
@@ -2181,82 +1818,8 @@ Private Sub SetButtonEnabled(ByVal btn As Object, ByVal textCtrl As Object, ByVa
     On Error GoTo 0
 End Sub
 
-Private Function RectsOverlap(ByVal a As Object, ByVal b As Object) As Boolean
-    If a.Width <= 1 Or a.Height <= 1 Or b.Width <= 1 Or b.Height <= 1 Then Exit Function
-    RectsOverlap = (a.Left < b.Left + b.Width) And (b.Left < a.Left + a.Width) _
-        And (a.Top < b.Top + b.Height) And (b.Top < a.Top + a.Height)
-End Function
-
-Private Function InContainer(ByVal ctrl As Object, ByVal parent As Object) As Boolean
-    On Error Resume Next
-    InContainer = (ctrl.Parent Is parent)
-    Err.Clear
-    On Error GoTo 0
-End Function
-
 Private Function IsCardBackdrop(ByVal controlName As String) As Boolean
     IsCardBackdrop = (Left$(controlName, 11) = "lblPropCard")
-End Function
-
-Private Function IsButtonLabelPair(ByVal firstName As String, ByVal secondName As String) As Boolean
-    If Left$(firstName, 3) = "btn" And Right$(firstName, 4) <> "Text" And secondName = firstName & "Text" Then
-        IsButtonLabelPair = True
-    ElseIf Left$(secondName, 3) = "btn" And Right$(secondName, 4) <> "Text" And firstName = secondName & "Text" Then
-        IsButtonLabelPair = True
-    End If
-End Function
-
-Private Function AuditContainer(ByVal parent As Object, ByVal prefix As String, ByRef checkedCount As Long) As String
-    Dim index As Long
-    Dim other As Long
-    Dim first As Object
-    Dim second As Object
-    Dim issues As String
-    Dim controlName As String
-    Dim directCount As Long
-    For index = 0 To parent.Controls.Count - 1
-        Set first = parent.Controls(index)
-        If InContainer(first, parent) Then
-            directCount = directCount + 1
-            checkedCount = checkedCount + 1
-            controlName = CStr(first.Name)
-            If first.Visible Then
-                If first.Left < -0.5 Or first.Top < -0.5 Then
-                    issues = issues & "|" & prefix & controlName & ":negative"
-                End If
-                If first.Left + first.Width > parent.InsideWidth + 0.5 Then
-                    issues = issues & "|" & prefix & controlName & ":right"
-                End If
-                If first.Top + first.Height > parent.InsideHeight + 0.5 Then
-                    issues = issues & "|" & prefix & controlName & ":bottom"
-                End If
-            End If
-            If first.Visible Then
-                For other = index + 1 To parent.Controls.Count - 1
-                    Set second = parent.Controls(other)
-                    If InContainer(second, parent) And second.Visible Then
-                        If controlName <> "lblHeaderLine" And CStr(second.Name) <> "lblHeaderLine" _
-                            And controlName <> "lblDivider" And CStr(second.Name) <> "lblDivider" _
-                            And controlName <> "lblBatchSep" And CStr(second.Name) <> "lblBatchSep" _
-                            And Not IsCardBackdrop(controlName) And Not IsCardBackdrop(CStr(second.Name)) _
-                            And Not IsButtonLabelPair(controlName, CStr(second.Name)) Then
-                            If RectsOverlap(first, second) Then
-                                issues = issues & "|" & prefix & controlName & "~" & CStr(second.Name)
-                            End If
-                        End If
-                    End If
-                Next other
-            End If
-        End If
-    Next index
-    If directCount = 0 Then issues = issues & "|" & prefix & ":empty"
-    For index = 0 To parent.Controls.Count - 1
-        Set first = parent.Controls(index)
-        If InContainer(first, parent) And TypeName(first) = "Frame" Then
-            issues = issues & AuditContainer(first, prefix & CStr(first.Name) & "/", checkedCount)
-        End If
-    Next index
-    AuditContainer = issues
 End Function
 
 
@@ -3264,124 +2827,4 @@ End Function
 
 Public Function ResultUnitFromInputs() As String
     ResultUnitFromInputs = lblResultUnit.Caption
-End Function
-
-
-Private Function MeasureLabelWidth(ByVal ctrl As Object) As Single
-    Dim originalWidth As Single
-    Dim originalHeight As Single
-    Dim originalAutoSize As Boolean
-    Dim originalWordWrap As Boolean
-    originalWidth = ctrl.Width
-    originalHeight = ctrl.Height
-    originalAutoSize = ctrl.AutoSize
-    originalWordWrap = ctrl.WordWrap
-    ctrl.WordWrap = False
-    ctrl.AutoSize = True
-    MeasureLabelWidth = ctrl.Width
-    ctrl.AutoSize = originalAutoSize
-    ctrl.WordWrap = originalWordWrap
-    ctrl.Width = originalWidth
-    ctrl.Height = originalHeight
-End Function
-
-Private Function MeasureButtonWidth(ByVal ctrl As Object) As Single
-    Dim originalWidth As Single
-    Dim originalHeight As Single
-    Dim originalAutoSize As Boolean
-    Dim originalWordWrap As Boolean
-    Dim hasWordWrap As Boolean
-    originalWidth = ctrl.Width
-    originalHeight = ctrl.Height
-    originalAutoSize = ctrl.AutoSize
-    On Error Resume Next
-    originalWordWrap = ctrl.WordWrap
-    hasWordWrap = (Err.Number = 0)
-    Err.Clear
-    If hasWordWrap Then ctrl.WordWrap = False
-    On Error GoTo 0
-    ctrl.AutoSize = True
-    MeasureButtonWidth = ctrl.Width
-    ctrl.AutoSize = originalAutoSize
-    If hasWordWrap Then ctrl.WordWrap = originalWordWrap
-    ctrl.Width = originalWidth
-    ctrl.Height = originalHeight
-End Function
-
-Private Sub AuditTextFit(ByVal parent As Object, ByRef issues As String, ByRef checkedCount As Long)
-    Dim index As Long
-    Dim ctrl As Object
-    Dim name As String
-    Dim kind As String
-    Dim originalWidth As Single
-    Dim measured As Single
-    For index = 0 To parent.Controls.Count - 1
-        Set ctrl = parent.Controls(index)
-        If InContainer(ctrl, parent) Then
-            kind = TypeName(ctrl)
-            name = CStr(ctrl.Name)
-            If kind = "Frame" Then
-                AuditTextFit ctrl, issues, checkedCount
-            ElseIf kind = "Label" Then
-                If name <> "lblHeaderLine" And name <> "lblDivider" And name <> "lblBatchSep" And Len(CStr(ctrl.Caption)) > 0 Then
-                    checkedCount = checkedCount + 1
-                    originalWidth = ctrl.Width
-                    measured = MeasureLabelWidth(ctrl)
-                    If measured > originalWidth + 0.5 Then
-                        issues = issues & "|" & name & ":fit=" & CStr(CLng(measured * 10) / 10) & ">" & CStr(CLng(originalWidth * 10) / 10)
-                    End If
-                End If
-            ElseIf kind = "CommandButton" Then
-                checkedCount = checkedCount + 1
-                originalWidth = ctrl.Width
-                measured = MeasureButtonWidth(ctrl)
-                If measured > originalWidth + 0.5 Then
-                    issues = issues & "|" & name & ":fit=" & CStr(CLng(measured * 10) / 10) & ">" & CStr(CLng(originalWidth * 10) / 10)
-                End If
-            End If
-        End If
-    Next index
-End Sub
-
-
-Private Function Geo(ByVal ctrl As Object) As String
-    Geo = CStr(CLng(ctrl.Left)) & "," & CStr(CLng(ctrl.Top)) & "," & CStr(CLng(ctrl.Width)) & "," & CStr(CLng(ctrl.Height))
-End Function
-
-
-Private Sub AuditFonts(ByVal parent As Object, ByRef issues As String, ByRef checkedCount As Long)
-    Dim index As Long
-    Dim ctrl As Object
-    Dim name As String
-    Dim expected As Long
-    For index = 0 To parent.Controls.Count - 1
-        Set ctrl = parent.Controls(index)
-        If InContainer(ctrl, parent) Then
-            checkedCount = checkedCount + 1
-            name = CStr(ctrl.Name)
-            If TypeName(ctrl) = "Frame" Then
-                AuditFonts ctrl, issues, checkedCount
-            ElseIf TypeName(ctrl) = "Label" Or TypeName(ctrl) = "TextBox" Or TypeName(ctrl) = "ComboBox" _
-                Or TypeName(ctrl) = "CheckBox" Or TypeName(ctrl) = "CommandButton" Then
-                If name <> "lblHeaderLine" And name <> "lblDivider" And name <> "lblBatchSep" Then
-                    expected = 400
-                    If name = "lblBrand" Or name = "lblGroupTitle" Or name = "lblInputTitle" _
-                        Or name = "lblPreviewTitle" Or name = "lblResultValue" Or name = "btnInsert" _
-                        Or name = "btnInsertText" Or Left$(name, 11) = "lblPropName" Then
-                        expected = 700
-                    End If
-                    On Error Resume Next
-                    If ctrl.Font.Weight <> expected Then issues = issues & "|" & name & ":weight=" & CStr(ctrl.Font.Weight)
-                    If Err.Number <> 0 Then issues = issues & "|" & name & ":font"
-                    Err.Clear
-                    On Error GoTo 0
-                End If
-            End If
-        End If
-    Next index
-End Sub
-
-
-Private Function FontInfo(ByVal ctrl As Object) As String
-    FontInfo = CStr(ctrl.Font.Size) & "/" & CStr(ctrl.Font.Weight) & "/" & ctrl.Font.Name
 End Function

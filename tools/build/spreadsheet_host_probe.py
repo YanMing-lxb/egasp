@@ -2,31 +2,42 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from statistics import median
 from time import perf_counter
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+
+from egasp._golden import (  # noqa: E402
+    GOLDEN_VALUES,
+    REFERENCE_BOILING_K,
+    REFERENCE_FREEZING_C,
+    REFERENCE_MASS_FRACTION,
+    REFERENCE_VOLUME_FRACTION,
+)
+
 HOSTS = {"excel": "Excel.Application", "wps": "ket.Application"}
-EXPECTED_DENSITY = 1064.7333959645473
 NUM_ERROR = -2146826252
 NA_ERROR = -2146826246
 VALUE_ERROR = -2146826273
 FORMULAS = (
-    ('=EGASP("CP","v",0.5,25)', 3368.830673953861),
-    ('=EGASP("enthalpy",,0.5,25)', -187512.95765073202),
-    ('=EGASP("s","vf",0.5,25)', -289.31945874135585),
-    ('=EGASP("entropy","vf",0.5,25)', -289.31945874135585),
-    ('=EGASP("k","volume",0.5,25)', 0.3846166045226447),
-    ('=EGASP("mu","vf",0.5,25)', 0.003454459223723811),
-    ('=EGASP("tf","vf",0.5)', -37.491),
-    ('=EGASP("tb","vf",0.5,,"K")', 380.786),
-    ('=EGASP("mf","vf",0.5)', 0.5272704841435676),
-    ('=EGASP("phi","MF",0.5272704841435676)', 0.5),
-    ('=EGASP("density","vf",0.5,298.15,"K")', EXPECTED_DENSITY),
-    ('=EGASP("rho",F1,F2,F3)', EXPECTED_DENSITY),
+    ('=EGASP("CP","v",0.5,25)', GOLDEN_VALUES["cp"]),
+    ('=EGASP("enthalpy",,0.5,25)', GOLDEN_VALUES["h"]),
+    ('=EGASP("s","vf",0.5,25)', GOLDEN_VALUES["s"]),
+    ('=EGASP("entropy","vf",0.5,25)', GOLDEN_VALUES["s"]),
+    ('=EGASP("k","volume",0.5,25)', GOLDEN_VALUES["k"]),
+    ('=EGASP("mu","vf",0.5,25)', GOLDEN_VALUES["mu"]),
+    ('=EGASP("tf","vf",0.5)', REFERENCE_FREEZING_C),
+    ('=EGASP("tb","vf",0.5,,"K")', REFERENCE_BOILING_K),
+    ('=EGASP("mf","vf",0.5)', REFERENCE_MASS_FRACTION),
+    (f'=EGASP("phi","MF",{REFERENCE_MASS_FRACTION!r})', REFERENCE_VOLUME_FRACTION),
+    ('=EGASP("density","vf",0.5,298.15,"K")', GOLDEN_VALUES["rho"]),
+    ('=EGASP("rho",F1,F2,F3)', GOLDEN_VALUES["rho"]),
     ('=EGASP("rho","vf",,25)', VALUE_ERROR),
-    ('=EGASP("rho","vf",0.5)', EXPECTED_DENSITY),
-    ('=EGASP("rho","",0.5,25)', EXPECTED_DENSITY),
+    ('=EGASP("rho","vf",0.5)', GOLDEN_VALUES["rho"]),
+    ('=EGASP("rho","",0.5,25)', GOLDEN_VALUES["rho"]),
     ('=EGASP("rho","vf",0.5,"abc")', VALUE_ERROR),
     ('=EGASP("rho","vf","abc",25)', VALUE_ERROR),
     ('=EGASP("rho","vf",0.5,25,"celsius")', VALUE_ERROR),
@@ -46,7 +57,7 @@ def check_workbook(app, workbook, *, new: bool) -> dict:
         cold_ms = None
         app.CalculateFull()
     value = sheet.Range("A1").Value2
-    if not isinstance(value, (int, float)) or abs(value - EXPECTED_DENSITY) > 1e-10:
+    if not isinstance(value, (int, float)) or abs(value - GOLDEN_VALUES["rho"]) > 1e-10:
         raise RuntimeError(f"样例计算失败，A1={value!r}")
 
     if new:
