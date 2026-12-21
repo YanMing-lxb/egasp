@@ -168,6 +168,15 @@ class CardGridSpec:
         return self.card_width - self.text_inset - self.gap
 
 
+@dataclass(frozen=True)
+class AbiCodeSpec:
+    """跨语言整数码项：``name`` 是 API 语义名，``symbol`` 是 C/VBA 兼容符号后缀。"""
+
+    name: str
+    value: int
+    symbol: str
+
+
 PROPERTY_SPECS: Final[tuple[PropertySpec, ...]] = (
     PropertySpec(
         1,
@@ -322,13 +331,13 @@ class ContractRegistry:
     panel_text: tuple[tuple[str, tuple[str, str]], ...]
     abi_version: str = ABI_VERSION
     statuses: tuple[tuple[str, int], ...] = tuple((status.name, status.value) for status in BridgeStatus)
-    bases: tuple[tuple[str, int], ...] = (
-        ("VOLUME_FRACTION", BasisCode.VOLUME_FRACTION.value),
-        ("MASS_FRACTION", BasisCode.MASS_FRACTION.value),
+    bases: tuple[AbiCodeSpec, ...] = (
+        AbiCodeSpec("VOLUME_FRACTION", BasisCode.VOLUME_FRACTION.value, "VF"),
+        AbiCodeSpec("MASS_FRACTION", BasisCode.MASS_FRACTION.value, "MF"),
     )
-    temperature_units: tuple[tuple[str, int], ...] = (
-        ("CELSIUS", TemperatureUnitCode.CELSIUS.value),
-        ("KELVIN", TemperatureUnitCode.KELVIN.value),
+    temperature_units: tuple[AbiCodeSpec, ...] = (
+        AbiCodeSpec("CELSIUS", TemperatureUnitCode.CELSIUS.value, "C"),
+        AbiCodeSpec("KELVIN", TemperatureUnitCode.KELVIN.value, "K"),
     )
 
     @property
@@ -420,13 +429,18 @@ def validate_registry(registry: ContractRegistry = REGISTRY) -> None:
         not key or len(pair) != 2 for key, pair in registry.panel_text
     ):
         raise ValueError("面板文案键重复或条目非法")
+    status_names = [name for name, _value in registry.statuses]
+    if not status_names or len(set(status_names)) != len(status_names):
+        raise ValueError("statuses 为空或名称重复")
     for table_name, table in (
-        ("statuses", registry.statuses),
         ("bases", registry.bases),
         ("temperature_units", registry.temperature_units),
     ):
-        names = [name for name, _value in table]
+        names = [item.name for item in table]
+        symbols = [item.symbol for item in table]
         if not names or len(set(names)) != len(names):
             raise ValueError(f"{table_name} 为空或名称重复")
+        if len(set(symbols)) != len(symbols) or any(not symbol.isidentifier() for symbol in symbols):
+            raise ValueError(f"{table_name} symbol 重复或非法：{symbols}")
     if registry.abi_version_code <= 0:
         raise ValueError(f"ABI 版本非法：{registry.abi_version!r}")

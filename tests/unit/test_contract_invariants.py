@@ -135,6 +135,19 @@ def test_mutation_abi_version_updates_all_generated_contracts():
     assert preview_contract(mutated)["abiVersionCode"] == 102
 
 
+def test_mutation_code_symbol_updates_c_and_vba_without_changing_code_value():
+    bases = (replace(REGISTRY.bases[0], symbol="VX"), *REGISTRY.bases[1:])
+    units = (replace(REGISTRY.temperature_units[0], symbol="CX"), *REGISTRY.temperature_units[1:])
+    mutated = replace(REGISTRY, bases=bases, temperature_units=units)
+    validate_registry(mutated)
+    header = render_c_header(registry=mutated)
+    vba = render_vba_module(mutated)
+    assert "#define EGASP_BASIS_VX 1" in header and "#define EGASP_BASIS_MF 2" in header
+    assert "#define EGASP_UNIT_CX 1" in header and "#define EGASP_UNIT_K 2" in header
+    assert "Public Const EGASP_BASIS_VX As Long = 1" in vba
+    assert "Public Const EGASP_UNIT_CX As Long = 1" in vba
+
+
 def test_mutation_unit_system_updates_vba_and_preview():
     first = REGISTRY.unit_systems[0]
     mutated = replace(

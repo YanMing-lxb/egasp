@@ -171,12 +171,12 @@ def render_vba_module(registry: ContractRegistry = REGISTRY) -> str:
     ]
     for status_name, status_value in registry.statuses:
         lines.append(f"Public Const EGASP_STATUS_{status_name} As Long = {status_value}")
-    for basis_name, basis_value in registry.bases:
-        lines.append(f"Public Const EGASP_BASIS_{basis_name} As Long = {basis_value}")
+    for basis in registry.bases:
+        lines.append(f"Public Const EGASP_BASIS_{basis.symbol} As Long = {basis.value}")
     lines.append('Public Const EGASP_BASIS_CODE_VF As String = "vf"')
     lines.append('Public Const EGASP_BASIS_CODE_MF As String = "mf"')
-    for unit_name, unit_value in registry.temperature_units:
-        lines.append(f"Public Const EGASP_UNIT_{unit_name} As Long = {unit_value}")
+    for unit in registry.temperature_units:
+        lines.append(f"Public Const EGASP_UNIT_{unit.symbol} As Long = {unit.value}")
     lines += [
         "",
         "Public Function EGASP_W(ByVal code As Long) As String",
@@ -495,12 +495,10 @@ def render_c_header(golden: dict[str, float] | None = None, registry: ContractRe
     ]
     for spec in registry.properties:
         lines.append(f"#define EGASP_PROP_{spec.code.upper()} {spec.prop_id}")
-    for basis_name, basis_value in registry.bases:
-        short = "VF" if basis_name == "VOLUME_FRACTION" else "MF"
-        lines.append(f"#define EGASP_BASIS_{short} {basis_value}")
-    for unit_name, unit_value in registry.temperature_units:
-        short = "C" if unit_name == "CELSIUS" else "K"
-        lines.append(f"#define EGASP_UNIT_{short} {unit_value}")
+    for basis in registry.bases:
+        lines.append(f"#define EGASP_BASIS_{basis.symbol} {basis.value}")
+    for unit in registry.temperature_units:
+        lines.append(f"#define EGASP_UNIT_{unit.symbol} {unit.value}")
     for status_name, status_value in registry.statuses:
         lines.append(f"#define EGASP_STATUS_{status_name} {status_value}")
     if golden:

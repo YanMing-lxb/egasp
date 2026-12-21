@@ -74,6 +74,10 @@ def test_generated_vba_is_ascii_and_carries_contract() -> None:
     assert all(len(line) < 1024 for line in vba.splitlines())
     assert "Public Const EGASP_ABI_VERSION_CODE As Long = 101" in vba
     assert "Public Const EGASP_PROPERTY_COUNT As Long = 10" in vba
+    assert "Public Const EGASP_BASIS_VF As Long = 1" in vba
+    assert "Public Const EGASP_BASIS_MF As Long = 2" in vba
+    assert "Public Const EGASP_UNIT_C As Long = 1" in vba
+    assert "Public Const EGASP_UNIT_K As Long = 2" in vba
     assert 'Case 0: EGASP_PropertyCode = "rho"' in vba
     assert 'Case 9: EGASP_PropertyCode = "mf"' in vba
     assert 'Case "density": EGASP_CanonicalProperty = "rho"' in vba
@@ -91,9 +95,27 @@ def test_generated_vba_is_ascii_and_carries_contract() -> None:
     ]
 
 
+def test_generated_vba_symbols_cover_every_addin_reference() -> None:
+    bas_sources = [path.read_text(encoding="ascii") for path in (ROOT / "addin").glob("*.bas")]
+    generated = contract.render_vba_module() + "\n" + contract.render_vba_text_module()
+    definition = re.compile(r"^(?:Public\s+|Private\s+)?(?:Function|Sub|Const)\s+(EGASP_[A-Za-z0-9_]+)", re.MULTILINE)
+    defined = set(definition.findall(generated + "\n" + "\n".join(bas_sources)))
+    referenced: set[str] = set()
+    for source in bas_sources:
+        for line in source.splitlines():
+            code = line.split("'", 1)[0]
+            referenced.update(re.findall(r"\bEGASP_[A-Za-z0-9_]+\b", code))
+    missing = sorted(referenced - defined)
+    assert not missing, f"VBA 引用了未定义的符号：{missing}"
+
+
 def test_generated_c_header_carries_contract_and_goldens() -> None:
     header = contract.render_c_header({"rho": 1064.7333959645473, "mass_fraction": 0.5272704841435676})
     assert "#define EGASP_ABI_VERSION_CODE 101" in header
+    assert "#define EGASP_BASIS_VF 1" in header
+    assert "#define EGASP_BASIS_MF 2" in header
+    assert "#define EGASP_UNIT_C 1" in header
+    assert "#define EGASP_UNIT_K 2" in header
     assert "#define EGASP_PROP_RHO 1" in header
     assert "#define EGASP_PROP_S 6" in header
     assert "#define EGASP_PROP_MF 10" in header
