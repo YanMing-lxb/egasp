@@ -32,7 +32,7 @@ uv --no-config run --offline --locked python tools/build/spreadsheet_host_probe.
 ./tools/build/spreadsheet_acceptance.ps1 -Installer <候选安装程序> -Profile both -SelectionMatrix -ExcelRegistrationReuse -Output dist/acceptance-both
 ```
 
-发布前还要用草稿中的同一份 EXE，在真实桌面检查宿主重启后加载、公式计算、**EGASP → 表格帮助** 的离线打开和双语切换，以及已有加载项的运行。若测试机安装 32 位 Excel 或 WPS，检查交互安装显示对应宿主名称，静默安装记录结果并继续部署 CLI。验收记录与版本核对见[发布流程](release.md)。
+发布前还要用草稿中的同一份 EXE，在真实桌面检查宿主重启后加载、公式计算、**EGASP → 表格帮助** 的离线打开和双语切换，以及已有加载项的运行。若测试机安装 32 位 Excel 或 WPS，检查交互安装显示对应宿主名称，静默安装记录结果并继续部署 CLI。版本核对见[发布流程](release.md)。
 
 Excel 缺失时的注册表遗留清理由独立单测覆盖，不依赖 Office 安装：
 

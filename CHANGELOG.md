@@ -109,7 +109,7 @@
 - `justfile` 顶部固定 `UV_DEFAULT_INDEX=https://pypi.org/simple`，避免本机镜像环境变量导致 `uv run --locked` 误判锁文件；构建脚本与 `.github/workflows` 使用同一官方索引与 `.python-version`（3.15.2）。
 - 依赖收口：`[dependency-groups].dev` 统一承载构建期依赖（补 `cffi`/`pywin32`），移除无引用的 `jsonschema` 及其锁文件传递依赖；运行时依赖仅 `rich`、`rich_argparse`，可选 `array=[numpy]`。
 - 移除 `spreadsheet_bridge.py.lock` 与 `spreadsheet_host_probe.py.lock`，桥接 DLL、`EGASP.xlam` 与安装器共用同一临时锁定环境；安装器显式引用仓库内 `tools/build/ChineseSimplified.isl`；安装器在 `Excel.Application` 被 WPS 接管时从 App Paths 定位真实 Excel。
-- 发布链：`tools/release/changelog_notes.py` 提取章节作为 GitHub Release 正文；`just dryrun` 要求工作区干净且 HEAD 与远端分支一致；`just upload` 打印中文引导并确认后打标签，`just download` 自动下载候选工件/草稿资产并生成验收模板，`just promote` 校验验收记录并触发 `Release.yml` 晋升；Release 草稿/晋升校验候选运行与真机验收记录；CI 运行 ruff、全量 pytest、compileall、CLI 冒烟与 Windows `.xlam`/载荷契约校验；`check_actions` 扫描 6 个引用并保持 0 过期。
+- 发布链：`tools/release/changelog_notes.py` 提取章节作为 GitHub Release 正文；`just dryrun` 要求工作区干净且 HEAD 与远端分支一致；`just upload` 打印中文引导并确认后打标签，`just download` 自动下载候选工件/草稿资产并校验哈希，`just promote` 校验候选资产并触发 `Release.yml` 晋升；Release 草稿/晋升校验候选运行与候选资产；CI 运行 ruff、全量 pytest、compileall、CLI 冒烟与 Windows `.xlam`/载荷契约校验；`check_actions` 扫描 6 个引用并保持 0 过期。
 - 版本、`uv.lock` 与 `CHANGELOG.md` 同步为 `0.3.4` / `v0.3.4`；同步更新 README、AGENTS、构建/发布文档与脚本提示语中的 `just` 入口。
 
 ### 数据与数据包

@@ -27,7 +27,7 @@ def _remove(path: Path) -> bool:
 
 def main() -> int:
     # dist/ 与根 build/ 是构建产物；records/ 与 assets/ 是 just download 的发布暂存
-    # （含人工填写的真机验收记录），清理后需重新 just download；其余缓存可随时再生。
+    # （含候选清单与候选运行记录），清理后需重新 just download；其余缓存可随时再生。
     targets = [
         ROOT_DIR / "dist",
         ROOT_DIR / "build",
