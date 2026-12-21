@@ -40,9 +40,9 @@ def test_build_temperature_grid_rejects_invalid_inputs(valid_range: tuple[float,
 
 
 def test_default_starccm_filename() -> None:
-    assert default_starccm_filename(0.5) == "egasp-starccm-vf50.csv"
-    assert default_starccm_filename(0.4) == "egasp-starccm-vf40.csv"
-    assert default_starccm_filename(0.125) == "egasp-starccm-vf12.5.csv"
+    assert default_starccm_filename(0.5) == "egw50.csv"
+    assert default_starccm_filename(0.4) == "egw40.csv"
+    assert default_starccm_filename(0.125) == "egw12.5.csv"
 
 
 def test_write_table_csv_contract(tmp_path) -> None:

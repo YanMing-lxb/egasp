@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import unicodedata
 
 import pytest
 from rich.console import Console
@@ -327,3 +328,50 @@ def test_cli_json_mass_to_volume_conversion_consistent(capsys: pytest.CaptureFix
     rec = payload["results"][0]
     assert rec["mass"] == pytest.approx(0.5272704841435676, abs=1e-9)
     assert rec["volume"] == pytest.approx(0.5, abs=1e-9)
+
+
+# ---------------------------------------------------------------------------
+# CLI 输出排版（74 列版心 / 中文帮助 / 表单样式）
+# ---------------------------------------------------------------------------
+
+
+def _display_width(text: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(char) in {"W", "F"} else 1 for char in text)
+
+
+def test_cli_single_table_layout_and_no_fraction_word(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["25"]) == 0
+    out = capsys.readouterr().out
+    assert "fraction" not in out
+    assert "质量浓度" in out and "体积浓度" in out
+    assert "密度 kg/m³" in out and "比热容 J/(kg·K)" in out
+    assert "egasp · 乙二醇水溶液物性查询" in out
+    assert max(_display_width(line) for line in out.splitlines()) <= 74
+
+
+def test_cli_multi_table_layout_fits_74_columns(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["10", "50", "90"]) == 0
+    out = capsys.readouterr().out
+    assert "…" not in out
+    assert "换算浓度" in out and "质量浓度 52.73 %" in out
+    assert max(_display_width(line) for line in out.splitlines()) <= 74
+
+
+def test_cli_help_layout_is_chinese_and_fits_74_columns(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        build_parser().parse_args(["--help"])
+    assert exc.value.code == 0
+    out = capsys.readouterr().out
+    assert "用法:" in out
+    assert "输入参数:" in out and "输出选项:" in out and "其他:" in out
+    assert "Options:" not in out
+    assert max(_display_width(line) for line in out.splitlines()) <= 74
+
+
+def test_cli_error_message_is_aligned_to_layout(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["200"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "[✕] 错误:" in captured.err
+    assert "提示:" in captured.err
+    assert max(_display_width(line) for line in captured.err.splitlines()) <= 74

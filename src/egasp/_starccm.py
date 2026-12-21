@@ -1,4 +1,4 @@
-"""Simcenter STAR-CCM+ ``Table(T)`` 物性表导出（CLI 子命令 ``export-starccm`` 的实现）。
+"""Simcenter STAR-CCM+ ``Table(T)`` 物性表导出（CLI 子命令 ``starccm`` / ``ccm`` 的实现）。
 
 导出单个体积分数下的密度、比热容、导热系数与动力黏度，温度列为 SI 开尔文，
 直接对应 STAR-CCM+ 材料物性方法 ``Table(T)``。温度网格为覆盖该浓度
@@ -45,8 +45,8 @@ class StarccmTableInfo:
 
 
 def default_starccm_filename(volume_fraction: float) -> str:
-    """默认输出文件名：``egasp-starccm-vf<体积百分比>.csv``。"""
-    return f"egasp-starccm-vf{volume_fraction * 100:g}.csv"
+    """默认输出文件名：``egw<体积百分比>.csv``（如 0.5 → ``egw50.csv``）。"""
+    return f"egw{volume_fraction * 100:g}.csv"
 
 
 def build_temperature_grid(
