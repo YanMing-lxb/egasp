@@ -147,10 +147,10 @@ def upload(*, wait: bool = True, interval: int = DEFAULT_WAIT_INTERVAL) -> int:
         )
         sys.exit(1)
 
-    console.print(f"ℹ️ 已推送标签 {tag_name}。Release 工作流将生成候选草稿，公开发布需验收后手动晋升。", style="info")
+    console.print(f"ℹ️ 已推送标签 {tag_name}。Release 工作流将生成候选草稿，公开发布需手动晋升。", style="info")
     if not wait:
         console.print(
-            "下一步：运行 just download 下载候选工件并生成验收模板（会自动等待标签构建完成直到出结果）。", style="info"
+            "下一步：运行 just download 下载候选工件并校验哈希（会自动等待标签构建完成直到出结果）。", style="info"
         )
         return 0
 
@@ -171,7 +171,7 @@ def upload(*, wait: bool = True, interval: int = DEFAULT_WAIT_INTERVAL) -> int:
         return 1
 
     console.print(
-        "下一步：运行 just download 下载候选工件并生成验收模板；若决定放弃本次发布，运行 just rollback 撤销标签与草稿。",
+        "下一步：运行 just download 下载候选工件并校验哈希；若决定放弃本次发布，运行 just rollback 撤销标签与草稿。",
         style="info",
     )
     return 0
