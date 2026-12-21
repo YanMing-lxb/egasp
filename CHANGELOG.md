@@ -80,6 +80,7 @@
 - 新增 `egasp[array]` 可选依赖：仅数组/批量接口需要 numpy；`import egasp` 保持轻量，不预加载 numpy、rich 或内嵌模型。
 - 新增查询面板离线预览 `just preview`（生成单个自包含 HTML，无需 Excel/WPS）。
 - 新增精度包线文档 `docs/accuracy.md`。
+- 新增 CLI 子命令 `egasp export-starccm <VOLUME_FRACTION> [-o CSV]`：按体积分数导出 STAR-CCM+ `Table(T)` 物性表（列 `T_K,rho,cp,k,mu`，覆盖 `valid_range` 的均匀 0.25 K 笛卡尔网格，支持 Cubic Interpolation），并补充文档 `docs/starccm.md`、单元/CLI/子进程/精度回归测试。
 
 ### 改进与性能
 

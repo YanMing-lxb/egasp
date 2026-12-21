@@ -24,6 +24,8 @@ from egasp.validate import (
 from egasp.version import __project_name__, __version__
 
 _CLI_QUERY_TYPES = {"volume": "volume", "v": "volume", "mass": "mass", "m": "mass"}
+# CLI 子命令：必须以首参数出现，其余参数仍走既有物性查询路径。
+STARCCM_SUBCOMMAND = "export-starccm"
 
 
 def normalize_query_type(value: str) -> str:
@@ -424,7 +426,8 @@ def build_parser(*, rich_help: bool = True, json_errors: bool = False) -> argpar
         prog="egasp",
         description=(
             "[i]乙二醇水溶液物性查询：密度/比热容/焓/熵/导热系数/动力粘度，附冰点、沸点。[/]\n"
-            "[i]体积/质量浓度 0~1，温度 -50~125°C。[/]"
+            "[i]体积/质量浓度 0~1，温度 -50~125°C。[/]\n"
+            "[i]子命令 export-starccm 导出 STAR-CCM+ Table(T) 物性表（见 egasp export-starccm -h）。[/]"
         ),
         formatter_class=formatter_class,
         json_errors=json_errors,
@@ -436,6 +439,7 @@ def build_parser(*, rich_help: bool = True, json_errors: bool = False) -> argpar
             "  egasp -u K --format json 298.15  # 开尔文输入，JSON 输出\n"
             "  egasp --format json              # 省略温度默认 25°C（K 模式 298.15 K）\n"
             "  egasp -vb 25                     # 查询并输出 DEBUG 日志\n"
+            "  egasp export-starccm 0.5 -o egw50.csv  # 导出 STAR-CCM+ Table(T) 物性表\n"
             "\n"
             "退出码: 0 成功 / 1 输入或范围错误 / 2 命令行用法错误 / 3 内部错误 / 130 中断\n"
             "JSON 输出: schema_version=2，results 每项含 temperature、phase_status、"
@@ -503,6 +507,88 @@ def build_parser(*, rich_help: bool = True, json_errors: bool = False) -> argpar
         help="显示版本号并退出",
     )
     return parser
+
+
+def build_starccm_parser(*, rich_help: bool = True) -> argparse.ArgumentParser:
+    """构造 ``egasp export-starccm`` 子命令解析器。"""
+    if rich_help:
+        from rich_argparse import RawDescriptionRichHelpFormatter
+
+        formatter_class: type[argparse.HelpFormatter] = RawDescriptionRichHelpFormatter
+    else:
+        formatter_class = argparse.RawDescriptionHelpFormatter
+    parser = _ArgumentParser(
+        prog=f"egasp {STARCCM_SUBCOMMAND}",
+        description=(
+            "[i]导出 Simcenter STAR-CCM+ 的 Table(T) 物性表 CSV：温度列用 K，"
+            "物性列固定为 rho, cp, k, mu（SI 单位）。[/]\n"
+            "[i]温度网格为该浓度 valid_range 上的均匀笛卡尔网格（步长 ≤ 0.25 K，含两端点），"
+            "可在 STAR-CCM+ 中勾选 Cubic Interpolation。[/]"
+        ),
+        formatter_class=formatter_class,
+        epilog=(
+            "示例:\n"
+            "  egasp export-starccm 0.5                 # 体积分数 50%，写入 egasp-starccm-vf50.csv\n"
+            "  egasp export-starccm 0.4 -o egw40.csv    # 指定输出文件\n"
+            "\n"
+            "STAR-CCM+ 设置: Tools > Tables > 右键 New Table > File Table 导入 CSV；\n"
+            "Material Properties 的 Method 选 Table(T)，Input Table 选该表，\n"
+            "Table: Temperature 选 T_K，Table: Data 分别选 rho/cp/k/mu，勾选 Cubic Interpolation。\n"
+            "表外温度会被钳位到最近端点值，仿真后请检查全场温度是否在表温区内。"
+        ),
+    )
+    parser.add_argument(
+        "volume_fraction",
+        type=_conc_value,
+        metavar="VOLUME_FRACTION",
+        help="体积分数（0~1 小数，0.5 即 50 vol%%）；TP5 数据集",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        metavar="CSV",
+        help="输出 CSV 路径；省略时写入当前目录 egasp-starccm-vf<体积百分比>.csv",
+    )
+    parser.add_argument(
+        "--verbose",
+        "-vb",
+        action="store_true",
+        help="将 DEBUG 及以上级别的日志输出到标准错误",
+    )
+    return parser
+
+
+def export_starccm_main(argv: list[str]) -> int:
+    """``egasp export-starccm`` 子命令入口。"""
+    from egasp._starccm import default_starccm_filename, write_starccm_table
+
+    want_help = any(arg in ("-h", "--help") for arg in argv)
+    parser = build_starccm_parser(rich_help=want_help)
+    args = parser.parse_args(argv)
+    if args.verbose:
+        from egasp.logger_config import setup_logger
+
+        setup_logger(True)
+    output = args.output if args.output is not None else default_starccm_filename(args.volume_fraction)
+    try:
+        info = write_starccm_table(args.volume_fraction, output)
+    except EGASPError as exc:
+        print(f"错误: {exc}", file=sys.stderr)
+        return EXIT_USER_ERROR
+    except KeyboardInterrupt:
+        print("\n已中断", file=sys.stderr)
+        return EXIT_INTERRUPTED
+    except Exception:
+        _logger().exception("内部错误:")
+        print("错误: 内部错误：详情见日志（加 -vb 可查看调试输出）", file=sys.stderr)
+        return EXIT_INTERNAL_ERROR
+    print(
+        f"已导出 STAR-CCM+ Table(T) 物性表: {info.path}（体积分数 {info.volume_fraction * 100:g}%，"
+        f"{info.row_count} 行，T {info.temperature_min_k:.4f}–{info.temperature_max_k:.4f} K，"
+        f"步长 {info.step_k:.6f} K，列 {','.join(info.columns)}）"
+    )
+    return 0
 
 
 def _banner_console() -> Any:
@@ -650,6 +736,8 @@ def main(argv: list[str] | None = None) -> int:
     """按是否提供参数分发查询。"""
     global _verbose
     raw = sys.argv[1:] if argv is None else argv
+    if raw and raw[0] == STARCCM_SUBCOMMAND:
+        return export_starccm_main(raw[1:])
 
     want_help = any(arg in ("-h", "--help") for arg in raw)
     json_requested = _json_requested(raw)
