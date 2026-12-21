@@ -99,6 +99,31 @@ def test_vba_sources_stay_pure_ascii() -> None:
         path.read_text(encoding="ascii")
 
 
+def test_build_xlam_writes_crlf_module_sources(tmp_path) -> None:
+    from pyopenvba import ExcelFile
+
+    output = tmp_path / "EGASP.xlam"
+    xlam.build_xlam(output)
+
+    with ExcelFile(output) as workbook:
+        for name in (
+            "ThisWorkbook",
+            "EGASP_Native",
+            "EGASP_Contract",
+            "EGASP_PanelText",
+            "EGASP_QueryHelpers",
+            "frmEGASPQuery",
+        ):
+            source = workbook.get_module(name)
+            assert "\n" in source, name
+            assert source.count("\n") == source.count("\r\n"), f"{name} 存在裸 LF 换行"
+            assert "\r" not in source.replace("\r\n", ""), f"{name} 存在裸 CR 换行"
+
+
+def test_vba_source_text_normalizes_newlines() -> None:
+    assert xlam.vba_source_text("a\nb\rc\r\nd") == "a\r\nb\r\nc\r\nd"
+
+
 def test_ribbon_declares_query_panel() -> None:
     tree = ElementTree.parse(ADDIN / "customUI.xml")
     buttons = {

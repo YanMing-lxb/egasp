@@ -238,6 +238,15 @@ def _fixed_zip_info(item: ZipInfo) -> ZipInfo:
     return _fixed_info(item.filename, item.external_attr)
 
 
+def vba_source_text(text: str) -> str:
+    """统一为 CRLF 换行后写入 VBA 模块流。
+
+    VBE 编译器只把 CRLF 当作换行；LF-only 源码会被读成同一行并报
+    “编译错误: 语法错误”。仓库源文件统一按 LF 存储，进入 xlam 前必须归一化。
+    """
+    return text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\r\n")
+
+
 def add_ribbon(output: Path, version: str) -> None:
     with NamedTemporaryFile(dir=output.parent, prefix=f".{output.stem}-", suffix=".zip", delete=False) as handle:
         temp = Path(handle.name)
@@ -581,7 +590,7 @@ def add_query_form(workbook) -> None:
             control.set_property("Caption" if kind in CAPTIONED_KINDS else "Value", text)
         _style_design_control(control, kind, name)
     _apply_design_tab_order(form)
-    workbook.set_module(FORM_NAME, (ADDIN_SOURCE / "frmEGASPQuery.bas").read_text(encoding="ascii"))
+    workbook.set_module(FORM_NAME, vba_source_text((ADDIN_SOURCE / "frmEGASPQuery.bas").read_text(encoding="ascii")))
 
 
 def check_query_panel(workbook) -> None:
@@ -682,13 +691,14 @@ def build_xlam(output: Path) -> None:
             if native_source.count("__EGASP_PYTHON_DLL__") != 1:
                 raise ValueError("EGASP_Native.bas 必须只包含一个 __EGASP_PYTHON_DLL__ 占位符")
             native_source = native_source.replace("__EGASP_PYTHON_DLL__", PYTHON_DLL)
-            workbook.set_module("EGASP_Native", native_source)
-            workbook.vba_project().add_module(CONTRACT_MODULE, render_vba_module())
-            workbook.vba_project().add_module(TEXT_MODULE, render_vba_text_module())
+            workbook.set_module("EGASP_Native", vba_source_text(native_source))
+            workbook.vba_project().add_module(CONTRACT_MODULE, vba_source_text(render_vba_module()))
+            workbook.vba_project().add_module(TEXT_MODULE, vba_source_text(render_vba_text_module()))
             workbook.vba_project().add_module(
-                HELPERS_MODULE, (ADDIN_SOURCE / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")
+                HELPERS_MODULE,
+                vba_source_text((ADDIN_SOURCE / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")),
             )
-            workbook.set_module("ThisWorkbook", OPEN_EVENT)
+            workbook.set_module("ThisWorkbook", vba_source_text(OPEN_EVENT))
             add_query_form(workbook)
             workbook.save()
         add_ribbon(addin, version)
