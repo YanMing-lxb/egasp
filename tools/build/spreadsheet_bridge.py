@@ -406,7 +406,11 @@ def main() -> None:
         output.mkdir(parents=True, exist_ok=True)
         builder.emit_c_code(str(output / "egasp_bridge.c"))
         return
-    if sys.platform != "win32" or struct.calcsize("P") != 8 or sys.version_info[:3] != PYTHON_VERSION_PARTS:
+    if (
+        sys.platform != "win32"
+        or struct.calcsize("P") != 8
+        or tuple(sys.version_info[: len(PYTHON_VERSION_PARTS)]) != PYTHON_VERSION_PARTS
+    ):
         parser.error(f"仅支持 Windows x64 + CPython {PYTHON_VERSION}，当前运行环境不符")
     compiler = shutil.which("cl.exe")
     if compiler is None:
