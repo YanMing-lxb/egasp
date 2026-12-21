@@ -46,7 +46,7 @@ def test_probe_golden_values_match_bridge() -> None:
     for formula, args in CASES.items():
         assert formula in formulas, f"探针缺少公式用例: {formula}"
         status, actual = spreadsheet_bridge.evaluate_property(*args)
-        assert status == spreadsheet_bridge.SUCCESS, formula
+        assert status == spreadsheet_bridge.BridgeStatus.SUCCESS, formula
         expected = formulas[formula]
         assert actual == pytest.approx(expected, rel=1e-12, abs=1e-12), formula
 

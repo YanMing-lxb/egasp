@@ -29,12 +29,43 @@ def test_property_ids_are_continuous_and_follow_core_order() -> None:
     assert tuple(thermal) == contract.PROPERTY_NAMES
 
 
+def test_unit_contract_is_single_source() -> None:
+    from egasp import PROPERTY_UNITS
+
+    thermal = [spec for spec in contract.PROPERTY_SPECS if spec.kind is contract.PropertyKind.THERMAL]
+    assert {spec.code: spec.si_unit for spec in thermal} == dict(PROPERTY_UNITS)
+    assert all("*" not in unit and "m3" not in unit for unit in PROPERTY_UNITS.values())
+
+
 def test_abi_version_is_1_1_with_integer_wire_code() -> None:
-    assert contract.ABI_VERSION == (1, 1)
-    assert contract.ABI_VERSION_TEXT == "1.1"
+    assert contract.ABI_VERSION == "1.1"
     assert contract.ABI_VERSION_CODE == 101
     assert spreadsheet_bridge.ABI_VERSION == "1.1"
     assert spreadsheet_bridge.ABI_VERSION_CODE == 101
+
+
+def test_basis_aliases_are_derived_from_fraction_specs() -> None:
+    assert contract.BASIS_ALIASES == {
+        "vf": "vf",
+        "v": "vf",
+        "vol": "vf",
+        "phi": "vf",
+        "volume": "vf",
+        "volume_fraction": "vf",
+        "volume_concentration": "vf",
+        "mf": "mf",
+        "m": "mf",
+        "wm": "mf",
+        "mass": "mf",
+        "mass_fraction": "mf",
+        "mass_concentration": "mf",
+    }
+
+
+def test_status_codes_only_come_from_bridge_status() -> None:
+    assert not hasattr(contract, "SUCCESS")
+    assert not hasattr(spreadsheet_bridge, "SUCCESS")
+    assert spreadsheet_bridge.BridgeStatus is contract.BridgeStatus
 
 
 def test_generated_vba_is_ascii_and_carries_contract() -> None:

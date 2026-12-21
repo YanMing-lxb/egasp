@@ -12,14 +12,9 @@ from functools import lru_cache
 from math import isfinite
 
 from egasp._abi_contract import (
+    ABI_VERSION,
     ABI_VERSION_CODE,
-    ABI_VERSION_TEXT,
-    INTERNAL_ERROR,
-    INVALID_ARGUMENT,
-    NOT_AVAILABLE,
-    OUT_OF_RANGE,
     PROPERTY_BY_ID,
-    SUCCESS,
     BasisCode,
     BridgeStatus,
     PropertyKind,
@@ -29,17 +24,10 @@ from egasp._properties import PhaseStatus
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 from egasp.mixture import Mixture
 
-# 人类可读版本（1.1）；跨 DLL 握手比较整数码 ABI_VERSION_CODE（101）。
-ABI_VERSION = ABI_VERSION_TEXT
-
 __all__ = [
     "ABI_VERSION",
     "ABI_VERSION_CODE",
-    "INTERNAL_ERROR",
-    "INVALID_ARGUMENT",
-    "NOT_AVAILABLE",
-    "OUT_OF_RANGE",
-    "SUCCESS",
+    "BridgeStatus",
     "evaluate_property",
 ]
 
@@ -68,34 +56,34 @@ def evaluate_property(
     """
     spec = PROPERTY_BY_ID.get(prop)
     if spec is None:
-        return INVALID_ARGUMENT, None
+        return BridgeStatus.INVALID_ARGUMENT, None
     if (
         basis not in (BasisCode.VOLUME_FRACTION, BasisCode.MASS_FRACTION)
         or unit not in (TemperatureUnitCode.CELSIUS, TemperatureUnitCode.KELVIN)
         or not isfinite(fraction)
         or not isfinite(temperature)
     ):
-        return INVALID_ARGUMENT, None
+        return BridgeStatus.INVALID_ARGUMENT, None
 
     try:
         mix = _mixture(basis, fraction, unit)
         if spec.kind is PropertyKind.THERMAL:
             phase = mix.phase_status(temperature)
             if phase is PhaseStatus.OUTSIDE_DOMAIN:
-                return OUT_OF_RANGE, None
+                return BridgeStatus.OUT_OF_RANGE, None
             if phase is not PhaseStatus.SINGLE_PHASE:
-                return NOT_AVAILABLE, None
+                return BridgeStatus.NOT_AVAILABLE, None
             value = float(mix.property(spec.code, temperature))
         else:
             raw = getattr(mix, spec.source)
             if raw is None:
-                return NOT_AVAILABLE, None
+                return BridgeStatus.NOT_AVAILABLE, None
             value = float(raw)
-        return (SUCCESS, value) if isfinite(value) else (NOT_AVAILABLE, None)
+        return (BridgeStatus.SUCCESS, value) if isfinite(value) else (BridgeStatus.NOT_AVAILABLE, None)
     except InvalidInputError:
-        return INVALID_ARGUMENT, None
+        return BridgeStatus.INVALID_ARGUMENT, None
     except PropertyOutOfRangeError:
-        return OUT_OF_RANGE, None
+        return BridgeStatus.OUT_OF_RANGE, None
     except Exception:
         # 其余库内异常（如数据包损坏）与未预期异常统一收口为内部错误，避免穿透 ABI。
-        return INTERNAL_ERROR, None
+        return BridgeStatus.INTERNAL_ERROR, None

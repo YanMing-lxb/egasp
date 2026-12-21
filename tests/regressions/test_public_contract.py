@@ -9,16 +9,7 @@ import pytest
 
 from egasp import PROPERTY_NAMES, InvalidInputError, Mixture, PhaseStatus, PropertyOutOfRangeError
 from egasp._datasets import get_dataset
-from egasp.spreadsheet_bridge import (
-    ABI_VERSION,
-    ABI_VERSION_CODE,
-    INTERNAL_ERROR,
-    INVALID_ARGUMENT,
-    NOT_AVAILABLE,
-    OUT_OF_RANGE,
-    SUCCESS,
-    evaluate_property,
-)
+from egasp.spreadsheet_bridge import ABI_VERSION, ABI_VERSION_CODE, BridgeStatus, evaluate_property
 
 
 @pytest.mark.parametrize("dataset", ["tp5", "sr1"])
@@ -112,22 +103,22 @@ def test_spreadsheet_bridge_status_codes_and_values() -> None:
     assert ABI_VERSION == "1.1"
     assert ABI_VERSION_CODE == 101
     status, value = evaluate_property(1, 1, 0.5, 25.0, 1)
-    assert status == SUCCESS and value == pytest.approx(1064.7333959645473)
-    assert evaluate_property(6, 1, 0.5, 25.0, 1) == (SUCCESS, pytest.approx(-289.31945874135585))
-    assert evaluate_property(10, 1, 0.5, 25.0, 1) == (SUCCESS, pytest.approx(0.5272704841435676))
-    assert evaluate_property(9, 1, 0.5, 25.0, 1) == (SUCCESS, pytest.approx(0.5))
-    assert evaluate_property(99, 1, 0.5, 25.0, 1) == (INVALID_ARGUMENT, None)
-    assert evaluate_property(1, 9, 0.5, 25.0, 1) == (INVALID_ARGUMENT, None)
-    assert evaluate_property(1, 1, 0.5, 25.0, 9) == (INVALID_ARGUMENT, None)
-    assert evaluate_property(1, 1, 0.5, 25.0, 1)[0] == SUCCESS
-    assert evaluate_property(1, 1, 1.2, 25.0, 1) == (OUT_OF_RANGE, None)
-    assert evaluate_property(1, 1, 0.5, 200.0, 1) == (OUT_OF_RANGE, None)
-    assert evaluate_property(1, 1, 0.0, 101.0, 1) == (NOT_AVAILABLE, None)
-    assert evaluate_property(1, 1, 0.5, float("nan"), 1) == (INVALID_ARGUMENT, None)
+    assert status is BridgeStatus.SUCCESS and value == pytest.approx(1064.7333959645473)
+    assert evaluate_property(6, 1, 0.5, 25.0, 1) == (BridgeStatus.SUCCESS, pytest.approx(-289.31945874135585))
+    assert evaluate_property(10, 1, 0.5, 25.0, 1) == (BridgeStatus.SUCCESS, pytest.approx(0.5272704841435676))
+    assert evaluate_property(9, 1, 0.5, 25.0, 1) == (BridgeStatus.SUCCESS, pytest.approx(0.5))
+    assert evaluate_property(99, 1, 0.5, 25.0, 1) == (BridgeStatus.INVALID_ARGUMENT, None)
+    assert evaluate_property(1, 9, 0.5, 25.0, 1) == (BridgeStatus.INVALID_ARGUMENT, None)
+    assert evaluate_property(1, 1, 0.5, 25.0, 9) == (BridgeStatus.INVALID_ARGUMENT, None)
+    assert evaluate_property(1, 1, 0.5, 25.0, 1)[0] is BridgeStatus.SUCCESS
+    assert evaluate_property(1, 1, 1.2, 25.0, 1) == (BridgeStatus.OUT_OF_RANGE, None)
+    assert evaluate_property(1, 1, 0.5, 200.0, 1) == (BridgeStatus.OUT_OF_RANGE, None)
+    assert evaluate_property(1, 1, 0.0, 101.0, 1) == (BridgeStatus.NOT_AVAILABLE, None)
+    assert evaluate_property(1, 1, 0.5, float("nan"), 1) == (BridgeStatus.INVALID_ARGUMENT, None)
     # K 单位
-    assert evaluate_property(1, 1, 0.5, 298.15, 2) == (SUCCESS, pytest.approx(1064.7333959645473))
-    assert evaluate_property(1, 1, 0.5, 1.0, 2) == (OUT_OF_RANGE, None)
-    assert INTERNAL_ERROR == 5
+    assert evaluate_property(1, 1, 0.5, 298.15, 2) == (BridgeStatus.SUCCESS, pytest.approx(1064.7333959645473))
+    assert evaluate_property(1, 1, 0.5, 1.0, 2) == (BridgeStatus.OUT_OF_RANGE, None)
+    assert BridgeStatus.INTERNAL_ERROR == 5
 
 
 def test_bad_input_types_raise() -> None:

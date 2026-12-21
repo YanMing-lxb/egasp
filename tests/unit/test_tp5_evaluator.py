@@ -21,7 +21,7 @@ def test_dataset_exposes_validated_model_contract(dataset: str) -> None:
     record = get_dataset(dataset)
     assert record.metadata["dataset"]["id"] == f"egw.{dataset}"
     assert record.model_version == record.metadata["version"]
-    assert record.units["rho"] == "kg/m3"
+    assert record.units["rho"] == "kg/m³"
     assert record.reference_pressure_kpa == pytest.approx(101.325, abs=1e-9)
     mix = Mixture(0.5, dataset=dataset)
     assert record.model.valid_range(mix.mass_fraction) == pytest.approx(mix.valid_range, abs=1e-12)

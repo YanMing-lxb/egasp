@@ -147,18 +147,18 @@ int32_t egasp_query(int32_t prop, int32_t basis, double fraction, double tempera
 """
 INIT = """
 from _egasp_bridge import ffi
-from egasp.spreadsheet_bridge import ABI_VERSION_CODE, INTERNAL_ERROR, INVALID_ARGUMENT, SUCCESS, evaluate_property
+from egasp.spreadsheet_bridge import ABI_VERSION_CODE, BridgeStatus, evaluate_property
 
 @ffi.def_extern()
 def egasp_abi_version():
     return int(ABI_VERSION_CODE)
 
-@ffi.def_extern(error=int(INTERNAL_ERROR))
+@ffi.def_extern(error=int(BridgeStatus.INTERNAL_ERROR))
 def egasp_query(prop, basis, fraction, temperature, unit, out_value):
     if out_value == ffi.NULL:
-        return int(INVALID_ARGUMENT)
+        return int(BridgeStatus.INVALID_ARGUMENT)
     status, value = evaluate_property(prop, basis, fraction, temperature, unit)
-    if status == SUCCESS:
+    if status == BridgeStatus.SUCCESS:
         out_value[0] = value
     return int(status)
 """

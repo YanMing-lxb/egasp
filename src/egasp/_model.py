@@ -254,6 +254,11 @@ def _pow_basis_np(x: Any, n: int) -> Any:
     return out
 
 
+def _floats_or_none(values: Any) -> list[float | None]:
+    """把相界/覆盖表节点值转为浮点数列表；``None`` 表示该节点无数据。"""
+    return [None if value is None else float(value) for value in values]
+
+
 def _interp_nan(x: float, xs: list[float], ys: list[float | None]) -> float:
     if not math.isfinite(x) or x < xs[0] - _VOL_EPS or x > xs[-1] + _VOL_EPS:
         return float("nan")
@@ -491,10 +496,9 @@ class Model:
 
     __slots__ = (
         "_coverage",
-        "_has_coverage",
-        "_phase_vol_basis",
         "_specs",
         "_surface_mass",
+        "_surface_on_volume",
         "_surface_vol",
         "conversion",
         "dataset_id",
@@ -553,40 +557,40 @@ class Model:
         surface = metadata.get("phase_surface")
         if not isinstance(surface, dict):
             raise RuntimeDataError(f"{dataset_id} 缺少 phase_surface")
-        self._coverage = metadata.get("coverage")
-        self._has_coverage = isinstance(self._coverage, dict)
-        self._phase_vol_basis = self._has_coverage
+        # 覆盖表按体积分数节点给出：有覆盖表的数据集（SR-1）相界面也在体积分数上插值，
+        # 没有覆盖表的 TP5 则在质量分数上插值。
+        coverage_raw = metadata.get("coverage")
+        surface_on_volume = isinstance(coverage_raw, dict)
+        self._surface_on_volume = surface_on_volume
         pressure = metadata.get("pressure_kpa", surface.get("pressure_kpa"))
         self.pressure_kpa = (
             float(pressure) if isinstance(pressure, (int, float)) and not isinstance(pressure, bool) else None
         )
+        coverage: dict[str, tuple[list[float], list[float | None], list[float | None]]] | None = None
         try:
-            if self._phase_vol_basis:
-                self._surface_vol = (
-                    [float(x) for x in surface["vol_pct"]],
-                    [None if x is None else float(x) for x in surface["freezing_c"]],
-                    [None if x is None else float(x) for x in surface["boiling_c"]],
-                )
+            cross = [float(x) for x in surface["vol_pct" if surface_on_volume else "mass_pct"]]
+            surface_table = (
+                cross,
+                _floats_or_none(surface["freezing_c"]),
+                _floats_or_none(surface["boiling_c"]),
+            )
+            if surface_on_volume:
+                self._surface_vol = surface_table
             else:
-                self._surface_mass = (
-                    [float(x) for x in surface["mass_pct"]],
-                    [None if x is None else float(x) for x in surface["freezing_c"]],
-                    [None if x is None else float(x) for x in surface["boiling_c"]],
-                )
-            if self._has_coverage:
-                cov = self._coverage
-                cov_vol = [float(x) for x in cov["vol_pct"]]
-                cov_props: dict[str, tuple[list[float], list[float | None], list[float | None]]] = {}
+                self._surface_mass = surface_table
+            if surface_on_volume:
+                cov_vol = [float(x) for x in coverage_raw["vol_pct"]]
+                coverage = {}
                 for name in PROPERTY_NAMES:
-                    item = cov["properties"][name]
-                    cov_props[name] = (
+                    item = coverage_raw["properties"][name]
+                    coverage[name] = (
                         cov_vol,
-                        [None if x is None else float(x) for x in item["lower_c"]],
-                        [None if x is None else float(x) for x in item["upper_c"]],
+                        _floats_or_none(item["lower_c"]),
+                        _floats_or_none(item["upper_c"]),
                     )
-                self._coverage = cov_props
         except (KeyError, TypeError, ValueError) as exc:
             raise RuntimeDataError(f"{dataset_id} phase_surface/coverage 结构非法: {exc}") from exc
+        self._coverage = coverage
 
     # -- 浓度换算 -----------------------------------------------------------
 
@@ -604,7 +608,7 @@ class Model:
 
     def phase_limits(self, mass: float) -> tuple[float, float]:
         """物理冰点/沸点（°C）：仅由相界曲面决定。"""
-        if self._phase_vol_basis:
+        if self._surface_on_volume:
             xs, fr, bo = self._surface_vol
             vol = self.mass_to_volume(mass) * 100.0
             return _interp_nan(vol, xs, fr), _interp_nan(vol, xs, bo)
@@ -616,17 +620,16 @@ class Model:
         xs, lower, upper = self._coverage[name]
         vol = self.mass_to_volume(mass) * 100.0
         i0, i1 = _snap_index(vol, xs)
+        nan = float("nan")
         if i0 is None:
-            return float("nan"), float("nan")
+            return nan, nan
         if i1 is None:
             lo, hi = lower[i0], upper[i0]
-            return (float("nan") if lo is None else float(lo)), (float("nan") if hi is None else float(hi))
-        vals = (lower[i0], lower[i1], upper[i0], upper[i1])
-        if any(x is None for x in vals):
-            return float("nan"), float("nan")
-        lows = (float(lower[i0]), float(lower[i1]))  # type: ignore[arg-type]
-        highs = (float(upper[i0]), float(upper[i1]))  # type: ignore[arg-type]
-        return max(lows), min(highs)
+            return (nan if lo is None else lo), (nan if hi is None else hi)
+        lo0, lo1, hi0, hi1 = lower[i0], lower[i1], upper[i0], upper[i1]
+        if lo0 is None or lo1 is None or hi0 is None or hi1 is None:
+            return nan, nan
+        return max(lo0, lo1), min(hi0, hi1)
 
     def valid_range(self, mass: float) -> tuple[float, float]:
         """六物性均可用且处于单相区的温度区间（°C）。"""
@@ -641,7 +644,7 @@ class Model:
             return nan, nan
         lo = max(self.temperature_domain_c[0], freezing)
         hi = min(self.temperature_domain_c[1], boiling)
-        if self._has_coverage:
+        if self._coverage is not None:
             for name in PROPERTY_NAMES:
                 c_lo, c_hi = self._coverage_limits(name, mass)
                 if not (math.isfinite(c_lo) and math.isfinite(c_hi)):

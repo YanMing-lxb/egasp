@@ -24,6 +24,7 @@ from egasp import (
     State,
 )
 from egasp._datasets import Dataset, clear_dataset_cache, get_dataset
+from egasp._model import Model, decode_module
 
 EXPECTED_AT_50_25 = {
     "rho": 1064.7333959645473,
@@ -469,3 +470,20 @@ def test_dataset_contract_validation_rejects_mismatch() -> None:
         Dataset("tp5", fake4)
     clear_dataset_cache()
     assert get_dataset("tp5") is not get_dataset("sr1")
+
+
+def test_reference_temperature_type_is_validated_once_in_model() -> None:
+    real = get_dataset("tp5").module
+    metadata = decode_module(real)
+    metadata["h_reference_c"] = "25"
+    with pytest.raises(egasp.RuntimeDataError, match="h_reference_c"):
+        Model(metadata, dataset_id="egw.tp5", version=real.MODEL_VERSION, conversion=dict(real.CONVERSION))
+
+
+def test_dataset_still_enforces_reference_temperature_tolerance(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = get_dataset("tp5").module
+    metadata = decode_module(real)
+    metadata["s_reference_c"] = 30.0
+    monkeypatch.setattr("egasp._datasets.decode_module", lambda module: metadata)
+    with pytest.raises(egasp.RuntimeDataError, match="原定参考温度"):
+        Dataset("tp5", real)

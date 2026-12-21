@@ -91,18 +91,15 @@ def _logger() -> Any:
 # ---------------------------------------------------------------------------
 
 
-def _cli_display_unit(prop: str) -> str:
-    return PROPERTY_UNITS[prop].replace("m3", "m³").replace("/(", "/").replace("*", "·").replace("K)", "K")
-
-
 _DISPLAY: dict[str, tuple[str, str]] = {
     "mass": ("质量浓度", "fraction"),
     "volume": ("体积浓度", "fraction"),
-    "valid_min": ("有效下界", "°C"),
-    "valid_max": ("有效上界", "°C"),
-    "freezing_point": ("冰点", "°C"),
-    "boiling_point": ("沸点", "°C"),
-    **{prop: (PROPERTY_BY_CODE[prop].zh, _cli_display_unit(prop)) for prop in PROPERTY_NAMES},
+    # 温度类属性随查询单位在 °C / K 间切换，单位由 _result_units 填充，这里只占位。
+    "valid_min": ("有效下界", ""),
+    "valid_max": ("有效上界", ""),
+    "freezing_point": ("冰点", ""),
+    "boiling_point": ("沸点", ""),
+    **{prop: (PROPERTY_BY_CODE[prop].zh, PROPERTY_UNITS[prop]) for prop in PROPERTY_NAMES},
 }
 
 # 单温度表左右两栏的属性顺序（物性统一为 rho, cp, k, mu, h, s）
@@ -216,7 +213,9 @@ def _validate_temps(temps: list[float], unit: str) -> None:
 def _result_units(unit: str) -> dict[str, str]:
     """生成属性 → 单位映射；温度类属性随单位切换。"""
     temp_unit = _TEMP_UNIT_SUFFIX[unit]
-    return {key: temp_unit if key in _TEMPERATURE_FIELDS else u for key, (_label, u) in _DISPLAY.items()}
+    return {
+        key: temp_unit if key in _TEMPERATURE_FIELDS else unit_text for key, (_label, unit_text) in _DISPLAY.items()
+    }
 
 
 def print_single_table(result: dict[str, Any], unit: str) -> None:

@@ -11,12 +11,19 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 from typing import Final
 
-from egasp._properties import PROPERTY_NAMES
+from egasp._properties import PROPERTY_NAMES, PROPERTY_UNITS
 
-ABI_VERSION: Final[tuple[int, int]] = (1, 1)
-ABI_VERSION_TEXT: Final[str] = f"{ABI_VERSION[0]}.{ABI_VERSION[1]}"
-# C/VBA 跨语言只比较整数码：major * 100 + minor（1.1 -> 101），避免浮点相等。
-ABI_VERSION_CODE: Final[int] = ABI_VERSION[0] * 100 + ABI_VERSION[1]
+ABI_VERSION: Final[str] = "1.1"
+
+
+def _version_code(text: str) -> int:
+    """人类可读版本转跨语言整数码：major * 100 + minor（1.1 -> 101）。"""
+    major, minor = (int(part) for part in text.split("."))
+    return major * 100 + minor
+
+
+# C/VBA 跨语言只比较整数码，避免浮点相等。
+ABI_VERSION_CODE: Final[int] = _version_code(ABI_VERSION)
 
 
 class BridgeStatus(IntEnum):
@@ -115,8 +122,8 @@ PROPERTY_SPECS: Final[tuple[PropertySpec, ...]] = (
         "密度",
         "Density",
         ("density",),
-        "kg/m³",
-        (("ENG", "kg/m³"), ("IP", "lb/ft³")),
+        PROPERTY_UNITS["rho"],
+        (("ENG", PROPERTY_UNITS["rho"]), ("IP", "lb/ft³")),
         (("SI", 2), ("ENG", 2), ("IP", 2)),
         (("IP", Conversion(mul=0.0624279606)),),
         cli_format=".2f",
@@ -128,8 +135,8 @@ PROPERTY_SPECS: Final[tuple[PropertySpec, ...]] = (
         "比热容",
         "Specific heat",
         ("specific_heat",),
-        "J/(kg·K)",
-        (("ENG", "kJ/(kg·K)"), ("IP", "BTU/(lb·°F)")),
+        PROPERTY_UNITS["cp"],
+        (("ENG", f"k{PROPERTY_UNITS['cp']}"), ("IP", "BTU/(lb·°F)")),
         (("SI", 1), ("ENG", 3), ("IP", 4)),
         (("ENG", Conversion(div=1000.0)), ("IP", Conversion(div=4186.8))),
         cli_format=".2f",
@@ -141,8 +148,8 @@ PROPERTY_SPECS: Final[tuple[PropertySpec, ...]] = (
         "导热系数",
         "Thermal cond.",
         ("thermal_conductivity",),
-        "W/(m·K)",
-        (("ENG", "W/(m·K)"), ("IP", "BTU/(h·ft·°F)")),
+        PROPERTY_UNITS["k"],
+        (("ENG", PROPERTY_UNITS["k"]), ("IP", "BTU/(h·ft·°F)")),
         (("SI", 4), ("ENG", 4), ("IP", 4)),
         (("IP", Conversion(mul=0.5777893165)),),
         cli_format=".4f",
@@ -154,8 +161,8 @@ PROPERTY_SPECS: Final[tuple[PropertySpec, ...]] = (
         "动力粘度",
         "Viscosity",
         ("viscosity",),
-        "Pa·s",
-        (("ENG", "mPa·s"), ("IP", "cP")),
+        PROPERTY_UNITS["mu"],
+        (("ENG", f"m{PROPERTY_UNITS['mu']}"), ("IP", "cP")),
         (("SI", 6), ("ENG", 3), ("IP", 3)),
         (("ENG", Conversion(mul=1000.0)), ("IP", Conversion(mul=1000.0))),
         cli_format=".4e",
@@ -167,8 +174,8 @@ PROPERTY_SPECS: Final[tuple[PropertySpec, ...]] = (
         "比焓",
         "Enthalpy",
         ("enthalpy",),
-        "J/kg",
-        (("ENG", "kJ/kg"), ("IP", "BTU/lb")),
+        PROPERTY_UNITS["h"],
+        (("ENG", f"k{PROPERTY_UNITS['h']}"), ("IP", "BTU/lb")),
         (("SI", 0), ("ENG", 3), ("IP", 2)),
         (("ENG", Conversion(div=1000.0)), ("IP", Conversion(div=2326.0))),
         cli_format=".2f",
@@ -180,8 +187,8 @@ PROPERTY_SPECS: Final[tuple[PropertySpec, ...]] = (
         "熵值",
         "Entropy",
         ("entropy",),
-        "J/(kg·K)",
-        (("ENG", "kJ/(kg·K)"), ("IP", "BTU/(lb·°F)")),
+        PROPERTY_UNITS["s"],
+        (("ENG", f"k{PROPERTY_UNITS['s']}"), ("IP", "BTU/(lb·°F)")),
         (("SI", 0), ("ENG", 3), ("IP", 2)),
         (("ENG", Conversion(div=1000.0)), ("IP", Conversion(div=4186.8))),
         cli_format=".2f",
@@ -255,20 +262,13 @@ PROPERTY_BY_CODE: Final[dict[str, PropertySpec]] = {spec.code: spec for spec in 
 PROPERTY_ALIASES: Final[dict[str, str]] = {
     alias: spec.code for spec in PROPERTY_SPECS for alias in (spec.code, *spec.aliases)
 }
+# 浓度基准别名由 vf/mf 两项 PropertySpec 派生；仅单字母简写 v/m 不能作为物性别名，单独登记。
+_BASIS_SHORT_ALIASES: Final[dict[str, tuple[str, ...]]] = {"vf": ("v",), "mf": ("m",)}
 BASIS_ALIASES: Final[dict[str, str]] = {
-    "vf": "vf",
-    "v": "vf",
-    "volume": "vf",
-    "vol": "vf",
-    "phi": "vf",
-    "volume_fraction": "vf",
-    "volume_concentration": "vf",
-    "mf": "mf",
-    "m": "mf",
-    "mass": "mf",
-    "wm": "mf",
-    "mass_fraction": "mf",
-    "mass_concentration": "mf",
+    alias: spec.code
+    for spec in PROPERTY_SPECS
+    if spec.kind is PropertyKind.FRACTION
+    for alias in (spec.code, *spec.aliases, *_BASIS_SHORT_ALIASES[spec.code])
 }
 
 # 内置物性组代码串；键值同时兼容 VBA 的 #single 形式。
@@ -286,13 +286,6 @@ UNIT_SYSTEMS: Final[tuple[UnitSystemSpec, ...]] = (
     UnitSystemSpec("ENG", "工程常用 (kJ, mPa·s)", "Engineering (kJ, mPa·s)", "C", False),
     UnitSystemSpec("IP", "英制 (IP)", "Imperial (IP)", "F", True),
 )
-
-# 兼容旧式常量导入：状态码直接导出 IntEnum 成员。
-SUCCESS: Final[BridgeStatus] = BridgeStatus.SUCCESS
-INVALID_ARGUMENT: Final[BridgeStatus] = BridgeStatus.INVALID_ARGUMENT
-OUT_OF_RANGE: Final[BridgeStatus] = BridgeStatus.OUT_OF_RANGE
-NOT_AVAILABLE: Final[BridgeStatus] = BridgeStatus.NOT_AVAILABLE
-INTERNAL_ERROR: Final[BridgeStatus] = BridgeStatus.INTERNAL_ERROR
 
 
 def _format_number(value: float) -> str:
@@ -789,7 +782,7 @@ def preview_contract() -> dict[str, object]:
             },
         }
     return {
-        "abiVersion": ABI_VERSION_TEXT,
+        "abiVersion": ABI_VERSION,
         "abiVersionCode": ABI_VERSION_CODE,
         "codes": [spec.code for spec in PROPERTY_SPECS],
         "properties": properties,
@@ -806,23 +799,17 @@ def preview_contract() -> dict[str, object]:
 __all__ = [
     "ABI_VERSION",
     "ABI_VERSION_CODE",
-    "ABI_VERSION_TEXT",
     "BASIS_ALIASES",
     "BasisCode",
     "BridgeStatus",
     "Conversion",
     "GROUP_CODES",
-    "INTERNAL_ERROR",
-    "INVALID_ARGUMENT",
-    "NOT_AVAILABLE",
-    "OUT_OF_RANGE",
     "PROPERTY_ALIASES",
     "PROPERTY_BY_CODE",
     "PROPERTY_BY_ID",
     "PROPERTY_SPECS",
     "PropertyKind",
     "PropertySpec",
-    "SUCCESS",
     "TemperatureUnitCode",
     "UNIT_SYSTEMS",
     "UnitSystemSpec",

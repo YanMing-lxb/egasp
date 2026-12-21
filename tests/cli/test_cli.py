@@ -16,7 +16,7 @@ import egasp.__main__ as cli
 from egasp import InvalidInputError, Mixture, PropertyOutOfRangeError
 from egasp.__main__ import build_parser, main
 from egasp._abi_contract import PROPERTY_BY_CODE
-from egasp._properties import PROPERTY_NAMES
+from egasp._properties import PROPERTY_NAMES, PROPERTY_UNITS
 
 # ---------------------------------------------------------------------------
 # 参数解析
@@ -80,6 +80,17 @@ def test_cli_property_labels_and_formats_come_from_contract() -> None:
         assert cli._DISPLAY[prop][0] == spec.zh
         assert cli._SINGLE_FORMATS[prop] == spec.cli_format
         assert spec.cli_format
+
+
+def test_cli_units_follow_property_units_and_temperature_unit() -> None:
+    units_c = cli._result_units("C")
+    units_k = cli._result_units("K")
+    for prop in PROPERTY_NAMES:
+        assert cli._DISPLAY[prop][1] == PROPERTY_UNITS[prop]
+        assert (units_c[prop], units_k[prop]) == (PROPERTY_UNITS[prop], PROPERTY_UNITS[prop])
+    for key in ("valid_min", "valid_max", "freezing_point", "boiling_point"):
+        assert cli._DISPLAY[key][1] == ""
+        assert (units_c[key], units_k[key]) == ("°C", "K")
 
 
 def test_cli_single_table_note_clarifies_nonzero_reference(capsys: pytest.CaptureFixture[str]) -> None:

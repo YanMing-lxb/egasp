@@ -40,14 +40,15 @@ PROPERTY_NAMES: Final[tuple[str, ...]] = tuple(member.value for member in Proper
 PROPERTY_INDEX: Final[MappingProxyType[str, int]] = MappingProxyType(
     {name: index for index, name in enumerate(PROPERTY_NAMES)}
 )
+# 对外展示用规范单位（Unicode 上标与乘点），所有 CLI/JSON/表格输出直接引用。
 PROPERTY_UNITS: Final[MappingProxyType[str, str]] = MappingProxyType(
     {
-        "rho": "kg/m3",
-        "cp": "J/(kg*K)",
-        "k": "W/(m*K)",
-        "mu": "Pa*s",
+        "rho": "kg/m³",
+        "cp": "J/(kg·K)",
+        "k": "W/(m·K)",
+        "mu": "Pa·s",
         "h": "J/kg",
-        "s": "J/(kg*K)",
+        "s": "J/(kg·K)",
     }
 )
 

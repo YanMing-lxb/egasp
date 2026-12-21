@@ -86,14 +86,6 @@ class Dataset:
             raise RuntimeDataError(f"{dataset} metadata.dataset.id 与模块 DATASET_ID 不一致")
         if metadata.get("version") != version:
             raise RuntimeDataError(f"{dataset} 内嵌模型版本与 MODEL_VERSION 不一致")
-        for ref_key in ("h_reference_c", "s_reference_c"):
-            ref_value = metadata.get(ref_key)
-            if isinstance(ref_value, bool) or not isinstance(ref_value, (int, float)):
-                raise RuntimeDataError(f"{dataset} metadata.{ref_key} 非数值")
-            if abs(float(ref_value) - REFERENCE_TEMPERATURE_C) > 1.0:
-                raise RuntimeDataError(
-                    f"{dataset} metadata.{ref_key}={ref_value} 与原定参考温度 {REFERENCE_TEMPERATURE_C} °C 不符"
-                )
         meta_units = metadata.get("units")
         if isinstance(meta_units, dict):
             for name, unit in PROPERTY_UNITS.items():
@@ -106,6 +98,13 @@ class Dataset:
             version=version,
             conversion={"rho_w20_c": rho_w, "rho_eg20_c": rho_eg},
         )
+        # 参考温度的数值类型由 Model 统一校验，此处只检查是否偏离原定参考温度。
+        for ref_key in ("h_reference_c", "s_reference_c"):
+            ref_value = getattr(model, ref_key)
+            if abs(ref_value - REFERENCE_TEMPERATURE_C) > 1.0:
+                raise RuntimeDataError(
+                    f"{dataset} metadata.{ref_key}={ref_value} 与原定参考温度 {REFERENCE_TEMPERATURE_C} °C 不符"
+                )
         self.dataset = dataset
         self.module = module
         self.model = model
