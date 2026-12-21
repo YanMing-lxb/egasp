@@ -17,9 +17,9 @@ Private mSyncingGroup As Boolean
 Private mPendingPick As String
 Private mCloseRequested As Boolean
 Private mHomeSheet As Worksheet
-Private mCodes(0 To 9) As String
-Private mZh(0 To 9) As String
-Private mEn(0 To 9) As String
+Private mCodes(0 To EGASP_PROPERTY_COUNT - 1) As String
+Private mZh(0 To EGASP_PROPERTY_COUNT - 1) As String
+Private mEn(0 To EGASP_PROPERTY_COUNT - 1) As String
 Private mGroupKeys() As String
 Private mCustomNames() As String
 Private mCustomCodes() As String
@@ -45,12 +45,12 @@ Private mRestoreHeight As Single
 Private mSizeCacheLoaded As Boolean
 Private mSavedWidth As Long
 Private mSavedHeight As Long
-Private mPropCards(0 To 9) As Object
-Private mPropChecks(0 To 9) As Object
-Private mPropNames(0 To 9) As Object
-Private mPropCodeLabels(0 To 9) As Object
+Private mPropCards(0 To EGASP_PROPERTY_COUNT - 1) As Object
+Private mPropChecks(0 To EGASP_PROPERTY_COUNT - 1) As Object
+Private mPropNames(0 To EGASP_PROPERTY_COUNT - 1) As Object
+Private mPropCodeLabels(0 To EGASP_PROPERTY_COUNT - 1) As Object
 Private mRefsBound As Boolean
-Private mCardState(0 To 9) As Long
+Private mCardState(0 To EGASP_PROPERTY_COUNT - 1) As Long
 Private mNeedPreview As Boolean
 Private mOpenFresh As Boolean
 Private mLastInputExpanded As Long
@@ -82,25 +82,6 @@ Private Declare PtrSafe Function SetWindowLongPtrW Lib "user32" (ByVal hWnd As L
 Private Declare PtrSafe Function SetWindowPos Lib "user32" (ByVal hWnd As LongPtr, ByVal hWndInsertAfter As LongPtr, ByVal x As Long, ByVal y As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As Long
 Private Declare PtrSafe Function DrawMenuBar Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare PtrSafe Function SendMessageW Lib "user32" (ByVal hWnd As LongPtr, ByVal msg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
-
-Private Function W(ByVal code As Long) As String
-    W = ChrW$(code)
-End Function
-
-Private Function DetectChinese() As Boolean
-    Dim languageId As Long
-    On Error Resume Next
-    languageId = Application.LanguageSettings.LanguageID(2)
-    On Error GoTo 0
-    If languageId = 0 Then
-        DetectChinese = True
-        Exit Function
-    End If
-    Select Case languageId
-        Case 2052, 1028, 3076, 4100
-            DetectChinese = True
-    End Select
-End Function
 
 Private Function L(ByVal key As String) As String
     If mChinese Then
@@ -141,7 +122,7 @@ Private Function PropCodeLabel(ByVal index As Long) As String
     Else
         unitText = DisplayUnit(mCodes(index))
     End If
-    PropCodeLabel = mCodes(index) & " " & W(&H00B7) & " " & unitText
+    PropCodeLabel = mCodes(index) & " " & EGASP_W(&H00B7) & " " & unitText
 End Function
 
 Private Sub BindControlRefs()
@@ -239,7 +220,7 @@ Private Function CurrentUnit() As String
     text = UCase$(Trim$(cboUnit.Value))
     If text = "K" Then
         CurrentUnit = "K"
-    ElseIf text = "F" Or text = W(&HB0) & "F" Then
+    ElseIf text = "F" Or text = EGASP_W(&HB0) & "F" Then
         CurrentUnit = "F"
     Else
         CurrentUnit = "C"
@@ -1690,13 +1671,13 @@ Private Sub LayoutGroup(ByVal groupWidth As Single)
     btnDeleteGroup.Left = btnSelectAll.Left - 2 - btnDeleteGroup.Width
     btnSaveGroup.Left = btnDeleteGroup.Left - 2 - btnSaveGroup.Width
     cboGroup.Width = btnSaveGroup.Left - 4 - cboGroup.Left
-    cardGap = 4
-    cardWidth = Int((groupWidth - 8 - cardGap) / 2)
-    For column = 0 To 1
-        For row = 0 To 4
-            If row * 2 + column < EGASP_PROPERTY_COUNT Then
-                Set card = PropCard(row * 2 + column)
-                card.Left = 4 + column * (cardWidth + cardGap)
+    cardGap = EGASP_CARD_GAP
+    cardWidth = Int((groupWidth - EGASP_CARD_PADDING - cardGap) / EGASP_CARD_COLUMNS)
+    For column = 0 To EGASP_CARD_COLUMNS - 1
+        For row = 0 To EGASP_CARD_ROWS - 1
+            If row * EGASP_CARD_COLUMNS + column < EGASP_PROPERTY_COUNT Then
+                Set card = PropCard(row * EGASP_CARD_COLUMNS + column)
+                card.Left = EGASP_CARD_LEFT + column * (cardWidth + cardGap)
                 card.Width = cardWidth
             End If
         Next row
@@ -1705,13 +1686,13 @@ Private Sub LayoutGroup(ByVal groupWidth As Single)
         Set card = mPropCards(index)
         cardX = card.Left
         Set card = mPropChecks(index)
-        card.Left = cardX + 3
+        card.Left = cardX + EGASP_CARD_CHECK_INSET
         Set card = mPropNames(index)
-        card.Left = cardX + 20
-        card.Width = cardWidth - 24
+        card.Left = cardX + EGASP_CARD_TEXT_INSET
+        card.Width = cardWidth - EGASP_CARD_TEXT_INSET - EGASP_CARD_TEXT_PAD
         Set card = mPropCodeLabels(index)
-        card.Left = cardX + 20
-        card.Width = cardWidth - 24
+        card.Left = cardX + EGASP_CARD_TEXT_INSET
+        card.Width = cardWidth - EGASP_CARD_TEXT_INSET - EGASP_CARD_TEXT_PAD
     Next index
 End Sub
 
@@ -1846,9 +1827,9 @@ Private Sub ResetDefaultInputs()
     Err.Clear
     On Error GoTo 0
     cboUnit.Clear
-    cboUnit.AddItem W(&HB0) & "C"
+    cboUnit.AddItem EGASP_W(&HB0) & "C"
     cboUnit.AddItem "K"
-    cboUnit.AddItem W(&HB0) & "F"
+    cboUnit.AddItem EGASP_W(&HB0) & "F"
     cboUnit.ListIndex = 0
     chkAbsolute.Value = True
     chkCellBasis.Value = False
@@ -1896,7 +1877,7 @@ Private Sub UserForm_Initialize()
     mFormHwnd = 0
     mRedrawDepth = 0
     mUnitSystem = "SI"
-    mChinese = DetectChinese()
+    mChinese = EGASP_UiChinese()
     BindControlRefs
     InitProperties
     LoadCustomGroups
@@ -1957,8 +1938,8 @@ Public Sub PrepareForOpen()
     mBatchSkipped = 0
     mBatchFailed = 0
     mUnitSystem = "SI"
-    If mChinese <> DetectChinese() Then
-        mChinese = DetectChinese()
+    If mChinese <> EGASP_UiChinese() Then
+        mChinese = EGASP_UiChinese()
         ApplyLanguage
         ApplyTheme
     Else

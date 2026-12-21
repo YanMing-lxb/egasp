@@ -20,9 +20,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from egasp._abi_contract import preview_contract  # noqa: E402
+from egasp._abi_contract import REGISTRY, ContractRegistry, preview_contract  # noqa: E402
 from egasp._datasets import get_dataset  # noqa: E402
-from egasp._panel_text import panel_text_by_language  # noqa: E402
 from egasp._properties import PROPERTY_NAMES  # noqa: E402
 from egasp.version import __version__  # noqa: E402
 
@@ -762,14 +761,16 @@ function buildDom() {
   button(group, 155, 20, 28, 20, "btnDeleteGroup");
   button(group, 185, 20, 28, 20, "btnSelectAll");
   button(group, 215, 20, 28, 20, "btnReset");
-  const cardWidth = 119, cardGap = 4;
+  const G = CONTRACT.layout;
+  const cardWidth = Math.floor((G.groupWidth - G.padding - G.gap) / G.columns), cardGap = G.gap;
   for (let i = 0; i < CODES.length; i++) {
-    const col = i % 2, row = Math.floor(i / 2);
-    const cx = 4 + col * (cardWidth + cardGap), cy = 54 + row * 40;
-    const card = place(make("div", "prop-card", group), group, cx, cy, cardWidth, 32, "lblPropCard" + i);
-    const cb = check(group, cx + 3, cy + 9, 14, 14, "chkProp" + i, false);
-    const nameLbl = label(group, cx + 20, cy + 1, cardWidth - 24, 14, "lblPropName" + i);
-    const codeLbl = label(group, cx + 20, cy + 16, cardWidth - 24, 13, "lblPropCode" + i);
+    const col = i % G.columns, row = Math.floor(i / G.columns);
+    const cx = G.left + col * (cardWidth + cardGap), cy = G.top + row * G.rowPitch;
+    const card = place(make("div", "prop-card", group), group, cx, cy, cardWidth, G.cardHeight, "lblPropCard" + i);
+    const cb = check(group, cx + G.checkInset, cy + G.checkTop, G.checkSize, G.checkSize, "chkProp" + i, false);
+    const textWidth = cardWidth - G.textInset - G.gap;
+    const nameLbl = label(group, cx + G.textInset, cy + G.nameTop, textWidth, G.nameHeight, "lblPropName" + i);
+    const codeLbl = label(group, cx + G.textInset, cy + G.codeTop, textWidth, G.codeHeight, "lblPropCode" + i);
     nameLbl.className += " prop-name"; codeLbl.className += " prop-code";
     propRefs.push({ card, cb, nameLbl, codeLbl });
     card.addEventListener("click", (e) => { if (e.target === cb) return; setPropSelected(i, !cb.checked); });
@@ -1730,11 +1731,18 @@ buildDom();
 """
 
 
-def render_html(data: dict[str, object]) -> str:
+def _panel_text_from_registry(registry: ContractRegistry) -> dict[str, dict[str, str]]:
+    return {
+        "zh": {key: pair[0] for key, pair in registry.panel_text},
+        "en": {key: pair[1] for key, pair in registry.panel_text},
+    }
+
+
+def render_html(data: dict[str, object], *, registry: ContractRegistry = REGISTRY) -> str:
     """把只读运行时数据、ABI 契约与面板文案嵌入单文件交互预览 HTML。"""
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    contract = json.dumps(preview_contract(), ensure_ascii=False, separators=(",", ":"))
-    text = json.dumps(panel_text_by_language(), ensure_ascii=False, separators=(",", ":"))
+    contract = json.dumps(preview_contract(registry), ensure_ascii=False, separators=(",", ":"))
+    text = json.dumps(_panel_text_from_registry(registry), ensure_ascii=False, separators=(",", ":"))
     version = str(data["version"])
     return (
         TEMPLATE.replace("__TEXT__", text)

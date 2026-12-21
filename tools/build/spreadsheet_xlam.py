@@ -12,14 +12,19 @@ from uuid import UUID
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(ROOT / "src"))
 
 from shared.config import __version__  # noqa: E402
 from shared.python_runtime import PYTHON_DLL  # noqa: E402
 from shared.utils import ok, step  # noqa: E402
+from spreadsheet_form_compat import apply_tab_order, fixed_form_guids  # noqa: E402
 
 from egasp._abi_contract import PROPERTY_SPECS, render_vba_module, render_vba_text_module  # noqa: E402
+from egasp._registry import REGISTRY  # noqa: E402
+
+_GRID = REGISTRY.card_grid
 
 ADDIN_SOURCE = ROOT / "addin"
 HELP_SOURCE = ROOT / "docs/EGASP-Spreadsheet-Help.html"
@@ -73,18 +78,45 @@ _GROUP_HEAD_CONTROLS = (
 
 def _property_card_controls() -> tuple[tuple[object, ...], ...]:
     controls: list[tuple[object, ...]] = []
-    card_width = (250 - 8 - 4) // 2
+    grid = _GRID
     for index, code in enumerate(PROPERTY_CODES):
-        column = index % 2
-        row = index // 2
-        left = 4 + column * (card_width + 4)
-        top = 54 + row * 40
+        column = index % grid.columns
+        row = index // grid.columns
+        left = grid.left + column * (grid.card_width + grid.gap)
+        top = grid.top + row * grid.row_pitch
         controls.extend(
             [
-                ("Label", f"lblPropCard{index}", "fraGroup", left, top, card_width, 32, ""),
-                ("CheckBox", f"chkProp{index}", "fraGroup", left + 3, top + 9, 14, 14, ""),
-                ("Label", f"lblPropName{index}", "fraGroup", left + 20, top + 1, card_width - 24, 14, code),
-                ("Label", f"lblPropCode{index}", "fraGroup", left + 20, top + 16, card_width - 24, 13, code),
+                ("Label", f"lblPropCard{index}", "fraGroup", left, top, grid.card_width, grid.card_height, ""),
+                (
+                    "CheckBox",
+                    f"chkProp{index}",
+                    "fraGroup",
+                    left + grid.check_inset,
+                    top + grid.check_top,
+                    grid.check_size,
+                    grid.check_size,
+                    "",
+                ),
+                (
+                    "Label",
+                    f"lblPropName{index}",
+                    "fraGroup",
+                    left + grid.text_inset,
+                    top + grid.name_top,
+                    grid.text_width,
+                    grid.name_height,
+                    code,
+                ),
+                (
+                    "Label",
+                    f"lblPropCode{index}",
+                    "fraGroup",
+                    left + grid.text_inset,
+                    top + grid.code_top,
+                    grid.text_width,
+                    grid.code_height,
+                    code,
+                ),
             ]
         )
     return tuple(controls)
@@ -511,38 +543,22 @@ def _apply_design_tab_order(form) -> None:
         "btnInsertValue": 2,
         "btnInsert": 3,
     }
-    for index in range(10):
+    count = len(PROPERTY_CODES)
+    for index in range(count):
         order[f"lblPropCard{index}"] = 5 + index
-        order[f"chkProp{index}"] = 15 + index
-        order[f"lblPropName{index}"] = 25 + index
-        order[f"lblPropCode{index}"] = 35 + index
-    order["lblGroupTitle"] = 45
-    order["lblGroupHint"] = 46
-    order["lblGroup"] = 47
-    control_by_name = {control.name: control for control in form.walk()}
-    for level in form._levels:
-        for site in level.stream.sites:
-            tab_index = order.get(site.name)
-            if tab_index is None:
-                continue
-            site.values["TabIndex"] = tab_index
-            control_by_name[site.name].tab_index = tab_index
+        order[f"chkProp{index}"] = 5 + count + index
+        order[f"lblPropName{index}"] = 5 + 2 * count + index
+        order[f"lblPropCode{index}"] = 5 + 3 * count + index
+    order["lblGroupTitle"] = 5 + 4 * count
+    order["lblGroupHint"] = 6 + 4 * count
+    order["lblGroup"] = 7 + 4 * count
+    apply_tab_order(form, order)
 
 
 def add_query_form(workbook) -> None:
     """Build the designer surface and install the ASCII code-behind."""
-    import pyopenvba.forms as forms
-
-    calls = 0
-
-    def _fixed_form_guid() -> str:
-        """每次构建独立计数，按调用次序轮流返回 base / instance 两个固定窗体 GUID。"""
-        nonlocal calls
-        calls += 1
-        return FORM_BASE_GUID if calls % 2 else FORM_INSTANCE_GUID
-
-    forms._guid = _fixed_form_guid
-    form = workbook.add_form(FORM_NAME, caption="", width=FORM_WIDTH, height=FORM_HEIGHT)
+    with fixed_form_guids(FORM_BASE_GUID, FORM_INSTANCE_GUID):
+        form = workbook.add_form(FORM_NAME, caption="", width=FORM_WIDTH, height=FORM_HEIGHT)
     form.set_property("BackColor", WINDOW_BG)
     picture = embedded_picture(LOGO_SOURCE.read_bytes())
     for kind, name, container, left, top, width, height, text in FORM_CONTROLS:

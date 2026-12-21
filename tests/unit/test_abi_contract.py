@@ -177,7 +177,8 @@ def test_panel_text_has_single_source() -> None:
     assert "ChrW$" not in helpers
     assert "const L = __TEXT__;" in preview
     assert 'title: "EGASP 物性查询"' not in preview
-    assert "panel_text_by_language" in preview
+    assert "registry.panel_text" in preview
+    assert "panel_text_by_language" not in preview
 
 
 def test_preview_contract_exposes_single_registry() -> None:

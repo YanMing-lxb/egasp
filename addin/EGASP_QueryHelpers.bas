@@ -5,24 +5,24 @@ Option Private Module
 ' list and out of the Alt+F8 macro list; the procedures stay reachable
 ' from EGASP_Native and frmEGASPQuery inside this project.
 
-Private Function UiChinese() As Boolean
+Public Function EGASP_UiChinese() As Boolean
     Dim languageId As Long
     On Error Resume Next
     languageId = Application.LanguageSettings.LanguageID(2)
     On Error GoTo 0
     If languageId = 0 Then
-        UiChinese = True
+        EGASP_UiChinese = True
         Exit Function
     End If
     Select Case languageId
         Case 2052, 1028, 3076, 4100
-            UiChinese = True
+            EGASP_UiChinese = True
     End Select
 End Function
 
 Public Function PanelText(ByVal key As String) As String
     ' Copy comes from the build-generated EGASP_PanelText module.
-    If UiChinese() Then
+    If EGASP_UiChinese() Then
         PanelText = EGASP_TextZh(key)
     Else
         PanelText = EGASP_TextEn(key)

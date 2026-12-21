@@ -328,12 +328,12 @@ class InversionSolver:
                     residual = rows[0] - targets
                     cp = rows[1]
                     deriv = slope(cp, t_act)
-                    candidate = t_act - residual / deriv
-                    step = candidate - t_act
+                    step = residual / deriv
                     if float(np.abs(step).max()) <= _NEWTON_TOL:
                         # 本轮步长已小于阈值：先落点再结束，无需再更新区间。
-                        t_act = candidate
+                        t_act = t_act - step
                         break
+                    candidate = t_act - step
                     np.copyto(bracket_hi, t_act, where=residual > 0.0)
                     np.copyto(bracket_lo, t_act, where=residual < 0.0)
                     bad = (candidate < bracket_lo) | (candidate > bracket_hi) | ~np.isfinite(step)

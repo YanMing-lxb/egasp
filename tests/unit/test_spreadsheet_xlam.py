@@ -208,8 +208,11 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         ):
             assert dead not in code
         # 卡片行共享按列计算的 Left/Width；Top/Height 由设计期属性烘焙。
-        assert "Set card = PropCard(row * 2 + column)" in code
-        assert "card.Left = 4 + column * (cardWidth + cardGap)" in code
+        assert "Set card = PropCard(row * EGASP_CARD_COLUMNS + column)" in code
+        assert "For row = 0 To EGASP_CARD_ROWS - 1" in code
+        assert "cardGap = EGASP_CARD_GAP" in code
+        assert "card.Left = EGASP_CARD_LEFT + column * (cardWidth + cardGap)" in code
+        assert "card.Width = cardWidth - EGASP_CARD_TEXT_INSET - EGASP_CARD_TEXT_PAD" in code
         assert "card.Width = cardWidth" in code
         assert "card.Top" not in code
         # 固定尺寸回收到设计期，运行期不再重复写入。
@@ -452,3 +455,20 @@ def test_build_xlam_embeds_query_panel(tmp_path) -> None:
         assert form.control("lblPropCard9").tab_index == 14
         assert form.control("chkProp9").tab_index == 24
         assert form.control("btnInsert").tab_index == 3
+
+
+def test_fixed_form_guids_restores_original_on_success_and_error():
+    import pyopenvba.forms as forms
+
+    before = forms._guid
+    with xlam.fixed_form_guids(xlam.FORM_BASE_GUID, xlam.FORM_INSTANCE_GUID):
+        assert forms._guid is not before
+        assert forms._guid() == xlam.FORM_BASE_GUID
+        assert forms._guid() == xlam.FORM_INSTANCE_GUID
+    assert forms._guid is before
+    try:
+        with xlam.fixed_form_guids(xlam.FORM_BASE_GUID, xlam.FORM_INSTANCE_GUID):
+            raise RuntimeError("boom")
+    except RuntimeError:
+        pass
+    assert forms._guid is before

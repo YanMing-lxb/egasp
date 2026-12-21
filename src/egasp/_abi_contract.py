@@ -585,6 +585,7 @@ def preview_contract(registry: ContractRegistry = REGISTRY) -> dict[str, object]
         "layout": {
             "columns": grid.columns,
             "rows": registry.card_rows,
+            "groupWidth": grid.group_width,
             "padding": grid.padding,
             "gap": grid.gap,
             "left": grid.left,
@@ -592,7 +593,13 @@ def preview_contract(registry: ContractRegistry = REGISTRY) -> dict[str, object]
             "rowPitch": grid.row_pitch,
             "cardHeight": grid.card_height,
             "checkInset": grid.check_inset,
+            "checkTop": grid.check_top,
+            "checkSize": grid.check_size,
             "textInset": grid.text_inset,
+            "nameTop": grid.name_top,
+            "nameHeight": grid.name_height,
+            "codeTop": grid.code_top,
+            "codeHeight": grid.code_height,
         },
         "unitSystems": [
             {"code": unit.code, "zh": unit.zh, "en": unit.en, "temp": unit.temp, "fixed": unit.fixed}
