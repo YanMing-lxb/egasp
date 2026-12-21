@@ -135,6 +135,6 @@ uv run --locked python tools/benchmark_api.py --old-src <旧版 src 目录>
 
 ## STAR-CCM+ 物性表导出子命令
 
-`egasp export-starccm <VOLUME_FRACTION> [-o CSV]` 是独立于上述查询路径的 CLI 子命令：按体积分数（0–1 小数）导出 STAR-CCM+ `Table(T)` 物性表 CSV，列为 `T_K,rho,cp,k,mu`（开尔文与 SI 单位），温度网格为覆盖该浓度 `valid_range` 的均匀笛卡尔网格（步长 ≤ 0.25 K，支持 Cubic Interpolation）。默认输出文件名为 `egasp-starccm-vf<百分比>.csv`；该子命令只依赖 Python 标准库，不改变既有查询与 JSON 输出契约。详见 [STAR-CCM+ 物性表导出](starccm.md)。
+`egasp starccm [VOLUME_FRACTION] [-o CSV]`（别名 `egasp ccm`）是独立于上述查询路径的 CLI 子命令：按体积分数（0–1 小数，省略默认 0.5）导出 STAR-CCM+ `Table(T)` 物性表 CSV，列为 `T_K,rho,cp,k,mu`（开尔文与 SI 单位），温度网格为覆盖该浓度 `valid_range` 的均匀笛卡尔网格（步长 ≤ 0.25 K，支持 Cubic Interpolation）。默认输出文件名为 `egw<体积百分比>.csv`（如 `egw50.csv`）；导出成功后默认打印「STAR-CCM+ 设置」教程。该子命令只依赖 Python 标准库，不改变既有查询与 JSON 输出契约。详见 [STAR-CCM+ 物性表导出](starccm.md)。
 
 精度包线、独立参考对照与已知薄弱角见[精度包线文档](accuracy.md)。

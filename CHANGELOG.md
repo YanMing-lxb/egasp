@@ -80,7 +80,8 @@
 - 新增 `egasp[array]` 可选依赖：仅数组/批量接口需要 numpy；`import egasp` 保持轻量，不预加载 numpy、rich 或内嵌模型。
 - 新增查询面板离线预览 `just preview`（生成单个自包含 HTML，无需 Excel/WPS）。
 - 新增精度包线文档 `docs/accuracy.md`。
-- 新增 CLI 子命令 `egasp export-starccm <VOLUME_FRACTION> [-o CSV]`：按体积分数导出 STAR-CCM+ `Table(T)` 物性表（列 `T_K,rho,cp,k,mu`，覆盖 `valid_range` 的均匀 0.25 K 笛卡尔网格，支持 Cubic Interpolation），并补充文档 `docs/starccm.md`、单元/CLI/子进程/精度回归测试。
+- 新增 CLI 子命令 `egasp starccm`（别名 `egasp ccm`）`[VOLUME_FRACTION] [-o CSV]`：按体积分数（省略默认 `0.5`）导出 STAR-CCM+ `Table(T)` 物性表（列 `T_K,rho,cp,k,mu`，覆盖 `valid_range` 的均匀 0.25 K 笛卡尔网格，支持 Cubic Interpolation），默认输出文件名 `egw<体积百分比>.csv`（如 `egw50.csv`），成功后默认打印「STAR-CCM+ 设置」教程，并补充文档 `docs/starccm.md`、单元/CLI/子进程/精度回归测试。
+- 统一美化 CLI 终端输出（参照 PyTeXMK 风格）：固定 74 列版心与 ANSI 配色、中文分组帮助（`用法:` 与「输入参数 / 输出选项 / 其他」）、单温度双栏表去掉 `fraction` 字样、多温度 7 列表格完整展示、错误/中断/日志续行对齐，并补充排版回归测试。
 
 ### 改进与性能
 

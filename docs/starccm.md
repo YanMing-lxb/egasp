@@ -1,20 +1,24 @@
 # STAR-CCM+ Table(T) 物性表导出
 
-`egasp export-starccm` 子命令按体积分数导出一张可直接导入 Simcenter STAR-CCM+ 的
+`egasp starccm`（别名 `egasp ccm`）子命令按体积分数导出一张可直接导入 Simcenter STAR-CCM+ 的
 `Table(T)` 物性表 CSV，用于单相乙二醇水溶液液冷/换热仿真的温度相关物性。
 
 ## 命令用法
 
 ```powershell
-egasp export-starccm 0.5                    # 体积分数 50%，写入当前目录 egasp-starccm-vf50.csv
-egasp export-starccm 0.4 -o egw40.csv       # 指定输出文件路径
-egasp export-starccm 0.5 -vb                # 同时输出 DEBUG 日志到标准错误
-egasp export-starccm --help                 # 查看网格与 STAR-CCM+ 设置提示
+egasp starccm 0.5                    # 体积分数 50%，写入当前目录 egw50.csv
+egasp starccm 0.4 -o egw40.csv       # 指定输出文件路径并写入 egw40.csv
+egasp ccm                            # 别名，省略体积分数默认 0.5，写入 egw50.csv
+egasp starccm 0.5 -vb                # 同时输出 DEBUG 日志到标准错误
+egasp starccm --help                 # 查看网格与 STAR-CCM+ 设置提示
 ```
 
+- 子命令名 `starccm` 与 `ccm` 互为别名；浓度参数可省略，默认 `0.5`（50 vol%）。
 - 浓度参数是 **20 °C 名义体积分数**（0–1 小数，`0.5` 即 50 vol%），固定使用 TP5 数据集。
-- 成功时退出码 0，并在标准输出打印输出路径、行数、温区与步长；命令行用法错误退出码 2；
-  分数非法或文件不可写退出码 1；内部错误退出码 3。
+- 省略 `-o/--output` 时默认文件名为 `egw<体积百分比>.csv`（如 `0.5` → `egw50.csv`，
+  `0.125` → `egw12.5.csv`）。
+- 成功时退出码 0，标准输出以 74 列版式打印导出摘要，并默认附上「STAR-CCM+ 设置」教程；
+  命令行用法错误退出码 2；分数非法或文件不可写退出码 1；内部错误退出码 3。
 - 只输出 STAR-CCM+ 单相液冷所需的四列物性，不含 `h`、`s`。
 
 ## CSV 格式
@@ -72,7 +76,7 @@ T_K,rho,cp,k,mu
 4. 运行后检查全场温度是否落在表温区内；超出时 STAR-CCM+ 静默钳位到端点值，不会报错。
 
 导入后的模板 CSV 可用 `test -f` 或任意文本编辑器核对表头与行数；浓度扫描时可录制一段
-Java 宏重复上述导入与绑定步骤，每个算例前调用一次 `egasp export-starccm` 重新生成表，
+Java 宏重复上述导入与绑定步骤，每个算例前调用一次 `egasp starccm <VOLUME_FRACTION>` 重新生成表，
 导出耗时约 10 ms 量级。
 
 ## 适用边界
