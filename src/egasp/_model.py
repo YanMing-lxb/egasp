@@ -18,7 +18,7 @@ from bisect import bisect_left
 from types import MappingProxyType
 from typing import Any
 
-from egasp._contract import PROPERTY_NAMES
+from egasp._properties import PROPERTY_NAMES
 from egasp.exceptions import RuntimeDataError
 
 _MAGIC = b"EGWEMB01"
@@ -36,12 +36,20 @@ _BASIS_RECIP = 1
 _BASIS_POW = 2
 
 
+_NP: Any = None
+_CHEB_K_CACHE: dict[int, Any] = {}
+
+
 def _require_numpy() -> Any:
-    try:
-        import numpy as np
-    except Exception as exc:  # pragma: no cover - 取决于运行环境
-        raise ImportError(_NUMPY_HINT) from exc
-    return np
+    """按需导入并缓存 numpy；确保 ``import egasp`` 不会提前加载 numpy。"""
+    global _NP
+    if _NP is None:
+        try:
+            import numpy as np
+        except Exception as exc:  # pragma: no cover - 取决于运行环境
+            raise ImportError(_NUMPY_HINT) from exc
+        _NP = np
+    return _NP
 
 
 def freeze(value: Any) -> Any:
@@ -212,14 +220,28 @@ def _pow_basis_scalar(x: float, n: int) -> tuple[float, ...]:
 
 def _cheb_basis_np(x: Any, n: int) -> Any:
     np = _require_numpy()
+    if x.size <= 64:
+        # 小批量用三角形恒等式展开；比递推少大量 Python 循环，数值误差仍为机器精度量级。
+        k = _CHEB_K_CACHE.get(n)
+        if k is None:
+            k = np.arange(n + 1, dtype=np.float64)[:, None]
+            _CHEB_K_CACHE[n] = k
+        theta = np.arccos(np.clip(x, -1.0, 1.0))
+        return np.cos(k * theta)
     out = np.empty((n + 1, x.size), dtype=np.float64)
     out[0].fill(1.0)
     if n >= 1:
         out[1] = x
     if n >= 2:
         two_x = x + x
+        prev2 = out[0]
+        prev1 = out[1]
         for k in range(2, n + 1):
-            out[k] = two_x * out[k - 1] - out[k - 2]
+            cur = out[k]
+            np.multiply(two_x, prev1, out=cur)
+            cur -= prev2
+            prev2 = prev1
+            prev1 = cur
     return out
 
 
@@ -228,7 +250,7 @@ def _pow_basis_np(x: Any, n: int) -> Any:
     out = np.empty((n + 1, x.size), dtype=np.float64)
     out[0].fill(1.0)
     for k in range(1, n + 1):
-        out[k] = out[k - 1] * x
+        np.multiply(out[k - 1], x, out=out[k])
     return out
 
 
@@ -273,7 +295,10 @@ class BoundModel:
     __slots__ = (
         "_mass",
         "_model",
+        "_np_plan_cache",
         "_np_weights_cache",
+        "_scalar_plan_cache",
+        "_scalar_weights_cache",
         "_x_basis",
         "valid_hi_c",
         "valid_lo_c",
@@ -283,6 +308,9 @@ class BoundModel:
         self._model = model
         self._mass = mass
         self._np_weights_cache: dict[str, Any] = {}
+        self._np_plan_cache: dict[tuple[str, ...], Any] = {}
+        self._scalar_weights_cache: dict[str, tuple[float, ...]] = {}
+        self._scalar_plan_cache: dict[tuple[str, ...], Any] = {}
         self.valid_lo_c, self.valid_hi_c = model.valid_range(mass)
         x_basis: dict[str, tuple[float, ...]] = {}
         for name, spec in model._specs.items():
@@ -294,13 +322,41 @@ class BoundModel:
 
     # -- 标量路径 -----------------------------------------------------------
 
-    def _scalar_from_y(self, name: str, y: tuple[float, ...]) -> float:
+    def _scalar_weights(self, name: str) -> tuple[float, ...]:
+        """惰性吸收浓度维：返回固定浓度下的一维温度权重。"""
+        cached = self._scalar_weights_cache.get(name)
+        if cached is not None:
+            return cached
         spec = self._model._specs[name]
-        y_spec = y if len(y) == spec.y_deg + 1 else y[: spec.y_deg + 1]
-        total = 0.0
-        for xv, row in zip(self._x_basis[name], spec.rows, strict=True):
-            total += xv * math.sumprod(row, y_spec)
-        return math.exp(total) if spec.exp else total
+        x_basis = self._x_basis[name]
+        weights = tuple(math.sumprod(x_basis, column) for column in zip(*spec.rows, strict=False))
+        self._scalar_weights_cache[name] = weights
+        return weights
+
+    def _scalar_plan(self, names: tuple[str, ...]) -> Any:
+        plan = self._scalar_plan_cache.get(names)
+        if plan is not None:
+            return plan
+        specs = self._model._specs
+        cheb_deg = -1
+        pow_deg = -1
+        entries: list[tuple[str, _Spec, int]] = []
+        for name in names:
+            spec = specs[name]
+            if spec.mode == _SPEC_CHEB:
+                entry = (name, spec, _SPEC_CHEB)
+                if spec.y_deg > cheb_deg:
+                    cheb_deg = spec.y_deg
+            elif spec.mode == _SPEC_POW:
+                entry = (name, spec, _SPEC_POW)
+                if spec.y_deg > pow_deg:
+                    pow_deg = spec.y_deg
+            else:
+                entry = (name, spec, _SPEC_RECIP)
+            entries.append(entry)
+        plan = (tuple(entries), cheb_deg, pow_deg)
+        self._scalar_plan_cache[names] = plan
+        return plan
 
     def _scalar_y(self, spec: _Spec, t_c: float) -> tuple[float, ...]:
         if spec.mode == _SPEC_POW:
@@ -314,32 +370,34 @@ class BoundModel:
 
     def eval_prop_scalar(self, name: str, t_c: float) -> float:
         spec = self._model._specs[name]
-        return self._scalar_from_y(name, self._scalar_y(spec, t_c))
+        y = self._scalar_y(spec, t_c)
+        weights = self._scalar_weights_cache.get(name)
+        if weights is None:
+            weights = self._scalar_weights(name)
+        total = math.sumprod(weights, y)
+        return math.exp(total) if spec.exp else total
 
     def eval_props_scalar(self, names: tuple[str, ...], t_c: float) -> tuple[float, ...]:
-        specs = self._model._specs
-        y_cache: dict[int, tuple[float, ...]] = {}
-        max_deg: dict[int, int] = {}
-        for name in names:
-            spec = specs[name]
-            key = spec.mode
-            max_deg[key] = max(max_deg.get(key, 0), spec.y_deg)
-        if _BASIS_CHEB in max_deg:
-            n = max_deg[_BASIS_CHEB]
-            y_cache[_BASIS_CHEB] = _cheb_basis_scalar(2.0 * (t_c + 50.0) / 175.0 - 1.0, n)
-        if _BASIS_RECIP in max_deg:
-            # 各 reciprocal 物性的 t_min/t_max 可能不同，按其自身参数求基。
-            pass
-        if _BASIS_POW in max_deg:
-            y_cache[_BASIS_POW] = _pow_basis_scalar((t_c + 50.0) / 175.0, max_deg[_BASIS_POW])
-        out = []
-        for name in names:
-            spec = specs[name]
-            if spec.mode == _BASIS_RECIP:
-                y = self._scalar_y(spec, t_c)
+        entries, cheb_deg, pow_deg = self._scalar_plan(names)
+        y_cheb = _cheb_basis_scalar(2.0 * (t_c + 50.0) / 175.0 - 1.0, cheb_deg) if cheb_deg >= 0 else ()
+        y_pow = _pow_basis_scalar((t_c + 50.0) / 175.0, pow_deg) if pow_deg >= 0 else ()
+        weights_cache = self._scalar_weights_cache
+        out: list[float] = []
+        for name, spec, source in entries:
+            if source == _SPEC_CHEB:
+                y = y_cheb
+            elif source == _SPEC_POW:
+                y = y_pow
             else:
-                y = y_cache[spec.mode]
-            out.append(self._scalar_from_y(name, y))
+                y = self._scalar_y(spec, t_c)
+            weights = weights_cache.get(name)
+            if weights is None:
+                weights = self._scalar_weights(name)
+            if len(y) == len(weights):
+                total = math.sumprod(weights, y)
+            else:
+                total = math.sumprod(weights, y[: len(weights)])
+            out.append(math.exp(total) if spec.exp else total)
         return tuple(out)
 
     def eval_rows_scalar(self, t_c: float) -> tuple[float, ...]:
@@ -358,41 +416,67 @@ class BoundModel:
             self._np_weights_cache[name] = cached
         return cached
 
-    def _np_y_base(self, mode: int, specs: list[_Spec], t_arr: Any) -> Any:
-        if mode == _BASIS_POW:
-            n = max(spec.y_deg for spec in specs)
-            return _pow_basis_np((t_arr + 50.0) / 175.0, n)
-        if mode == _BASIS_RECIP:
-            n = max(spec.y_deg for spec in specs)
-            cold = 1.0 / (specs[0].t_min + 273.15)
-            hot = 1.0 / (specs[0].t_max + 273.15)
-            y = 2.0 * (1.0 / (t_arr + 273.15) - hot) / (cold - hot) - 1.0
-            return _cheb_basis_np(y, n)
-        n = max(spec.y_deg for spec in specs)
-        return _cheb_basis_np(2.0 * (t_arr + 50.0) / 175.0 - 1.0, n)
-
-    def eval_props_many(self, names: tuple[str, ...], t_arr: Any) -> Any:
+    def _np_plan(self, names: tuple[str, ...]) -> Any:
+        """按基函数分组并预堆叠物性权重矩阵，减少批量求值固定开销。"""
         np = _require_numpy()
         specs = self._model._specs
-        unique: list[_Spec] = []
-        seen: set[str] = set()
-        for name in names:
-            if name not in seen:
-                seen.add(name)
-                unique.append(specs[name])
-        groups: dict[tuple[int, float, float], list[_Spec]] = {}
-        for spec in unique:
+        groups: dict[tuple[int, float, float], tuple[_Spec, list[tuple[_Spec, str, int]]]] = {}
+        for row_index, name in enumerate(names):
+            spec = specs[name]
             key = (spec.mode, spec.t_min, spec.t_max)
-            groups.setdefault(key, []).append(spec)
-        bases = {key: self._np_y_base(key[0], group, t_arr) for key, group in groups.items()}
+            group = groups.get(key)
+            if group is None:
+                group = (spec, [])
+                groups[key] = group
+            group[1].append((spec, name, row_index))
+        plan: list[tuple[int, _Spec, int, tuple[int, ...], Any, tuple[bool, ...]]] = []
+        for (mode, _t_min, _t_max), (spec0, entries) in groups.items():
+            max_deg = max(spec.y_deg for spec, _name, _row in entries)
+            weights = np.zeros((len(entries), max_deg + 1), dtype=np.float64)
+            rows: list[int] = []
+            exp_flags: list[bool] = []
+            for local_index, (spec, name, row_index) in enumerate(entries):
+                single = self._np_weights(name)
+                weights[local_index, : single.size] = single
+                rows.append(row_index)
+                exp_flags.append(spec.exp)
+            plan.append((mode, spec0, max_deg, tuple(rows), weights, tuple(exp_flags)))
+        cached = tuple(plan)
+        self._np_plan_cache[names] = cached
+        return cached
+
+    def eval_props_many(self, names: tuple[str, ...], t_arr: Any) -> Any:
+        if not isinstance(names, tuple):
+            names = tuple(names)
+        np = _require_numpy()
+        plan = self._np_plan_cache.get(names)
+        if plan is None:
+            plan = self._np_plan(names)
         out = np.empty((len(names), t_arr.size), dtype=np.float64)
-        with np.errstate(all="ignore"):
-            for row_index, name in enumerate(names):
-                spec = specs[name]
-                basis = bases[(spec.mode, spec.t_min, spec.t_max)]
-                weights = self._np_weights(name)
-                total = weights @ basis[: spec.y_deg + 1]
-                out[row_index] = np.exp(total) if spec.exp else total
+        for mode, spec0, max_deg, rows, weights, exp_flags in plan:
+            if mode == _SPEC_POW:
+                basis = _pow_basis_np((t_arr + 50.0) / 175.0, max_deg)
+            elif mode == _SPEC_RECIP:
+                cold = 1.0 / (spec0.t_min + 273.15)
+                hot = 1.0 / (spec0.t_max + 273.15)
+                y = 2.0 * (1.0 / (t_arr + 273.15) - hot) / (cold - hot) - 1.0
+                basis = _cheb_basis_np(y, max_deg)
+            else:
+                basis = _cheb_basis_np(2.0 * (t_arr + 50.0) / 175.0 - 1.0, max_deg)
+            totals = weights @ basis[: max_deg + 1]
+            if all(exp_flags):
+                np.exp(totals, out=totals)
+                for local_index, row_index in enumerate(rows):
+                    out[row_index] = totals[local_index]
+            elif not any(exp_flags):
+                for local_index, row_index in enumerate(rows):
+                    out[row_index] = totals[local_index]
+            else:
+                for local_index, row_index in enumerate(rows):
+                    values = totals[local_index]
+                    if exp_flags[local_index]:
+                        values = np.exp(values)
+                    out[row_index] = values
         return out
 
     def eval_prop_many(self, name: str, t_arr: Any) -> Any:

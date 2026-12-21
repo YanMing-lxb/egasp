@@ -39,11 +39,14 @@ def test_empty_basis_falls_back_to_volume_fraction() -> None:
 
 def test_empty_unit_falls_back_to_celsius_and_uses_shared_alias_table() -> None:
     source = _bas()
-    assert 'Case "", "C": unitCode = 1' in source
+    assert 'Case "", "C": unitCode = EGASP_UNIT_C' in source
     assert "EGASP_CanonicalProperty(hOut)" in source
+    assert "BRIDGE_ABI" not in source
+    assert "EGASP_ABI_VERSION_CODE" in source
     helpers = (ROOT / "addin" / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")
     assert helpers.count("Public Function EGASP_BuildFormulaWithSystem") == 1
     assert helpers.count("EGASP_BuildFormula = EGASP_BuildFormulaWithSystem(") == 1
+    assert "Public Function EGASP_CanonicalProperty" not in helpers
 
 
 def test_numeric_and_finite_guards_present() -> None:

@@ -1,6 +1,6 @@
 # EGASP — 乙二醇水溶液物性计算
 
-计算乙二醇水溶液的**密度、比热容、焓、熵、导热系数、动力黏度**，并给出冰点、沸点，支持质量浓度与体积浓度相互换算。提供 Python 库、命令行（CLI）以及 Windows 下的 Excel / WPS 表格加载项三种使用方式。
+计算乙二醇水溶液的**密度、比热容、导热系数、动力黏度、焓、熵**，并给出冰点、沸点，支持质量浓度与体积浓度相互换算。提供 Python 库、命令行（CLI）以及 Windows 下的 Excel / WPS 表格加载项三种使用方式。
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-%E2%89%A53.15-blue.svg)](https://www.python.org/)
@@ -9,11 +9,11 @@
 
 ## 特性
 
-- **内嵌连续系数模型**：单一数据契约，六物性固定顺序 `rho, cp, h, k, mu, s`；`nu/alpha/Pr` 由 `rho/mu/cp/k` 现算。
-- **唯一优雅 API**：固定浓度句柄 `Mixture` + 完整状态 `State` + 统一 T/h/s 坐标反解；不保留旧入口与兼容层。
-- **双温度单位**：摄氏度 / 开尔文；构造 `Mixture(..., temp_unit=...)` 后全链路保持一致。
-- **覆盖边界明确**：`valid_range = 覆盖范围 ∩ 相区`；超有效域统一抛 `PropertyOutOfRangeError`，不返回 NaN、不静默钳位。
-- **高效内核**：标量纯 Python 快路径不依赖 numpy；固定浓度批量求值按浓度收缩降复杂度，`evaluate` 直接返回 `(6, *T.shape)` 连续数组。
+- **内嵌连续系数模型**：单一数据契约，六物性固定顺序 `rho, cp, k, mu, h, s`；`nu/alpha/Pr` 由 `rho/mu/cp/k` 现算。
+- **唯一优雅 API**：固定浓度句柄 `Mixture` + 完整状态 `State` + `Property` / `PhaseStatus` 枚举 + 统一 T/h/s 坐标反解；不保留旧入口与兼容层。
+- **双温度单位**：摄氏度 / 开尔文；构造 `Mixture(..., temperature_unit=...)` 后全链路保持一致。
+- **覆盖边界明确**：`valid_range = 覆盖范围 ∩ 相区`，与物理冰点/沸点语义分离；超有效域统一抛 `PropertyOutOfRangeError`，不返回 NaN、不静默钳位。
+- **高效内核**：标量单物性纯 Python 快路径不依赖 numpy；固定浓度批量求值按浓度收缩降复杂度，`properties` 直接返回 `(len(names), *T.shape)` 连续数组。
 - **多端可用**：Python 库、交互式 / 非交互 CLI（表格与 JSON 输出）、Windows x64 Excel / WPS 加载项。
 
 ## 快速上手
@@ -23,32 +23,33 @@
 要求 CPython 3.15 或更新版本。
 
 ```powershell
-uv add egasp              # 标量查询、CLI 与表格桥接（仅标准库依赖）
-uv add "egasp[array]"     # 额外启用数组/批量接口（numpy）
+uv add egasp              # 标量单物性、状态查询、CLI 与表格桥接（仅标准库依赖）
+uv add "egasp[array]"     # 额外启用多物性/数组/批量接口（numpy）
 ```
 
 ```python
 import numpy as np
-from egasp import Mixture, PROPERTY_NAMES
+from egasp import Mixture, PROPERTY_NAMES, PhaseStatus
 
 mix = Mixture(0.5)                     # 体积浓度 50%，°C，数据集 tp5
-mix.prop("rho", 25.0)                  # 标量快路径 ≈ 1064.73 kg/m³
-rows = mix.evaluate(np.array([0.0, 25.0, 50.0]))   # (6, 3)，行序 PROPERTY_NAMES
+mix.property("rho", 25.0)              # 标量快路径 ≈ 1064.73 kg/m³
+rows = mix.properties(np.array([0.0, 25.0, 50.0]))   # (6, 3)，行序 ρ, cp, k, mu, h, s
 rows[0]                                # rho
 
 state = mix.state(T=25.0)              # 完整 State（T/h/s 均可作为输入坐标）
 state.h, state.s, state.derived()      # 比焓、比熵与 nu/alpha/pr
 mix.temperature(h=state.h)             # 统一坐标反解：h -> T
 mix.temperature(s=np.array([state.s])) # s -> 温度数组
-mix.phase(120.0)                       # "phase_invalid"
-mix.valid_range, mix.phase_limits      # 有效温度区间与冰/沸点
+mix.phase_status(120.0)                # PhaseStatus.PHASE_INVALID
+mix.in_valid_range(25.0)               # True
+mix.valid_range, mix.freezing_point, mix.boiling_point  # 有效温区与物理冰/沸点
 
 mix_mass = Mixture(0.5272704841435676, fraction_type="mass")
-mix_k = Mixture(0.5, temp_unit="K")    # 开尔文全链路
-mix_sr1 = Mixture(0.5, dataset="sr1")  # SR-1 仅 Python 库 API 提供
+mix_k = Mixture(0.5, temperature_unit="K")    # 开尔文全链路
+mix_sr1 = Mixture(0.5, dataset="sr1")         # SR-1 仅 Python 库 API 提供
 ```
 
-所有浓度参数统一使用 **0–1 小数分数**（`0.5` 表示 50%）。物性名仅接受 `rho/cp/h/k/mu/s`，无旧别名。标量路径不依赖 numpy；数组/批量查询（`evaluate`、`temperature` 数组、`prop` 数组）需要安装 `egasp[array]`。超出有效域统一抛 `PropertyOutOfRangeError`。完整接口见 [API 参考](docs/api_reference.md)，精度边界见 [精度包线](docs/accuracy.md)。
+所有浓度参数统一使用 **0–1 小数分数**（`0.5` 表示 50%）。物性名仅接受 `rho/cp/k/mu/h/s`，固定顺序为 `rho, cp, k, mu, h, s`，无旧别名。标量单物性 `property()` 与 `state()` 不依赖 numpy；`properties()` 与数组查询需要安装 `egasp[array]`。超出有效域统一抛 `PropertyOutOfRangeError`。完整接口见 [API 参考](docs/api_reference.md)，精度边界见 [精度包线](docs/accuracy.md)。
 
 ### 命令行（CLI）
 
@@ -119,5 +120,5 @@ Windows 安装器通过 pyOpenVBA 从源码生成加载项，打包机无需安�
 
 ## 数据范围与口径
 
-- 内嵌连续系数模型，TP5 覆盖 0–100 vol%、-50–125 °C；六物性固定顺序 `rho, cp, h, k, mu, s`。
+- 内嵌连续系数模型，TP5 覆盖 0–100 vol%、-50–125 °C；六物性固定顺序 `rho, cp, k, mu, h, s`。
 - 质量↔体积统一用 20 °C 端点密度公式（浓度换算参数来自数据契约）；`h`/`s` 的显热积分起点为 25 °C，叠加随浓度变化的非零绝对基准 `h0`/`s0`，同一浓度下取差值才有物理意义。

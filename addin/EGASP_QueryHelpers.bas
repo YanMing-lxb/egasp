@@ -53,28 +53,6 @@ Private Function CleanArg(ByVal text As String) As String
     CleanArg = value
 End Function
 
-Public Function EGASP_CanonicalProperty(ByVal text As String) As String
-    Select Case LCase$(CleanArg(text))
-        Case "rho", "density": EGASP_CanonicalProperty = "rho"
-        Case "cp", "specific_heat": EGASP_CanonicalProperty = "cp"
-        Case "h", "enthalpy": EGASP_CanonicalProperty = "h"
-        Case "k", "thermal_conductivity": EGASP_CanonicalProperty = "k"
-        Case "mu", "viscosity": EGASP_CanonicalProperty = "mu"
-        Case "s", "entropy": EGASP_CanonicalProperty = "s"
-        Case "tf", "freezing", "freezing_point": EGASP_CanonicalProperty = "tf"
-        Case "tb", "boiling", "boiling_point": EGASP_CanonicalProperty = "tb"
-        Case "mf", "wm", "mass", "mass_fraction", "mass_concentration": EGASP_CanonicalProperty = "mf"
-        Case "vf", "vol", "phi", "volume", "volume_fraction", "volume_concentration": EGASP_CanonicalProperty = "vf"
-    End Select
-End Function
-
-Public Function EGASP_CanonicalBasis(ByVal text As String) As String
-    Select Case LCase$(CleanArg(text))
-        Case "vf", "volume", "v": EGASP_CanonicalBasis = "vf"
-        Case "mf", "mass", "m": EGASP_CanonicalBasis = "mf"
-    End Select
-End Function
-
 Public Function EGASP_IsReference(ByVal text As String) As Boolean
     Dim value As String
     Dim sheetPart As String
@@ -190,18 +168,15 @@ Public Function EGASP_BuildFormulaWithSystem(ByVal hOut As String, ByVal basis A
     ElseIf Not EGASP_IsReference(concText) Then
         Exit Function
     End If
-    system = UCase$(Trim$(unitSystem))
-    If system = "" Then system = "SI"
+    system = UnitSystemCode(unitSystem)
     unitText = UCase$(CleanArg(unit))
     tempIsF = (unitText = "F")
-    If unitText <> "K" Then unitText = "C"
-    If system = "SI_K" Or system = "STARCCM" Then
-        unitText = "K"
-        tempIsF = False
-    End If
-    If system = "IP" Then
+    If EGASP_UnitSystemTempFixed(system) Then
+        unitText = EGASP_UnitSystemTemp(system)
+        tempIsF = (unitText = "F")
+        If unitText <> "K" Then unitText = "C"
+    ElseIf unitText <> "K" Then
         unitText = "C"
-        tempIsF = True
     End If
     tempText = CleanArg(temp)
     If system = "IP" Then
@@ -227,14 +202,14 @@ Public Function EGASP_BuildFormulaWithSystem(ByVal hOut As String, ByVal basis A
             tempArg = tempText
         End If
     End If
-    Select Case code
-        Case "tf", "tb"
+    Select Case EGASP_PropertyKind(code)
+        Case "phase"
             If unitText = "K" Then
                 native = "=EGASP(""" & code & """," & basisText & "," & concText & ",,""K"")"
             Else
                 native = "=EGASP(""" & code & """," & basisText & "," & concText & ")"
             End If
-        Case "mf", "vf"
+        Case "fraction"
             native = "=EGASP(""" & code & """," & basisText & "," & concText & ")"
         Case Else
             If tempArg = "" Then Exit Function
@@ -244,25 +219,7 @@ Public Function EGASP_BuildFormulaWithSystem(ByVal hOut As String, ByVal basis A
                 native = "=EGASP(""" & code & """," & basisText & "," & concText & "," & tempArg & ")"
             End If
     End Select
-    Select Case system
-        Case "ENG"
-            Select Case code
-                Case "cp", "h", "s": native = native & "/1000"
-                Case "mu": native = native & "*1000"
-            End Select
-        Case "IP"
-            Select Case code
-                Case "rho": native = native & "*0.0624279606"
-                Case "cp": native = native & "/4186.8"
-                Case "s": native = native & "/4186.8"
-                Case "h": native = native & "/2326"
-                Case "k": native = native & "*0.5777893165"
-                Case "mu": native = native & "*1000"
-            End Select
-    End Select
-    If (code = "tf" Or code = "tb") And tempIsF Then
-        native = native & "*9/5+32"
-    End If
+    native = native & EGASP_FormulaWrapper(code, system, tempIsF)
     EGASP_BuildFormulaWithSystem = native
 End Function
 
@@ -334,7 +291,7 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
     Dim wrapper As String
     Dim detectedSystem As String
     Dim tempInF As Boolean
-    wrappers = Array("*9/5+32", "*0.0624279606", "*0.5777893165", "/4186.8", "/2326", "*1000", "/1000")
+    wrappers = EGASP_WrapperTokens()
     hOut = ""
     basis = ""
     conc = ""
@@ -363,7 +320,7 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
     parsedBasis = Unquote(parts(1))
     basis = EGASP_CanonicalBasis(parsedBasis)
     If basis = "" Then basis = parsedBasis
-    If basis = "" Then basis = "vf"
+    If basis = "" Then basis = EGASP_BASIS_CODE_VF
     conc = Unquote(parts(2))
     If UBound(parts) >= 3 Then temp = Unquote(parts(3))
     If Left$(temp, 1) = "(" And Right$(temp, 5) = ")*5/9" Then
@@ -377,20 +334,7 @@ Public Function EGASP_ParseFormula(ByVal formula As String, ByRef hOut As String
         unit = UCase$(Unquote(parts(4)))
         If unit = "" Then unit = "C"
     End If
-    If wrapper <> "" Then
-        Select Case wrapper
-            Case "*9/5+32", "*0.0624279606", "*0.5777893165", "/4186.8", "/2326"
-                detectedSystem = "IP"
-            Case "*1000", "/1000"
-                If detectedSystem <> "IP" Then
-                    If wrapper = "*1000" And tempInF Then
-                        detectedSystem = "IP"
-                    Else
-                        detectedSystem = "ENG"
-                    End If
-                End If
-        End Select
-    End If
+    If wrapper <> "" Then detectedSystem = EGASP_WrapperSystem(wrapper, tempInF)
     If hOut = "" Or conc = "" Then Exit Function
     If tempInF And UBound(parts) < 4 And detectedSystem <> "IP" Then unit = "F"
     unitSystem = detectedSystem

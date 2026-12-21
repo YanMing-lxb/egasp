@@ -33,3 +33,20 @@ h/s 采用 A1 口径由包内 cp 积分派生：\(h(T)=h_0+\int_{25}^{T}c_p\,dT\
 - 实验仓（`egasp-property-lab` 目录内执行）：`just validate` 重新生成 `reports/accuracy/envelope.json` 与 `envelope.md`；`just diagnose` 输出 h/s–cp 一致性诊断。
 - `final_acceptance.py` 读取 envelope 摘要并执行阈值门禁与相对 `reports/accuracy/baseline.json` 的回退阻断（5% 相对 + 0.05 个百分点容差）；`--update-baseline` 用于在确认新包后刷新基线。
 - SR1 数据源（egw.sr1 0.1.6）的门禁与残差见实验仓 `reports/acceptance/sr1-0.1.6/report.json`：源节点直接残差 rho 0.0058%、μ 3.96%、cp 0.0277%、k 0.759%（均低于阈值），细网格热力学一致性 0.0003%。
+
+## v0.3.5 内核重构的数值验收
+
+v0.3.5 公共契约重构只改变求值代数顺序与反解实现，不重拟合、不改内嵌数据包 `_egw_tp5.py` / `_egw_sr1.py`：
+
+- 六物性标量/数组全网格对照旧实现：按各物性网格最大绝对值归一化的最大相对差 ≤1e-12（典型 ~1e-15）；`h` 在零交点附近受大系数多项式抵消影响存在 ~1e-11 量级绝对舍入，但其相对物性量程仍为机器精度量级，且新实现与高精度求和的偏差小于旧实现。
+- `temperature(h=/s=)` 使用惰性 49 点单调三次 Hermite 锚点 + 区间定位 + safeguarded Newton，以现有 `h(T)` / `s(T)` / `cp` 曲面为唯一权威；与旧实现最大温度差 ≤1e-9 K（实测 ~1.5e-13 K），温度等效残差 ≤1e-11 K。
+- 有效域判定与异常语义保持：`model_temperature_range`（模型域）、`freezing_point` / `boiling_point`（物理相界）、`valid_range`（可用单相温区）仍严格区分；域外抛 `PropertyOutOfRangeError`。
+
+可重复验收：
+
+```powershell
+uv run --locked python tools/benchmark_api.py
+uv run --locked python tools/benchmark_api.py --old-src <旧版 src 目录> --json
+```
+
+基准与回归测试：`tools/benchmark_api.py`（性能目标 + 全网格/反解精度 + 可选旧实现对照）与 `tests/regressions/test_api_precision.py`（标量/数组全网格一致、反解误差、Newton 残差、锚点热启动一致性）。

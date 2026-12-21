@@ -8,7 +8,6 @@ Private Declare PtrSafe Function egasp_abi_version Lib "egasp_bridge.dll" () As 
 Private Declare PtrSafe Function egasp_query Lib "egasp_bridge.dll" (ByVal prop As Long, ByVal basis As Long, ByVal fraction As Double, ByVal temperature As Double, ByVal unit As Long, ByRef result As Double) As Long
 
 Private Const LOAD_FLAGS As Long = &H900
-Private Const BRIDGE_ABI As Long = 3
 Private Const HELP_FILE As String = "EGASP-Spreadsheet-Help.html"
 Private Const FALLBACK_HELP_DIR As String = "\Programs\EGASP\"
 Private mReady As Boolean
@@ -47,7 +46,7 @@ Private Function EnsureBridge() As Boolean
     If handle = 0 Then handle = LoadLibraryExW(StrPtr(bridgePath), 0, LOAD_FLAGS)
     If handle = 0 Then Exit Function
     If Not ModuleMatches(handle, bridgePath) Then Exit Function
-    If egasp_abi_version() <> BRIDGE_ABI Then Exit Function
+    If egasp_abi_version() <> EGASP_ABI_VERSION_CODE Then Exit Function
     handle = GetModuleHandleW(StrPtr(pythonName))
     If handle = 0 Then Exit Function
     If Not ModuleMatches(handle, pythonPath) Then Exit Function
@@ -88,33 +87,22 @@ Public Function EGASP(ByVal hOut As String, Optional ByVal basis As Variant, Opt
     Dim fraction As Double
     Dim value As Double
 
-    Select Case EGASP_CanonicalProperty(hOut)
-        Case "rho": prop = 1
-        Case "cp": prop = 2
-        Case "h": prop = 3
-        Case "k": prop = 4
-        Case "mu": prop = 5
-        Case "s": prop = 10
-        Case "tf": prop = 6
-        Case "tb": prop = 7
-        Case "mf": prop = 8
-        Case "vf": prop = 9
-        Case Else: GoTo Failed
-    End Select
+    prop = EGASP_PropertyId(EGASP_CanonicalProperty(hOut))
+    If prop = 0 Then GoTo Failed
 
     If IsMissing(basis) Or IsEmpty(basis) Or Len(Trim$(CStr(basis))) = 0 Then
-        basisCode = 1
+        basisCode = EGASP_BASIS_VF
     Else
         Select Case EGASP_CanonicalBasis(CStr(basis))
-            Case "vf": basisCode = 1
-            Case "mf": basisCode = 2
+            Case EGASP_BASIS_CODE_VF: basisCode = EGASP_BASIS_VF
+            Case EGASP_BASIS_CODE_MF: basisCode = EGASP_BASIS_MF
             Case Else: GoTo Failed
         End Select
     End If
 
     Select Case UCase$(Trim$(unit))
-        Case "", "C": unitCode = 1
-        Case "K": unitCode = 2
+        Case "", "C": unitCode = EGASP_UNIT_C
+        Case "K": unitCode = EGASP_UNIT_K
         Case Else: GoTo Failed
     End Select
 
@@ -124,7 +112,7 @@ Public Function EGASP(ByVal hOut As String, Optional ByVal basis As Variant, Opt
 
     If IsMissing(temp) Or IsEmpty(temp) Then
         temperature = 25
-        If unitCode = 2 Then temperature = 298.15
+        If unitCode = EGASP_UNIT_K Then temperature = 298.15
     Else
         If Not IsNumeric(temp) Then GoTo Failed
         temperature = CDbl(temp)
@@ -133,9 +121,9 @@ Public Function EGASP(ByVal hOut As String, Optional ByVal basis As Variant, Opt
 
     If Not EnsureBridge() Then GoTo Failed
     Select Case egasp_query(prop, basisCode, fraction, temperature, unitCode, value)
-        Case 1: EGASP = value
-        Case 3: EGASP = CVErr(xlErrNum)
-        Case 4: EGASP = CVErr(xlErrNA)
+        Case EGASP_STATUS_SUCCESS: EGASP = value
+        Case EGASP_STATUS_OUT_OF_RANGE: EGASP = CVErr(xlErrNum)
+        Case EGASP_STATUS_NOT_AVAILABLE: EGASP = CVErr(xlErrNA)
         Case Else: GoTo Failed
     End Select
     Exit Function

@@ -12,10 +12,12 @@ import math
 import sys
 from typing import Any
 
+from egasp._abi_contract import PROPERTY_BY_CODE
+from egasp._properties import PROPERTY_NAMES, PROPERTY_UNITS, PhaseStatus
 from egasp.exceptions import EGASPError, InvalidInputError, PropertyOutOfRangeError
 from egasp.mixture import Mixture
 from egasp.validate import (
-    normalize_temp_unit,
+    normalize_temperature_unit,
     temperature_offset,
     validate_concentration,
 )
@@ -88,56 +90,59 @@ def _logger() -> Any:
 # 展示层常量：属性中文标签 + 单位（CLI / 表格 / JSON 共用）
 # ---------------------------------------------------------------------------
 
+
+def _cli_display_unit(prop: str) -> str:
+    return PROPERTY_UNITS[prop].replace("m3", "m³").replace("/(", "/").replace("*", "·").replace("K)", "K")
+
+
 _DISPLAY: dict[str, tuple[str, str]] = {
     "mass": ("质量浓度", "fraction"),
     "volume": ("体积浓度", "fraction"),
-    "freezing": ("冰点", "°C"),
-    "boiling": ("沸点", "°C"),
-    "rho": ("密度", "kg/m³"),
-    "cp": ("比热容", "J/kg·K"),
-    "h": ("焓值", "J/kg"),
-    "s": ("熵值", "J/kg·K"),
-    "k": ("导热系数", "W/m·K"),
-    "mu": ("动力粘度", "Pa·s"),
+    "valid_min": ("有效下界", "°C"),
+    "valid_max": ("有效上界", "°C"),
+    "freezing_point": ("冰点", "°C"),
+    "boiling_point": ("沸点", "°C"),
+    **{prop: (PROPERTY_BY_CODE[prop].zh, _cli_display_unit(prop)) for prop in PROPERTY_NAMES},
 }
 
-# 单温度表左右两栏的属性顺序
+# 单温度表左右两栏的属性顺序（物性统一为 rho, cp, k, mu, h, s）
 _SINGLE_ROWS: list[tuple[str, str]] = [
-    ("mass", "rho"),
-    ("volume", "cp"),
-    ("freezing", "k"),
-    ("boiling", "mu"),
-    ("h", "s"),
+    ("mass", PROPERTY_NAMES[0]),
+    ("volume", PROPERTY_NAMES[1]),
+    ("freezing_point", PROPERTY_NAMES[2]),
+    ("boiling_point", PROPERTY_NAMES[3]),
+    ("h", PROPERTY_NAMES[5]),
 ]
 
 # 单温度表按物性选择展示精度，避免 k、质量/体积分数被统一 .2f 截断
 _SINGLE_FORMATS: dict[str, str] = {
     "mass": ".4f",
     "volume": ".4f",
-    "freezing": ".2f",
-    "boiling": ".2f",
-    "rho": ".2f",
-    "cp": ".2f",
-    "k": ".4f",
-    "mu": ".4e",
-    "h": ".2f",
-    "s": ".2f",
+    "valid_min": ".2f",
+    "valid_max": ".2f",
+    "freezing_point": ".2f",
+    "boiling_point": ".2f",
+    **{prop: PROPERTY_BY_CODE[prop].cli_format for prop in PROPERTY_NAMES},
 }
 
-# 多温度表展示的属性与数值格式
-_MULTI_COLS: list[tuple[str, str]] = [
-    ("rho", ".2f"),
-    ("cp", ".2f"),
-    ("k", ".4f"),
-    ("mu", ".4e"),
-    ("h", ".2f"),
-    ("s", ".2f"),
-]
+# 多温度表展示的属性与数值格式（格式与单一来源契约保持一致）
+_MULTI_COLS: list[tuple[str, str]] = [(prop, PROPERTY_BY_CODE[prop].cli_format) for prop in PROPERTY_NAMES]
 
 _TEMP_UNIT_SUFFIX = {"C": "°C", "K": "K"}
 
-# JSON 记录字段顺序：温度/相态自描述 + State 的统一六物性顺序
-_PAYLOAD_KEYS = ("temperature", "phase", "mass", "volume", "freezing", "boiling", "rho", "cp", "h", "k", "mu", "s")
+# JSON 记录字段顺序：温度/相态自描述 + 有效域/物理相界 + State 的统一六物性顺序
+_PAYLOAD_KEYS = (
+    "temperature",
+    "phase_status",
+    "mass",
+    "volume",
+    "valid_min",
+    "valid_max",
+    "freezing_point",
+    "boiling_point",
+    *PROPERTY_NAMES,
+)
+_TEMPERATURE_FIELDS = ("valid_min", "valid_max", "freezing_point", "boiling_point")
 
 _BANNER_RULE = "-----+--------------------------------------------+-----"
 _BANNER_WIDTH = 59
@@ -178,9 +183,9 @@ def _temp_value(text: str) -> float:
 
 def _temp_bounds(unit: str) -> tuple[float, float]:
     """按已规范化温度单位返回输入单位的模型温度域边界（来自数据契约）。"""
-    from egasp.kernel import get_kernel
+    from egasp._datasets import get_dataset
 
-    lo_c, hi_c = get_kernel("tp5").temperature_domain_c
+    lo_c, hi_c = get_dataset("tp5").temperature_domain_c
     offset = temperature_offset(unit)
     return lo_c + offset, hi_c + offset
 
@@ -211,7 +216,7 @@ def _validate_temps(temps: list[float], unit: str) -> None:
 def _result_units(unit: str) -> dict[str, str]:
     """生成属性 → 单位映射；温度类属性随单位切换。"""
     temp_unit = _TEMP_UNIT_SUFFIX[unit]
-    return {key: temp_unit if key in ("freezing", "boiling") else u for key, (_label, u) in _DISPLAY.items()}
+    return {key: temp_unit if key in _TEMPERATURE_FIELDS else u for key, (_label, u) in _DISPLAY.items()}
 
 
 def print_single_table(result: dict[str, Any], unit: str) -> None:
@@ -260,8 +265,8 @@ def print_multi_temp_table(results: list[dict[str, Any]], query_type: str, unit:
     normalized = normalize_query_type(query_type)
     conc_label = "质量浓度" if normalized == "volume" else "体积浓度"
     conc_value = results[0]["mass" if normalized == "volume" else "volume"] * 100
-    freezing = results[0]["freezing"]
-    boiling = results[0]["boiling"]
+    freezing = results[0]["freezing_point"]
+    boiling = results[0]["boiling_point"]
 
     table = Table(
         show_header=True,
@@ -312,7 +317,9 @@ def _build_payload(
 ) -> dict[str, Any]:
     """构造机器可读的结构化结果。"""
     normalized = normalize_query_type(query_type)
-    records = [{key: res[key] if key == "phase" else _clean(res[key]) for key in _PAYLOAD_KEYS} for res in results]
+    records = [
+        {key: res[key] if key == "phase_status" else _clean(res[key]) for key in _PAYLOAD_KEYS} for res in results
+    ]
     return {
         "schema_version": JSON_SCHEMA_VERSION,
         "dataset": dataset,
@@ -336,38 +343,30 @@ def _query_one(mix: Mixture, temp: float) -> dict[str, Any]:
     """单次查询并组装结果字典；相区内返回完整 State，相区外保留显式空值语义。"""
     if _verbose:
         _logger().debug(
-            "物性查询，数据集=%s，体积分数=%g，温度=%g %s", mix.dataset, mix.volume_fraction, temp, mix.temp_unit
+            "物性查询，数据集=%s，体积分数=%g，温度=%g %s",
+            mix.dataset,
+            mix.volume_fraction,
+            temp,
+            mix.temperature_unit,
         )
-    phase = mix.phase(temp)
-    if phase == "phase_invalid":
-        return {
-            "temperature": temp,
-            "phase": "phase_invalid",
-            "mass": mix.mass_fraction,
-            "volume": mix.volume_fraction,
-            "freezing": mix.phase_limits[0],
-            "boiling": mix.phase_limits[1],
-            "rho": None,
-            "cp": None,
-            "h": None,
-            "k": None,
-            "mu": None,
-            "s": None,
-        }
+    status = mix.phase_status(temp)
+    base = {
+        "temperature": temp,
+        "phase_status": status,
+        "mass": mix.mass_fraction,
+        "volume": mix.volume_fraction,
+        "valid_min": mix.valid_range[0],
+        "valid_max": mix.valid_range[1],
+        "freezing_point": mix.freezing_point,
+        "boiling_point": mix.boiling_point,
+    }
+    if status is not PhaseStatus.SINGLE_PHASE:
+        return {**base, **{name: None for name in PROPERTY_NAMES}}
     state = mix.state(T=temp)
     return {
-        "temperature": temp,
-        "phase": state.phase,
-        "mass": state.mass_fraction,
-        "volume": state.volume_fraction,
-        "freezing": state.freezing,
-        "boiling": state.boiling,
-        "rho": state.rho,
-        "cp": state.cp,
-        "h": state.h,
-        "k": state.k,
-        "mu": state.mu,
-        "s": state.s,
+        **base,
+        "phase_status": state.phase_status,
+        **{name: getattr(state, name) for name in PROPERTY_NAMES},
     }
 
 
@@ -429,7 +428,8 @@ def build_parser(*, rich_help: bool = True, json_errors: bool = False) -> argpar
             "  egasp -vb 25                     # 查询并输出 DEBUG 日志\n"
             "\n"
             "退出码: 0 成功 / 1 输入或范围错误 / 2 命令行用法错误 / 3 内部错误 / 130 中断\n"
-            "JSON 输出: schema_version=2，results 每项含 temperature、phase 与全部物性；"
+            "JSON 输出: schema_version=2，results 每项含 temperature、phase_status、"
+            "valid_min/valid_max、freezing_point/boiling_point 与全部物性；"
             '失败时 stderr 输出 {"error":{"code","message"}}。'
         ),
     )
@@ -506,7 +506,7 @@ def _banner_console() -> Any:
 
 
 def cli_main(args: argparse.Namespace, mix: Mixture) -> int:
-    unit = normalize_temp_unit(args.unit)
+    unit = normalize_temperature_unit(args.unit)
     # 与 Excel 保持一致：省略温度时默认 25 °C（K 模式 298.15 K）。
     temps = args.query_temp or [25.0 + temperature_offset(unit)]
     _validate_temps(temps, unit)
@@ -575,7 +575,7 @@ def _ask_unit() -> str:
     while True:
         value = Prompt.ask("[bold]0. 温度单位 [dim](C/K)[/]", default="C")
         try:
-            return normalize_temp_unit(value)
+            return normalize_temperature_unit(value)
         except InvalidInputError:
             console.print("[red]无效单位，请输入 C 或 K[/red]")
 
@@ -610,7 +610,7 @@ def input_main() -> int:
                 query_value,
                 fraction_type=query_type,
                 dataset="tp5",
-                temp_unit=unit,
+                temperature_unit=unit,
             )
             result = _query_one(mix, query_temp)
             input_console.print(f"{_BANNER_RULE}\n")
@@ -662,12 +662,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if not raw:
             return input_main()
-        unit = normalize_temp_unit(args.unit)
+        unit = normalize_temperature_unit(args.unit)
         mix = Mixture(
             args.query_value,
             fraction_type=normalize_query_type(args.query_type),
             dataset="tp5",
-            temp_unit=unit,
+            temperature_unit=unit,
         )
         return cli_main(args, mix)
     except EGASPError as exc:

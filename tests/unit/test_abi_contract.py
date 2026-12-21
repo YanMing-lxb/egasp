@@ -1,22 +1,113 @@
-"""ABI 版本必须由 VBA、Python 与 C 探针三处保持一致。"""
+"""表格 ABI 单一事实来源：编号、版本与生成物必须一致。"""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
-from egasp.spreadsheet_bridge import ABI_VERSION
+from egasp import _abi_contract as contract
+from egasp import spreadsheet_bridge
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_abi_version_is_single_value() -> None:
-    vba = (ROOT / "addin" / "EGASP_Native.bas").read_text(encoding="ascii")
+def test_property_ids_are_continuous_and_follow_core_order() -> None:
+    mapping = [(spec.prop_id, spec.code) for spec in contract.PROPERTY_SPECS]
+    assert mapping == [
+        (1, "rho"),
+        (2, "cp"),
+        (3, "k"),
+        (4, "mu"),
+        (5, "h"),
+        (6, "s"),
+        (7, "tf"),
+        (8, "tb"),
+        (9, "vf"),
+        (10, "mf"),
+    ]
+    thermal = [spec.code for spec in contract.PROPERTY_SPECS if spec.kind is contract.PropertyKind.THERMAL]
+    assert tuple(thermal) == contract.PROPERTY_NAMES
+
+
+def test_abi_version_is_1_1_with_integer_wire_code() -> None:
+    assert contract.ABI_VERSION == (1, 1)
+    assert contract.ABI_VERSION_TEXT == "1.1"
+    assert contract.ABI_VERSION_CODE == 101
+    assert spreadsheet_bridge.ABI_VERSION == "1.1"
+    assert spreadsheet_bridge.ABI_VERSION_CODE == 101
+
+
+def test_generated_vba_is_ascii_and_carries_contract() -> None:
+    vba = contract.render_vba_module()
+    assert vba.isascii()
+    assert all(len(line) < 1024 for line in vba.splitlines())
+    assert "Public Const EGASP_ABI_VERSION_CODE As Long = 101" in vba
+    assert "Public Const EGASP_PROPERTY_COUNT As Long = 10" in vba
+    assert 'Case 0: EGASP_PropertyCode = "rho"' in vba
+    assert 'Case 9: EGASP_PropertyCode = "mf"' in vba
+    assert 'Case "density": EGASP_CanonicalProperty = "rho"' in vba
+    assert 'Case "phi": EGASP_CanonicalBasis = "vf"' in vba
+    assert "Public Const EGASP_UNIT_SYSTEM_COUNT As Long = 5" in vba
+    assert 'Case 4: EGASP_UnitSystemCodeByIndex = "IP"' in vba
+    assert 'Case "SI_K", "STARCCM", "IP": EGASP_UnitSystemTempFixed = True' in vba
+    for macro in ("EGASP_PROPERTY_COUNT", "EGASP_DisplayUnit", "EGASP_FormulaWrapper"):
+        assert macro in vba
+    assert [spec.source for spec in contract.PROPERTY_SPECS if spec.kind is not contract.PropertyKind.THERMAL] == [
+        "freezing_point",
+        "boiling_point",
+        "volume_fraction",
+        "mass_fraction",
+    ]
+
+
+def test_generated_c_header_carries_contract_and_goldens() -> None:
+    header = contract.render_c_header({"rho": 1064.7333959645473, "mass_fraction": 0.5272704841435676})
+    assert "#define EGASP_ABI_VERSION_CODE 101" in header
+    assert "#define EGASP_PROP_RHO 1" in header
+    assert "#define EGASP_PROP_S 6" in header
+    assert "#define EGASP_PROP_MF 10" in header
+    assert "#define EGASP_STATUS_NOT_AVAILABLE 4" in header
+    assert "#define EGASP_GOLDEN_RHO 1064.7333959645473" in header
+
+
+def test_consumers_no_longer_hand_write_abi_numbers() -> None:
+    native = (ROOT / "addin" / "EGASP_Native.bas").read_text(encoding="ascii")
+    helpers = (ROOT / "addin" / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")
     probe = (ROOT / "tools" / "build" / "spreadsheet_probe.c").read_text(encoding="utf-8")
 
-    vba_match = re.search(r"BRIDGE_ABI\s+As\s+Long\s*=\s*(\d+)", vba)
-    probe_match = re.search(r"version\(\)\s*!=\s*(\d+)", probe)
-    assert vba_match, "VBA BRIDGE_ABI 常量未找到"
-    assert probe_match, "C 探针 ABI 常量未找到"
-    assert int(vba_match.group(1)) == ABI_VERSION
-    assert int(probe_match.group(1)) == ABI_VERSION
+    assert "BRIDGE_ABI" not in native
+    assert "EGASP_ABI_VERSION_CODE" in native
+    assert "EGASP_PropertyId(EGASP_CanonicalProperty(hOut))" in native
+    assert "Case 1:" not in native
+    assert "Public Function EGASP_CanonicalProperty" not in helpers
+    assert "Public Function EGASP_CanonicalBasis" not in helpers
+    assert '#include "egasp_abi_contract.h"' in probe
+    assert "EGASP_ABI_VERSION_CODE" in probe
+    assert re.search(r"version\(\)\s*!=\s*\d+", probe) is None
+    for old_id_call in ("query(1,", "query(8,", "query(10,"):
+        assert old_id_call not in probe
+    form = (ROOT / "addin" / "frmEGASPQuery.bas").read_text(encoding="ascii")
+    assert 'Case "sys_si"' not in form
+    assert "EGASP_UnitSystemCodeByIndex" in form
+    assert "EGASP_UnitSystemNameZh" in form
+    assert "EGASP_UnitSystemTempFixed" in form
+    assert "Case 1: UnitSystemFromIndex" not in form
+    assert "Case 1: UnitSystemLabel" not in form
+    assert 'Case "SI_K", "STARCCM": UnitSystemTempUnit' not in form
+    preview = (ROOT / "tools" / "build" / "preview_query_panel.py").read_text(encoding="utf-8")
+    assert '["SI_K", "STARCCM", "IP"]' not in preview
+    assert "systemInfo.fixed" in preview
+    assert 'canonicalProperty(code) === "tf"' not in preview
+
+
+def test_preview_contract_exposes_single_registry() -> None:
+    payload = contract.preview_contract()
+    assert payload["abiVersion"] == "1.1"
+    assert payload["abiVersionCode"] == 101
+    assert payload["codes"] == ["rho", "cp", "k", "mu", "h", "s", "tf", "tb", "vf", "mf"]
+    assert payload["propertyAliases"]["density"] == "rho"
+    assert payload["basisAliases"]["volume_concentration"] == "vf"
+    assert payload["groups"]["thermal"] == "rho,cp,k,mu,h,s"
+    assert payload["groups"]["phase"] == "tf,tb,vf,mf"
+    assert [unit["code"] for unit in payload["unitSystems"]] == ["SI", "SI_K", "STARCCM", "ENG", "IP"]
+    assert [unit["fixed"] for unit in payload["unitSystems"]] == [False, True, True, False, True]

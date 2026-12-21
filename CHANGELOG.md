@@ -46,20 +46,28 @@
 
 ## v0.3.5（2026-12-21）
 
-> 统一 `Mixture` / `State` 公共 API、六物性规范顺序与 T/h/s 坐标反解；删除旧入口与兼容层；内嵌数据包收敛为纯数据模块，解码与求值内核由 egasp 独占；补齐子集求值、元数据、单位与三层有效域语义。
+> 面向“最优雅 API + 高效率 + 高精度”的公共契约重构：统一 `Mixture` / `State` / `Property` / `PhaseStatus`，六物性规范顺序改为 `rho, cp, k, mu, h, s`，消除物理相界与有效域语义混淆；同步 CLI JSON、文档、测试、表格桥接与 phex，不保留旧入口或兼容层；版本号仍为 `0.3.5`。
 
 ### 破坏性变更
-- 公开面收敛为 `Mixture` 与 `State`；删除 `EGASP`、`compile_mixture`、`CompiledMixture`、`TP5Runtime`/`SR1Runtime`、`prop`/`props`/`fb_props`、`phase`/`derived` 模块函数与属性旧别名。
-- 六物性固定顺序统一为 `rho, cp, h, k, mu, s`，与 egasp-property-lab 生成契约严格比对。
-- `temperature_from_h` 删除，改为统一 `temperature(h=...)`/`temperature(s=...)` 与 `state(T=/h=/s=)`；无兼容 wrapper。
-- 有效域统一为 `valid_range = 数据源覆盖 ∩ 相区`：域外抛 `PropertyOutOfRangeError`，不再静默 NaN/钳位（CLI 在数据温度域内相态无效仍保留显式 null 记录）。
+- 公开面收敛为 `Mixture`、`State`、`Property`、`PhaseStatus` 与固定布局常量；删除顶层短常量 `RHO/CP/K/MU/H/S`，删除 `EGASP`、`compile_mixture`、`CompiledMixture`、`TP5Runtime`/`SR1Runtime`、`kernel` 模块、`get_kernel`/`clear_kernel_cache` 等旧入口与兼容层。
+- 六物性固定顺序统一为 `rho, cp, k, mu, h, s`：`Property` 枚举声明顺序、`PROPERTY_NAMES`、`PROPERTY_INDEX`、`PROPERTY_UNITS`、`State` 字段、`properties()` 行序、CLI JSON 字段与表格桥接展示顺序全部一致。
+- 公共命名一次切换到完整名称：`Mixture(..., temperature_unit=...)`、`property()`、`properties()`、`phase_status()`、`in_valid_range()`、`model_temperature_range`、`freezing_point`、`boiling_point`、`valid_range`；`State` 字段改为 `temperature_unit, temperature, mass_fraction, volume_fraction, valid_min, valid_max, phase_status, rho, cp, k, mu, h, s`，提供 `values` / `derived()` / `to_dict()`。
+- 有效域与物理相界严格分离：`model_temperature_range` 表示模型数据域，`freezing_point` / `boiling_point` 表示物理相界，`valid_range` 表示当前浓度下六物性可用单相温区；`phase_status()` 返回 `PhaseStatus` 枚举 `single_phase` / `phase_invalid` / `outside_domain`，`in_valid_range()` 与有效域严格一致。
+- 旧坐标查询入口删除：统一使用 `state(T=/h=/s=)` 与 `temperature(h=/s=)`，无兼容 wrapper；超有效域统一抛 `PropertyOutOfRangeError`，输入错误统一抛 `InvalidInputError`。
+- 表格桥接 ABI 重新规划为 `1.1`（跨语言整数握手码 `101`，按 `major * 100 + minor` 计算），物性编号连续化为 1–10（`rho/cp/k/mu/h/s/tf/tb/vf/mf`）；编号、状态码、基准/温度单位编码、物性代码与别名、展示单位/精度/换算、内置物性组与单位制统一由 `egasp._abi_contract` 单一来源生成 VBA 契约模块与 C 探针头文件，查询面板与 CLI 同步从该来源派生，删除散落的手写映射，不保留旧编号兼容。
 
 ### 内核与 API
-- 内嵌 `_egw_tp5.py` / `_egw_sr1.py` 为纯数据模块（`DATASET_ID` / `MODEL_VERSION` / `CONVERSION` / `_PARTS` 等声明与混淆系数，不含任何函数或求值逻辑）；解码、完整性校验与求值内核全部由 egasp 独占。
-- 公开 `evaluate(T, names=...)` 子集批量求值（直接 `(len(names), *T.shape)` C 连续数组）、`in_range(T)`、`PROPERTY_UNITS`、不可变 `PROPERTY_INDEX`、`metadata`、`reference_pressure_kpa`、`freezing_point` / `boiling_point`。
-- 明确三层温度语义：`temperature_domain` 为数据集模型域，`phase_limits` 为物理相界，`valid_range = 模型域 ∩ 相界 ∩ coverage`；`phase()` / `state()` / `evaluate()` 统一按 `valid_range` 判定。
-- 内嵌数据包与 egasp-property-lab 通过纯数据打包器生成，加载时校验版本、单位、参考态、浓度换算与六物性顺序契约。
-- 固定浓度批量求值对温度向量化并复用子集行；标量 h/s 反解与批量反解统一走 `temperature(h=/s=)`。
+- 内部模块拆分并重命名：`_properties.py`（`Property` / `PhaseStatus` / 行序与单位唯一来源）、`_state.py`（`State`）、`_datasets.py`（`Dataset` / `get_dataset` / `clear_dataset_cache`）、`_inversion.py`（反解缓存与算法）、`_model.py`（解码与标量/数组求值内核）；删除 `_contract.py`、`results.py`、`kernel.py`。
+- `properties(T, names=...)` 返回 `(len(names), *T.shape)` C 连续数组；`property(name, T)` 标量走纯 Python 快路径、数组返回同形状 ndarray；标量状态与标量属性查询不加载 numpy，`import egasp` 保持轻量。
+- 固定浓度求值把浓度维吸收到一维温度权重并按 `names` 缓存；数组路径分组堆叠权重矩阵，小数组使用余弦展开 Chebyshev 基，大数组使用原地递推。
+- T(h)/T(s) 反解仅在 egasp 内部加速：以现有 h(T)/s(T)/cp 曲面为唯一权威，惰性构建 49 个单调三次 Hermite 锚点，区间定位 + safeguarded Newton 精修；标量纯 Python、数组按需 numpy，单点数组复用标量核心；不修改 lab 数据包 `_egw_tp5.py` / `_egw_sr1.py`。
+- CLI JSON 保持 `schema_version=2` 不变；记录字段顺序为 `temperature, phase_status, mass, volume, valid_min, valid_max, freezing_point, boiling_point, rho, cp, k, mu, h, s`，`units` 同步覆盖有效域与物理相界温度字段；表格显示物理冰点/沸点与有效域边界。
+- 新增可重复基准与精度验收脚本 `tools/benchmark_api.py`（支持 `--old-src` 对照旧实现）以及全网格精度、反解精度与 Newton 残差回归测试。
+
+### 性能与精度
+- 固定环境（Windows、Python 3.15.2、numpy 2.5.5）实测：`Mixture` 构造约 4.8 µs；标量 5 物性约 3.8 µs；数组 5 物性 n=24 约 23.5 µs、n=496 约 36.6 µs；标量 `temperature(h)` 热启动约 3.5 µs；数组反解 n=24 约 35.8 µs；1 点数组反解约 4.6 µs（约为标量路径 1.30 倍）。
+- 精度验收：六物性全网格标量/数组与旧实现对照最大值域相对差 ≤1e-12；反解与旧实现最大温度误差 ≤1e-9 K（实测约 1.5e-13 K）；Newton 温度等效残差 ≤1e-11 K；全网格与有效域/异常语义回归通过。
+- 内嵌数据包与 egasp-property-lab 通过纯数据打包器生成，加载时校验版本、单位、参考态、浓度换算与六物性顺序契约；本版本仅重构 egasp 计算与公共契约，不重拟合、不修改 lab 数据包。
 
 ## v0.3.4（2026-12-20）
 

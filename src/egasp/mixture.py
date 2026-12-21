@@ -1,8 +1,8 @@
 """固定浓度物性句柄 ``Mixture``：egasp 的唯一公共 API。
 
 一个 ``Mixture`` 实例对应固定浓度与温度单位；构造时一次校验并缓存有效域、
-相界与内核，并绑定该浓度的预编译求值器。标量路径只依赖标准库；数组与批量
-路径按需加载 numpy。
+物理相界与数据集内核，并绑定该浓度的预编译求值器。标量路径只依赖标准库；
+数组与批量路径按需加载 numpy。
 """
 
 from __future__ import annotations
@@ -10,17 +10,18 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
-from egasp._contract import DOMAIN_TOL, KELVIN_OFFSET, PROPERTY_NAMES
-from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError, RuntimeDataError
-from egasp.kernel import check_concentration_bounds, get_kernel
-from egasp.results import State
+from egasp._datasets import check_concentration_bounds, get_dataset
+from egasp._inversion import InversionSolver
+from egasp._properties import DOMAIN_TOL, PROPERTY_NAMES, PhaseStatus
+from egasp._state import State
+from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 from egasp.validate import (
     FRACTION_EPS,
     check_finite,
     is_scalar_real,
     normalize_fraction_type,
     normalize_property_name,
-    normalize_temp_unit,
+    normalize_temperature_unit,
     require_scalar_real,
     temperature_offset,
     validate_concentration,
@@ -30,16 +31,12 @@ if TYPE_CHECKING:
     import numpy as np
 
 _NUMPY_HINT = "egasp 的数组/批量接口需要 numpy：请安装 egasp[array] 或 numpy"
-_NEWTON_TOL = 1e-11
-_NEWTON_MAX_ITER = 60
 
 
 def _require_numpy() -> Any:
-    try:
-        import numpy as np
-    except Exception as exc:  # pragma: no cover - 取决于运行环境
-        raise ImportError(_NUMPY_HINT) from exc
-    return np
+    from egasp._model import _require_numpy as require_numpy
+
+    return require_numpy()
 
 
 def _normalize_names(names: Any) -> tuple[str, ...]:
@@ -60,19 +57,19 @@ class Mixture:
 
     __slots__ = (
         "_bound",
-        "_domain_lo_c",
+        "_dataset_record",
         "_domain_hi_c",
-        "_kernel",
-        "_last_T_by_coord",
+        "_domain_lo_c",
+        "_freezing_point",
+        "_boiling_point",
+        "_inverter",
         "_mass",
         "_offset",
-        "_coord_bounds_cache",
         "dataset",
         "model_version",
-        "temp_unit",
+        "temperature_unit",
         "volume_fraction",
         "mass_fraction",
-        "phase_limits",
         "valid_range",
     )
 
@@ -82,20 +79,20 @@ class Mixture:
         *,
         fraction_type: str = "volume",
         dataset: str = "tp5",
-        temp_unit: str = "C",
+        temperature_unit: str = "C",
     ) -> None:
-        unit = normalize_temp_unit(temp_unit)
+        unit = normalize_temperature_unit(temperature_unit)
         ftype = normalize_fraction_type(fraction_type)
         value = validate_concentration(require_scalar_real(concentration, param="浓度"))
-        kernel = get_kernel(dataset)
+        dataset_record = get_dataset(dataset)
         if ftype == "volume":
             volume = float(value)
-            mass = float(kernel.volume_to_mass(volume))
-            bounds = kernel.volume_bounds
+            mass = float(dataset_record.volume_to_mass(volume))
+            bounds = dataset_record.volume_bounds
         else:
             mass = float(value)
-            volume = float(kernel.mass_to_volume(mass))
-            bounds = kernel.mass_bounds
+            volume = float(dataset_record.mass_to_volume(mass))
+            bounds = dataset_record.mass_bounds
         check_finite(mass, param="质量浓度")
         check_finite(volume, param="体积浓度")
         if volume < -FRACTION_EPS or volume > 1.0 + FRACTION_EPS:
@@ -106,46 +103,46 @@ class Mixture:
             param="体积分数" if ftype == "volume" else "质量分数",
         )
 
-        bound = kernel.bind(mass)
+        bound = dataset_record.bind(mass)
         lo_c, hi_c = bound.valid_lo_c, bound.valid_hi_c
         if not (math.isfinite(lo_c) and math.isfinite(hi_c) and lo_c <= hi_c):
             lo_b, hi_b = bounds
             raise PropertyOutOfRangeError(float(value), lo_b, hi_b, param="浓度")
-        phase_fr, phase_bo = kernel.model.phase_limits(mass)
+        phase_fr, phase_bo = dataset_record.model.phase_limits(mass)
         if not (math.isfinite(phase_fr) and math.isfinite(phase_bo)):
             lo_b, hi_b = bounds
             raise PropertyOutOfRangeError(float(value), lo_b, hi_b, param="浓度")
 
         offset = temperature_offset(unit)
-        self.dataset = kernel.dataset
-        self.model_version = kernel.model_version
-        self.temp_unit = unit
+        self.dataset = dataset_record.dataset
+        self.model_version = dataset_record.model_version
+        self.temperature_unit = unit
         self.volume_fraction = min(1.0, max(0.0, volume))
         self.mass_fraction = mass
-        self._kernel = kernel
+        self._dataset_record = dataset_record
         self._bound = bound
         self._offset = offset
         self._mass = mass
-        self._domain_lo_c, self._domain_hi_c = kernel.temperature_domain_c
+        self._domain_lo_c, self._domain_hi_c = dataset_record.temperature_domain_c
         self.valid_range = (lo_c + offset, hi_c + offset)
-        self.phase_limits = (float(phase_fr) + offset, float(phase_bo) + offset)
-        self._last_T_by_coord: dict[str, float] = {}
-        self._coord_bounds_cache: dict[str, tuple[float, float]] = {}
+        self._freezing_point = float(phase_fr) + offset
+        self._boiling_point = float(phase_bo) + offset
+        self._inverter = InversionSolver(bound, dataset_record.dataset)
 
     # -- 元数据与边界 -------------------------------------------------------
 
     @property
     def metadata(self) -> Any:
         """只读模型元数据（含覆盖、相界锚点、参考态与质量标记）。"""
-        return self._kernel.metadata
+        return self._dataset_record.metadata
 
     @property
     def reference_pressure_kpa(self) -> float | None:
         """相界曲面/模型参考压力（kPa）；模型不含压力维度。"""
-        return self._kernel.reference_pressure_kpa
+        return self._dataset_record.reference_pressure_kpa
 
     @property
-    def temperature_domain(self) -> tuple[float, float]:
+    def model_temperature_range(self) -> tuple[float, float]:
         """模型数据域的温度上下界（当前单位；不含相界与逐物性覆盖交集）。"""
         return (
             self._domain_lo_c + self._offset,
@@ -155,12 +152,12 @@ class Mixture:
     @property
     def freezing_point(self) -> float:
         """物理冰点（相界曲面插值，当前单位）。"""
-        return self.phase_limits[0]
+        return self._freezing_point
 
     @property
     def boiling_point(self) -> float:
         """物理沸点（相界曲面插值，当前单位）。"""
-        return self.phase_limits[1]
+        return self._boiling_point
 
     # -- 标量/数组温度准备 --------------------------------------------------
 
@@ -172,13 +169,13 @@ class Mixture:
             value = float(T)
         elif isinstance(T, bool):
             raise InvalidInputError(
-                f"温度必须是标量实数，得到 {T!r}；数组/批量查询请使用 Mixture.evaluate()/temperature()",
+                f"温度必须是标量实数，得到 {T!r}；数组/批量查询请使用 Mixture.properties()/temperature()",
                 value=T,
             )
         else:
             value = check_finite(require_scalar_real(T, param="温度"), param="温度")
         if not math.isfinite(value):
-            raise InvalidInputError(f"温度 必须是有限数值，得到 {value!r}", value=value)
+            raise InvalidInputError(f"温度必须是有限数值，得到 {value!r}", value=value)
         celsius = value - self._offset
         lo = self._bound.valid_lo_c
         hi = self._bound.valid_hi_c
@@ -216,11 +213,12 @@ class Mixture:
 
     # -- 权威物性接口 --------------------------------------------------------
 
-    def evaluate(self, T: Any, *, names: Any = None) -> np.ndarray:
+    def properties(self, T: Any, *, names: Any = None) -> np.ndarray:
         """按 ``PROPERTY_NAMES`` 行序（或指定 ``names`` 子集）一次求多物性。
 
         返回 C 连续 ndarray，形状 ``(len(names), *T.shape)``；标量 T 形状为
-        ``(len(names),)``。``names`` 默认六物性全算。
+        ``(len(names),)``。``names`` 默认六物性全算，顺序为
+        ``rho, cp, k, mu, h, s``。
         """
         prop_names = _normalize_names(names)
         np = _require_numpy()
@@ -240,14 +238,14 @@ class Mixture:
         rows = self._bound.eval_props_many(prop_names, flat)
         return rows.reshape((len(prop_names), *celsius.shape))
 
-    def prop(self, name: str, T: Any) -> float | np.ndarray:
+    def property(self, name: str, T: Any) -> float | np.ndarray:
         """单物性查询：标量走纯 Python 快路径，数组返回同形状 ndarray。"""
         prop_name = normalize_property_name(name)
         if type(T) is float:
             value = T
             celsius = value - self._offset
             if not math.isfinite(celsius):
-                raise InvalidInputError(f"温度 必须是有限数值，得到 {value!r}", value=value)
+                raise InvalidInputError(f"温度必须是有限数值，得到 {value!r}", value=value)
             lo = self._bound.valid_lo_c
             hi = self._bound.valid_hi_c
             if celsius < lo - DOMAIN_TOL or celsius > hi + DOMAIN_TOL:
@@ -260,31 +258,31 @@ class Mixture:
         if is_scalar_real(T):
             _, celsius = self._celsius_scalar(T)
             return self._bound.eval_prop_scalar(prop_name, celsius)
-        raw = _require_numpy().asarray(T)
+        np = _require_numpy()
+        raw = np.asarray(T)
         if raw.ndim == 0 and raw.dtype.kind in "iuf":
             _, celsius = self._celsius_scalar(float(raw))
             return self._bound.eval_prop_scalar(prop_name, celsius)
         celsius = self._celsius_array(T)
         if celsius.size == 0:
-            return _require_numpy().empty(celsius.shape, dtype=float)
-        np = _require_numpy()
+            return np.empty(celsius.shape, dtype=float)
         flat = np.ascontiguousarray(celsius, dtype=np.float64).reshape(-1)
         return self._bound.eval_prop_many(prop_name, flat).reshape(celsius.shape)
 
-    def phase(self, T: Any) -> str | np.ndarray:
+    def phase_status(self, T: Any) -> PhaseStatus | np.ndarray:
         """可用相态查询：``single_phase`` / ``phase_invalid`` / ``outside_domain``。
 
         判定统一按 ``valid_range``（模型域 ∩ 相界 ∩ 全部物性覆盖），与
-        ``prop``/``state`` 的可接受温区严格一致。
+        ``property`` / ``properties`` / ``state`` 的可接受温区严格一致。
         """
         if is_scalar_real(T):
             value = check_finite(require_scalar_real(T, param="温度"), param="温度")
             celsius = value - self._offset
             if celsius < self._domain_lo_c - DOMAIN_TOL or celsius > self._domain_hi_c + DOMAIN_TOL:
-                return "outside_domain"
+                return PhaseStatus.OUTSIDE_DOMAIN
             if self._bound.valid_lo_c - DOMAIN_TOL <= celsius <= self._bound.valid_hi_c + DOMAIN_TOL:
-                return "single_phase"
-            return "phase_invalid"
+                return PhaseStatus.SINGLE_PHASE
+            return PhaseStatus.PHASE_INVALID
         np = _require_numpy()
         raw = np.asarray(T)
         if raw.dtype.kind not in "iuf":
@@ -293,14 +291,18 @@ class Mixture:
         if arr.size and not bool(np.isfinite(arr).all()):
             raise InvalidInputError("温度必须是有限数值", value=T)
         if arr.ndim == 0:
-            return self.phase(float(arr))
+            return self.phase_status(float(arr))
         celsius = arr - self._offset if self._offset else arr
         outside = (celsius < self._domain_lo_c - DOMAIN_TOL) | (celsius > self._domain_hi_c + DOMAIN_TOL)
         single = (celsius >= self._bound.valid_lo_c - DOMAIN_TOL) & (celsius <= self._bound.valid_hi_c + DOMAIN_TOL)
-        return np.where(outside, "outside_domain", np.where(single, "single_phase", "phase_invalid"))
+        result = np.empty(celsius.shape, dtype=object)
+        result[:] = PhaseStatus.PHASE_INVALID
+        result[outside] = PhaseStatus.OUTSIDE_DOMAIN
+        result[single] = PhaseStatus.SINGLE_PHASE
+        return result
 
-    def in_range(self, T: Any) -> bool | np.ndarray:
-        """温度是否处于可用单相有效域（与 ``phase(T) == 'single_phase'`` 一致）。"""
+    def in_valid_range(self, T: Any) -> bool | np.ndarray:
+        """温度是否处于可用单相有效域（与 ``phase_status(T) == 'single_phase'`` 一致）。"""
         if is_scalar_real(T):
             value = check_finite(require_scalar_real(T, param="温度"), param="温度")
             celsius = value - self._offset
@@ -312,6 +314,8 @@ class Mixture:
         arr = raw.astype(np.float64, copy=False)
         if arr.size and not bool(np.isfinite(arr).all()):
             raise InvalidInputError("温度必须是有限数值", value=T)
+        if arr.ndim == 0:
+            return self.in_valid_range(float(arr))
         celsius = arr - self._offset if self._offset else arr
         return (celsius >= self._bound.valid_lo_c - DOMAIN_TOL) & (celsius <= self._bound.valid_hi_c + DOMAIN_TOL)
 
@@ -331,156 +335,31 @@ class Mixture:
         if T is not None:
             display_T, celsius = self._celsius_scalar(T)
         elif h is not None:
-            celsius = self._solve_scalar("h", h)
+            celsius = self._inverter.solve_scalar("h", h)
             display_T = celsius + self._offset
         else:
-            celsius = self._solve_scalar("s", s)
+            celsius = self._inverter.solve_scalar("s", s)
             display_T = celsius + self._offset
         rows = self._bound.eval_rows_scalar(celsius)
         return State(
             dataset=self.dataset,
             model_version=self.model_version,
-            temp_unit=self.temp_unit,
+            temperature_unit=self.temperature_unit,
             temperature=float(display_T),
             mass_fraction=self.mass_fraction,
             volume_fraction=self.volume_fraction,
-            freezing=self.valid_range[0],
-            boiling=self.valid_range[1],
-            phase="single_phase",
+            valid_min=self.valid_range[0],
+            valid_max=self.valid_range[1],
+            phase_status=PhaseStatus.SINGLE_PHASE,
             rho=float(rows[0]),
             cp=float(rows[1]),
-            h=float(rows[2]),
-            k=float(rows[3]),
-            mu=float(rows[4]),
+            k=float(rows[2]),
+            mu=float(rows[3]),
+            h=float(rows[4]),
             s=float(rows[5]),
         )
 
     # -- 统一坐标反解 --------------------------------------------------------
-
-    def _coord_bounds(self, coord: str) -> tuple[float, float]:
-        bounds = self._coord_bounds_cache.get(coord)
-        if bounds is None:
-            v_lo = float(self._bound.eval_prop_scalar(coord, self._bound.valid_lo_c))
-            v_hi = float(self._bound.eval_prop_scalar(coord, self._bound.valid_hi_c))
-            if not (math.isfinite(v_lo) and math.isfinite(v_hi) and v_lo < v_hi):
-                raise RuntimeDataError(f"{self.dataset} 的 {coord}(T) 在有效域内不是严格递增: {v_lo}, {v_hi}")
-            bounds = (v_lo, v_hi)
-            self._coord_bounds_cache[coord] = bounds
-        return bounds
-
-    def _coord_label_and_value(self, coord: str, value: Any) -> tuple[str, float]:
-        label = "比焓 h" if coord == "h" else "比熵 s"
-        number = check_finite(require_scalar_real(value, param=label), param=label)
-        return label, number
-
-    def _solve_scalar(self, coord: str, value: Any) -> float:
-        label, target = self._coord_label_and_value(coord, value)
-        v_lo, v_hi = self._coord_bounds(coord)
-        tol = 1e-9 * max(1.0, abs(v_lo), abs(v_hi))
-        if target < v_lo - tol or target > v_hi + tol:
-            raise PropertyOutOfRangeError(target, v_lo, v_hi, param=label)
-        if target <= v_lo:
-            return self._bound.valid_lo_c
-        if target >= v_hi:
-            return self._bound.valid_hi_c
-
-        lo = self._bound.valid_lo_c
-        hi = self._bound.valid_hi_c
-        last = self._last_T_by_coord.get(coord)
-        if last is not None and lo <= last <= hi:
-            t = last
-        else:
-            t = lo + (target - v_lo) / (v_hi - v_lo) * (hi - lo)
-        bracket_lo = lo
-        bracket_hi = hi
-        bound = self._bound
-        coord_props = ("h", "cp") if coord == "h" else ("s", "cp")
-        kelvin = KELVIN_OFFSET
-        for _ in range(_NEWTON_MAX_ITER):
-            coord_value, cp = bound.eval_props_scalar(coord_props, t)
-            residual = coord_value - target
-            deriv = cp if coord == "h" else cp / (t + kelvin)
-            if residual > 0.0:
-                bracket_hi = t
-            elif residual < 0.0:
-                bracket_lo = t
-            if deriv > 0.0 and math.isfinite(deriv):
-                candidate = t - residual / deriv
-            else:
-                candidate = 0.5 * (bracket_lo + bracket_hi)
-            if not (bracket_lo <= candidate <= bracket_hi):
-                candidate = 0.5 * (bracket_lo + bracket_hi)
-            delta = abs(candidate - t)
-            t = candidate
-            if delta <= _NEWTON_TOL or bracket_hi - bracket_lo <= _NEWTON_TOL:
-                break
-        else:
-            raise RuntimeDataError(f"{label} 反解在 {_NEWTON_MAX_ITER} 次迭代内未收敛")
-        self._last_T_by_coord[coord] = t
-        return t
-
-    def _solve_many(self, coord: str, values: Any) -> Any:
-        np = _require_numpy()
-        label = "比焓 h" if coord == "h" else "比熵 s"
-        raw = np.asarray(values)
-        if raw.dtype.kind not in "iuf":
-            raise InvalidInputError(f"{label} 必须是实数或实数数组，得到 {values!r}", value=values)
-        arr = raw.astype(np.float64, copy=False)
-        if arr.ndim == 0:
-            return self._solve_scalar(coord, float(arr)) + self._offset
-        if arr.size == 0:
-            return np.empty(arr.shape, dtype=np.float64)
-        if not bool(np.isfinite(arr).all()):
-            raise InvalidInputError(f"{label} 必须是有限数值", value=values)
-        v_lo, v_hi = self._coord_bounds(coord)
-        tol = 1e-9 * max(1.0, abs(v_lo), abs(v_hi))
-        low = float(arr.min())
-        high = float(arr.max())
-        if low < v_lo - tol or high > v_hi + tol:
-            outlier = low if low < v_lo - tol else high
-            raise PropertyOutOfRangeError(outlier, v_lo, v_hi, param=label)
-        shape = arr.shape
-        flat = arr.reshape(-1)
-        if low < v_lo or high > v_hi:
-            flat = np.clip(flat, v_lo, v_hi)
-        lo = self._bound.valid_lo_c
-        hi = self._bound.valid_hi_c
-        t_linear = lo + (flat - v_lo) / (v_hi - v_lo) * (hi - lo)
-        t_out = t_linear.copy()
-        active = (flat > v_lo) & (flat < v_hi)
-        if bool(active.any()):
-            targets = flat[active]
-            t_act = t_linear[active]
-            bracket_lo = np.full(t_act.shape, lo, dtype=np.float64)
-            bracket_hi = np.full(t_act.shape, hi, dtype=np.float64)
-            bound = self._bound
-            kelvin = KELVIN_OFFSET
-            coord_props = ("h", "cp") if coord == "h" else ("s", "cp")
-            for _ in range(_NEWTON_MAX_ITER):
-                rows = bound.eval_props_many(coord_props, t_act)
-                residual = rows[0] - targets
-                cp = rows[1]
-                deriv = cp if coord == "h" else cp / (t_act + kelvin)
-                pos = residual > 0.0
-                neg = residual < 0.0
-                bracket_hi = np.where(pos, t_act, bracket_hi)
-                bracket_lo = np.where(neg, t_act, bracket_lo)
-                with np.errstate(divide="ignore", invalid="ignore"):
-                    candidate = t_act - residual / deriv
-                midpoint = 0.5 * (bracket_lo + bracket_hi)
-                bad = (~np.isfinite(candidate)) | (deriv <= 0.0) | (candidate < bracket_lo) | (candidate > bracket_hi)
-                candidate = np.where(bad, midpoint, candidate)
-                delta = np.abs(candidate - t_act)
-                t_act = candidate
-                if float(np.max(delta)) <= _NEWTON_TOL:
-                    break
-            else:
-                raise RuntimeDataError(f"{label} 批量反解在 {_NEWTON_MAX_ITER} 次迭代内未收敛")
-            t_out[active] = t_act
-        result = t_out.reshape(shape)
-        if self._offset:
-            result = result + self._offset
-        return result
 
     def temperature(self, *, h: Any = None, s: Any = None) -> float | np.ndarray:
         """由比焓 ``h`` 或比熵 ``s`` 反解温度（不返回完整状态）；支持标量与数组。"""
@@ -488,17 +367,19 @@ class Mixture:
             raise InvalidInputError("temperature() 需要且只能指定 h 或 s 之一")
         if h is not None:
             if is_scalar_real(h):
-                return self._solve_scalar("h", h) + self._offset
-            return self._solve_many("h", h)
-        if is_scalar_real(s):
-            return self._solve_scalar("s", s) + self._offset
-        return self._solve_many("s", s)
+                return self._inverter.solve_scalar("h", h) + self._offset
+            result = self._inverter.solve_array("h", h)
+        else:
+            if is_scalar_real(s):
+                return self._inverter.solve_scalar("s", s) + self._offset
+            result = self._inverter.solve_array("s", s)
+        return result + self._offset if self._offset else result
 
     def __repr__(self) -> str:
         return (
             f"Mixture(volume_fraction={self.volume_fraction!r}, "
             f"mass_fraction={self.mass_fraction!r}, dataset={self.dataset!r}, "
-            f"temp_unit={self.temp_unit!r})"
+            f"temperature_unit={self.temperature_unit!r})"
         )
 
 

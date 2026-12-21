@@ -49,7 +49,7 @@ def test_modified_module_is_rejected(tmp_path) -> None:
 
 def test_missing_module_is_rejected(tmp_path) -> None:
     payload, bundled = _payload_with_source(tmp_path)
-    (bundled / "kernel.py").unlink()
+    (bundled / "_state.py").unlink()
     with pytest.raises(ValueError, match="缺失"):
         candidate.validate_bridge_payload(payload)
 

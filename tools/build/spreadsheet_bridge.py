@@ -18,8 +18,10 @@ from cffi import FFI
 from packaging.markers import Marker
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from shared.config import __version__  # noqa: E402
+from shared.golden import GOLDEN_PROBE_VALUES, GOLDEN_VALUES  # noqa: E402
 from shared.payload import PACKAGE_IGNORE_PATTERNS  # noqa: E402
 from shared.python_runtime import (  # noqa: E402
     PYTHON_DLL,
@@ -31,6 +33,8 @@ from shared.python_runtime import (  # noqa: E402
     PYTHON_ZIP,
 )
 from shared.utils import ok, step  # noqa: E402
+
+from egasp._abi_contract import render_c_header  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 # 表格桥接只做标量数值查询，不需要 rich 的可选高亮/ Markdown 依赖；
@@ -143,20 +147,20 @@ int32_t egasp_query(int32_t prop, int32_t basis, double fraction, double tempera
 """
 INIT = """
 from _egasp_bridge import ffi
-from egasp.spreadsheet_bridge import ABI_VERSION, INTERNAL_ERROR, INVALID_ARGUMENT, SUCCESS, evaluate_property
+from egasp.spreadsheet_bridge import ABI_VERSION_CODE, INTERNAL_ERROR, INVALID_ARGUMENT, SUCCESS, evaluate_property
 
 @ffi.def_extern()
 def egasp_abi_version():
-    return ABI_VERSION
+    return int(ABI_VERSION_CODE)
 
-@ffi.def_extern(error=INTERNAL_ERROR)
+@ffi.def_extern(error=int(INTERNAL_ERROR))
 def egasp_query(prop, basis, fraction, temperature, unit, out_value):
     if out_value == ffi.NULL:
-        return INVALID_ARGUMENT
+        return int(INVALID_ARGUMENT)
     status, value = evaluate_property(prop, basis, fraction, temperature, unit)
     if status == SUCCESS:
         out_value[0] = value
-    return status
+    return int(status)
 """
 
 
@@ -338,15 +342,7 @@ def build_cli(compiler: str, output: Path) -> None:
         raise RuntimeError("egasp.exe 自检未通过：版本号与源码版本不一致")
     payload = json.loads(result)
     record = (payload.get("results") or [{}])[0]
-    expected_values = {
-        "rho": 1064.7333959645473,
-        "cp": 3368.830673953861,
-        "k": 0.3846166045226447,
-        "mu": 0.003454459223723811,
-        "h": -187512.95765073202,
-        "s": -289.31945874135585,
-    }
-    for name, target in expected_values.items():
+    for name, target in GOLDEN_VALUES.items():
         actual = record.get(name)
         if not isinstance(actual, (int, float)) or abs(actual - target) > max(1e-6, abs(target) * 1e-6):
             raise RuntimeError(f"egasp.exe 自检未通过：{name} 预期 {target}，实际 {actual}")
@@ -430,11 +426,13 @@ def main() -> None:
 
     step("编译探针并运行桥接 DLL 自检…")
     probe = output / "build/egasp_probe.exe"
+    (probe.parent / "egasp_abi_contract.h").write_text(render_c_header(GOLDEN_PROBE_VALUES), encoding="ascii")
     subprocess.run(
         [
             compiler,
             "/nologo",
             "/W4",
+            f"/I{probe.parent}",
             f'/DEGASP_PYTHON_DLL=L"{PYTHON_DLL}"',
             f"/Fe:{probe}",
             str(Path(__file__).with_name("spreadsheet_probe.c")),

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from egasp import PROPERTY_NAMES, Mixture
-from egasp.kernel import get_kernel
+from egasp._datasets import get_dataset
 
 CASES = {
     "tp5": [0.0, 0.3, 0.5, 0.9, 1.0],
@@ -17,14 +17,14 @@ CASES = {
 
 
 @pytest.mark.parametrize("dataset", ["tp5", "sr1"])
-def test_kernel_exposes_validated_model_contract(dataset: str) -> None:
-    kernel = get_kernel(dataset)
-    assert kernel.metadata["dataset"]["id"] == f"egw.{dataset}"
-    assert kernel.model_version == kernel.metadata["version"]
-    assert kernel.units["rho"] == "kg/m3"
-    assert kernel.reference_pressure_kpa == pytest.approx(101.325, abs=1e-9)
+def test_dataset_exposes_validated_model_contract(dataset: str) -> None:
+    record = get_dataset(dataset)
+    assert record.metadata["dataset"]["id"] == f"egw.{dataset}"
+    assert record.model_version == record.metadata["version"]
+    assert record.units["rho"] == "kg/m3"
+    assert record.reference_pressure_kpa == pytest.approx(101.325, abs=1e-9)
     mix = Mixture(0.5, dataset=dataset)
-    assert kernel.model.valid_range(mix.mass_fraction) == pytest.approx(mix.valid_range, abs=1e-12)
+    assert record.model.valid_range(mix.mass_fraction) == pytest.approx(mix.valid_range, abs=1e-12)
 
 
 @pytest.mark.parametrize(
@@ -36,11 +36,11 @@ def test_dh_dt_and_ds_dt_match_cp_definition(dataset: str, w: float) -> None:
     lo, hi = mix.valid_range
     temps = np.linspace(lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo), 12)
     eps = 1e-3
-    h_hi = mix.prop("h", temps + eps)
-    h_lo = mix.prop("h", temps - eps)
-    s_hi = mix.prop("s", temps + eps)
-    s_lo = mix.prop("s", temps - eps)
-    cp = mix.prop("cp", temps)
+    h_hi = mix.property("h", temps + eps)
+    h_lo = mix.property("h", temps - eps)
+    s_hi = mix.property("s", temps + eps)
+    s_lo = mix.property("s", temps - eps)
+    cp = mix.property("cp", temps)
     dh_dt = (h_hi - h_lo) / (2.0 * eps)
     ds_dt = (s_hi - s_lo) / (2.0 * eps)
     assert np.allclose(dh_dt, cp, rtol=3e-4, atol=1e-4)
@@ -53,7 +53,7 @@ def test_scalar_and_array_paths_are_identical(dataset: str, coord: str) -> None:
     mix = Mixture(0.5, dataset=dataset)
     lo, hi = mix.valid_range
     temps = np.linspace(lo + 0.1, hi - 0.1, 9)
-    values = mix.prop(coord, temps)
+    values = mix.property(coord, temps)
     solved = mix.temperature(**{coord: values})
     assert np.max(np.abs(solved - temps)) <= 1e-9
     for index in (0, 4, 8):

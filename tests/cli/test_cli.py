@@ -15,6 +15,8 @@ from rich.console import Console
 import egasp.__main__ as cli
 from egasp import InvalidInputError, Mixture, PropertyOutOfRangeError
 from egasp.__main__ import build_parser, main
+from egasp._abi_contract import PROPERTY_BY_CODE
+from egasp._properties import PROPERTY_NAMES
 
 # ---------------------------------------------------------------------------
 # 参数解析
@@ -69,6 +71,17 @@ def test_cli_single_table_keeps_property_precision(capsys: pytest.CaptureFixture
     assert "0.5273" in out
 
 
+def test_cli_property_labels_and_formats_come_from_contract() -> None:
+    assert not hasattr(cli, "_CLI_PROPERTY_LABELS")
+    assert not hasattr(cli, "_CLI_PROPERTY_FORMATS")
+    assert dict(cli._MULTI_COLS) == {prop: PROPERTY_BY_CODE[prop].cli_format for prop in PROPERTY_NAMES}
+    for prop in PROPERTY_NAMES:
+        spec = PROPERTY_BY_CODE[prop]
+        assert cli._DISPLAY[prop][0] == spec.zh
+        assert cli._SINGLE_FORMATS[prop] == spec.cli_format
+        assert spec.cli_format
+
+
 def test_cli_single_table_note_clarifies_nonzero_reference(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["25"]) == 0
     out = capsys.readouterr().out.replace("\n", "").replace(" ", "")
@@ -92,15 +105,8 @@ def test_cli_multi_temp_table_not_truncated_at_80_columns(
     assert "…" not in out
     mix = Mixture(0.5, fraction_type="volume")
     for temp in (10.0, 20.0, 25.0):
-        values = mix.evaluate(temp)
-        result = {
-            "rho": values[0],
-            "cp": values[1],
-            "h": values[2],
-            "k": values[3],
-            "mu": values[4],
-            "s": values[5],
-        }
+        values = mix.properties(temp)
+        result = {prop: value for (prop, _spec), value in zip(cli._MULTI_COLS, values, strict=True)}
         for prop, spec in cli._MULTI_COLS:
             assert f"{result[prop]:{spec}}" in out, (temp, prop)
 
@@ -203,20 +209,20 @@ def test_cli_json_usage_error_is_structured(capsys: pytest.CaptureFixture[str]) 
 
 
 def test_props_c_kelvin_consistency() -> None:
-    c = Mixture(0.5, temp_unit="C").state(T=25.0)
-    k = Mixture(0.5, temp_unit="K").state(T=298.15)
+    c = Mixture(0.5, temperature_unit="C").state(T=25.0)
+    k = Mixture(0.5, temperature_unit="K").state(T=298.15)
     # 密度/比热容等物性不随单位变化
     assert abs(c.rho - k.rho) < 1e-9
     assert abs(c.cp - k.cp) < 1e-9
-    # 冰点/沸点在 K 模式下应相差 273.15
-    assert abs((k.freezing - c.freezing) - 273.15) < 1e-9
-    assert abs((k.boiling - c.boiling) - 273.15) < 1e-9
+    # 有效域上下界在 K 模式下应相差 273.15
+    assert abs((k.valid_min - c.valid_min) - 273.15) < 1e-9
+    assert abs((k.valid_max - c.valid_max) - 273.15) < 1e-9
 
 
 def test_props_out_of_range_raises() -> None:
     mix = Mixture(0.5)
     with pytest.raises(PropertyOutOfRangeError):
-        mix.prop("rho", 200.0)
+        mix.property("rho", 200.0)
     with pytest.raises(PropertyOutOfRangeError):
         Mixture(1.02, fraction_type="volume")
 
@@ -224,7 +230,7 @@ def test_props_out_of_range_raises() -> None:
 def test_props_invalid_type_raises() -> None:
     mix = Mixture(0.5)
     with pytest.raises(InvalidInputError):
-        mix.prop("foo", 25.0)
+        mix.property("foo", 25.0)
 
 
 # ---------------------------------------------------------------------------

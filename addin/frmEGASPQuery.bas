@@ -4,7 +4,6 @@ Option Explicit
 ' The source is deliberately pure ASCII: every localized caption is built
 ' with ChrW$ at run time, so CP936 and CP1252 hosts show the same text.
 
-Private Const PROP_COUNT As Long = 10
 Private Const GROUP_ALL As String = "#all"
 Private Const GROUP_THERMAL As String = "#thermal"
 Private Const GROUP_PHASE As String = "#phase"
@@ -20,7 +19,6 @@ Private mHomeSheet As Worksheet
 Private mCodes(0 To 9) As String
 Private mZh(0 To 9) As String
 Private mEn(0 To 9) As String
-Private mUnits(0 To 9) As String
 Private mGroupKeys() As String
 Private mCustomNames() As String
 Private mCustomCodes() As String
@@ -114,16 +112,6 @@ Private Function Zh(ByVal key As String) As String
     Select Case key
         Case "unit_system"
             Zh = W(&H5355) & W(&H4F4D) & W(&H5236)
-        Case "sys_si"
-            Zh = "SI (" & W(&HB0) & "C)"
-        Case "sys_sik"
-            Zh = "SI (K)"
-        Case "sys_starccm"
-            Zh = "STAR-CCM+ (" & W(&H9ED8) & W(&H8BA4) & ")"
-        Case "sys_eng"
-            Zh = W(&H5DE5) & W(&H7A0B) & W(&H5E38) & W(&H7528) & " (kJ, mPa" & W(&HB7) & "s)"
-        Case "sys_ip"
-            Zh = W(&H82F1) & W(&H5236) & " (IP)"
         Case "title"
             Zh = "EGASP " & W(&H7269) & W(&H6027) & W(&H67E5) & W(&H8BE2)
         Case "solution"
@@ -260,37 +248,12 @@ Private Function Zh(ByVal key As String) As String
             Zh = W(&H6570) & W(&H503C) & W(&H5DF2) & W(&H63D2) & W(&H5165) & W(&H3002)
         Case "pick_prompt"
             Zh = W(&H8BF7) & W(&H9009) & W(&H62E9) & W(&H5355) & W(&H5143) & W(&H683C) & W(&H6216) & W(&H533A) & W(&H57DF)
-        Case "rho"
-            Zh = W(&H5BC6) & W(&H5EA6)
-        Case "cp"
-            Zh = W(&H6BD4) & W(&H70ED) & W(&H5BB9)
-        Case "h"
-            Zh = W(&H6BD4) & W(&H7113)
-        Case "k"
-            Zh = W(&H5BFC) & W(&H70ED) & W(&H7CFB) & W(&H6570)
-        Case "mu"
-            Zh = W(&H52A8) & W(&H529B) & W(&H7C98) & W(&H5EA6)
-        Case "tf"
-            Zh = W(&H51B0) & W(&H70B9)
-        Case "tb"
-            Zh = W(&H6CB8) & W(&H70B9)
-        Case "mf"
-            Zh = W(&H8D28) & W(&H91CF) & W(&H5206) & W(&H6570)
-        Case "vf"
-            Zh = W(&H4F53) & W(&H79EF) & W(&H5206) & W(&H6570)
-        Case "s"
-            Zh = W(&H71B5) & W(&H503C)
     End Select
 End Function
 
 Private Function En(ByVal key As String) As String
     Select Case key
         Case "unit_system": En = "Units"
-        Case "sys_si": En = "SI (" & W(&HB0) & "C)"
-        Case "sys_sik": En = "SI (K)"
-        Case "sys_starccm": En = "STAR-CCM+ (Default)"
-        Case "sys_eng": En = "Engineering (kJ, mPa" & W(&HB7) & "s)"
-        Case "sys_ip": En = "Imperial (IP)"
         Case "title": En = "EGASP Property Query"
         Case "solution": En = "Ethylene glycol solution"
         Case "group_card": En = "Properties & groups"
@@ -359,31 +322,19 @@ Private Function En(ByVal key As String) As String
         Case "inserted": En = "Inserted."
         Case "value_inserted": En = "Value inserted."
         Case "pick_prompt": En = "Select a cell or range"
-        Case "rho": En = "Density"
-        Case "cp": En = "Specific heat"
-        Case "h": En = "Enthalpy"
-        Case "k": En = "Thermal cond."
-        Case "mu": En = "Viscosity"
-        Case "tf": En = "Freezing point"
-        Case "tb": En = "Boiling point"
-        Case "mf": En = "Mass fraction"
-        Case "vf": En = "Volume fraction"
-        Case "s": En = "Entropy"
     End Select
 End Function
 
 Private Sub InitProperties()
-    ' 2 columns x 5 rows: each row pairs semantically related properties.
-    mCodes(0) = "rho": mZh(0) = Zh("rho"): mEn(0) = En("rho"): mUnits(0) = "kg/m" & W(&HB3)
-    mCodes(1) = "cp": mZh(1) = Zh("cp"): mEn(1) = En("cp"): mUnits(1) = "J/(kg" & W(&HB7) & "K)"
-    mCodes(2) = "k": mZh(2) = Zh("k"): mEn(2) = En("k"): mUnits(2) = "W/(m" & W(&HB7) & "K)"
-    mCodes(3) = "mu": mZh(3) = Zh("mu"): mEn(3) = En("mu"): mUnits(3) = "Pa" & W(&HB7) & "s"
-    mCodes(4) = "h": mZh(4) = Zh("h"): mEn(4) = En("h"): mUnits(4) = "J/kg"
-    mCodes(5) = "s": mZh(5) = Zh("s"): mEn(5) = En("s"): mUnits(5) = "J/(kg" & W(&HB7) & "K)"
-    mCodes(6) = "tf": mZh(6) = Zh("tf"): mEn(6) = En("tf"): mUnits(6) = W(&HB0) & "C / K"
-    mCodes(7) = "tb": mZh(7) = Zh("tb"): mEn(7) = En("tb"): mUnits(7) = W(&HB0) & "C / K"
-    mCodes(8) = "vf": mZh(8) = Zh("vf"): mEn(8) = En("vf"): mUnits(8) = "-"
-    mCodes(9) = "mf": mZh(9) = Zh("mf"): mEn(9) = En("mf"): mUnits(9) = "-"
+    ' Property codes, names, units and ids all come from EGASP_Contract.
+    Dim index As Long
+    Dim code As String
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
+        code = EGASP_PropertyCode(index)
+        mCodes(index) = code
+        mZh(index) = EGASP_PropertyNameZh(code)
+        mEn(index) = EGASP_PropertyNameEn(code)
+    Next index
 End Sub
 
 Private Function PropName(ByVal index As Long) As String
@@ -400,7 +351,7 @@ End Function
 
 Private Function PropCodeLabel(ByVal index As Long) As String
     Dim unitText As String
-    If mCodes(index) = "mf" Or mCodes(index) = "vf" Then
+    If EGASP_PropertyKind(mCodes(index)) = "fraction" Then
         unitText = L("dimensionless")
     Else
         unitText = DisplayUnit(mCodes(index))
@@ -410,7 +361,7 @@ End Function
 
 Private Sub BindControlRefs()
     Dim index As Long
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         Set mPropCards(index) = fraGroup.Controls("lblPropCard" & CStr(index))
         Set mPropChecks(index) = fraGroup.Controls("chkProp" & CStr(index))
         Set mPropNames(index) = fraGroup.Controls("lblPropName" & CStr(index))
@@ -442,7 +393,7 @@ End Function
 Private Function CodeIndexOf(ByVal code As String) As Long
     Dim index As Long
     CodeIndexOf = -1
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         If mCodes(index) = LCase$(Trim$(code)) Then
             CodeIndexOf = index
             Exit Function
@@ -462,7 +413,7 @@ End Function
 Private Function SelectedCount() As Long
     Dim index As Long
     Dim count As Long
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         If IsSelected(index) Then count = count + 1
     Next index
     SelectedCount = count
@@ -471,7 +422,7 @@ End Function
 Private Function FirstSelectedIndex() As Long
     Dim index As Long
     FirstSelectedIndex = -1
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         If IsSelected(index) Then
             FirstSelectedIndex = index
             Exit Function
@@ -482,7 +433,7 @@ End Function
 Private Function SelectedCodesString() As String
     Dim index As Long
     Dim output As String
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         If IsSelected(index) Then
             If output <> "" Then output = output & ","
             output = output & mCodes(index)
@@ -511,73 +462,48 @@ Private Function CurrentUnit() As String
 End Function
 
 Private Function UnitSystemCode(ByVal text As String) As String
-    Select Case UCase$(Trim$(text))
-        Case "SI_K": UnitSystemCode = "SI_K"
-        Case "STARCCM": UnitSystemCode = "STARCCM"
-        Case "ENG": UnitSystemCode = "ENG"
-        Case "IP": UnitSystemCode = "IP"
-        Case Else: UnitSystemCode = "SI"
-    End Select
+    UnitSystemCode = EGASP_UnitSystemCode(text)
 End Function
 
 Private Function UnitSystemFromIndex(ByVal index As Long) As String
-    Select Case index
-        Case 1: UnitSystemFromIndex = "SI_K"
-        Case 2: UnitSystemFromIndex = "STARCCM"
-        Case 3: UnitSystemFromIndex = "ENG"
-        Case 4: UnitSystemFromIndex = "IP"
-        Case Else: UnitSystemFromIndex = "SI"
-    End Select
+    UnitSystemFromIndex = EGASP_UnitSystemCodeByIndex(index)
 End Function
 
 Private Function UnitSystemIndex() As Long
-    Select Case UnitSystemCode(mUnitSystem)
-        Case "SI_K": UnitSystemIndex = 1
-        Case "STARCCM": UnitSystemIndex = 2
-        Case "ENG": UnitSystemIndex = 3
-        Case "IP": UnitSystemIndex = 4
-        Case Else: UnitSystemIndex = 0
-    End Select
+    UnitSystemIndex = EGASP_UnitSystemIndex(mUnitSystem)
 End Function
 
 Private Function UnitSystemLabel(ByVal index As Long) As String
-    Select Case index
-        Case 1: UnitSystemLabel = L("sys_sik")
-        Case 2: UnitSystemLabel = L("sys_starccm")
-        Case 3: UnitSystemLabel = L("sys_eng")
-        Case 4: UnitSystemLabel = L("sys_ip")
-        Case Else: UnitSystemLabel = L("sys_si")
-    End Select
+    Dim code As String
+    code = EGASP_UnitSystemCodeByIndex(index)
+    If mChinese Then
+        UnitSystemLabel = EGASP_UnitSystemNameZh(code)
+    Else
+        UnitSystemLabel = EGASP_UnitSystemNameEn(code)
+    End If
 End Function
 
 Private Sub RebuildUnitSystemCombo()
-    Dim index As Long
+    Dim selectedIndex As Long
+    Dim itemIndex As Long
     Dim wasLoading As Boolean
     wasLoading = mLoading
     mLoading = True
-    index = UnitSystemIndex()
+    selectedIndex = UnitSystemIndex()
     cboUnitSys.Clear
-    cboUnitSys.AddItem UnitSystemLabel(0)
-    cboUnitSys.AddItem UnitSystemLabel(1)
-    cboUnitSys.AddItem UnitSystemLabel(2)
-    cboUnitSys.AddItem UnitSystemLabel(3)
-    cboUnitSys.AddItem UnitSystemLabel(4)
-    cboUnitSys.ListIndex = index
+    For itemIndex = 0 To EGASP_UNIT_SYSTEM_COUNT - 1
+        cboUnitSys.AddItem UnitSystemLabel(itemIndex)
+    Next itemIndex
+    cboUnitSys.ListIndex = selectedIndex
     mLoading = wasLoading
 End Sub
 
 Private Function UnitSystemTempUnit() As String
-    Select Case UnitSystemCode(mUnitSystem)
-        Case "SI_K", "STARCCM": UnitSystemTempUnit = "K"
-        Case "IP": UnitSystemTempUnit = "F"
-        Case Else: UnitSystemTempUnit = "C"
-    End Select
+    UnitSystemTempUnit = EGASP_UnitSystemTemp(mUnitSystem)
 End Function
 
 Private Function UnitSystemTempFixed() As Boolean
-    Select Case UnitSystemCode(mUnitSystem)
-        Case "SI_K", "STARCCM", "IP": UnitSystemTempFixed = True
-    End Select
+    UnitSystemTempFixed = EGASP_UnitSystemTempFixed(mUnitSystem)
 End Function
 
 Private Function TempFromCelsius(ByVal value As Double, ByVal unit As String) As Double
@@ -636,95 +562,15 @@ End Sub
 
 
 Private Function DisplayUnit(ByVal code As String) As String
-    Select Case LCase$(code)
-        Case "mf", "vf": DisplayUnit = "-"
-        Case "tf", "tb"
-            Select Case CurrentUnit()
-                Case "K": DisplayUnit = "K"
-                Case "F": DisplayUnit = W(&HB0) & "F"
-                Case Else: DisplayUnit = W(&HB0) & "C"
-            End Select
-        Case Else
-            Select Case UnitSystemCode(mUnitSystem)
-                Case "ENG"
-                    Select Case LCase$(code)
-                        Case "cp": DisplayUnit = "kJ/(kg" & W(&HB7) & "K)"
-                        Case "h": DisplayUnit = "kJ/kg"
-                        Case "s": DisplayUnit = "kJ/(kg" & W(&HB7) & "K)"
-                        Case "mu": DisplayUnit = "mPa" & W(&HB7) & "s"
-                        Case "rho": DisplayUnit = "kg/m" & W(&HB3)
-                        Case "k": DisplayUnit = "W/(m" & W(&HB7) & "K)"
-                    End Select
-                Case "IP"
-                    Select Case LCase$(code)
-                        Case "rho": DisplayUnit = "lb/ft" & W(&HB3)
-                        Case "cp": DisplayUnit = "BTU/(lb" & W(&HB7) & W(&HB0) & "F)"
-                        Case "s": DisplayUnit = "BTU/(lb" & W(&HB7) & W(&HB0) & "F)"
-                        Case "h": DisplayUnit = "BTU/lb"
-                        Case "k": DisplayUnit = "BTU/(h" & W(&HB7) & "ft" & W(&HB7) & W(&HB0) & "F)"
-                        Case "mu": DisplayUnit = "cP"
-                    End Select
-                Case Else
-                    Select Case LCase$(code)
-                        Case "rho": DisplayUnit = "kg/m" & W(&HB3)
-                        Case "cp": DisplayUnit = "J/(kg" & W(&HB7) & "K)"
-                        Case "h": DisplayUnit = "J/kg"
-                        Case "s": DisplayUnit = "J/(kg" & W(&HB7) & "K)"
-                        Case "k": DisplayUnit = "W/(m" & W(&HB7) & "K)"
-                        Case "mu": DisplayUnit = "Pa" & W(&HB7) & "s"
-                    End Select
-            End Select
-    End Select
+    DisplayUnit = EGASP_DisplayUnit(code, UnitSystemCode(mUnitSystem), CurrentUnit())
 End Function
 
 Private Function DigitsFor(ByVal code As String) As Long
-    Select Case LCase$(code)
-        Case "rho": DigitsFor = 2
-        Case "cp"
-            Select Case UnitSystemCode(mUnitSystem)
-                Case "ENG": DigitsFor = 3
-                Case "IP": DigitsFor = 4
-                Case Else: DigitsFor = 1
-            End Select
-        Case "h", "s"
-            Select Case UnitSystemCode(mUnitSystem)
-                Case "ENG": DigitsFor = 3
-                Case "IP": DigitsFor = 2
-                Case Else: DigitsFor = 0
-            End Select
-        Case "k": DigitsFor = 4
-        Case "mu"
-            Select Case UnitSystemCode(mUnitSystem)
-                Case "ENG", "IP": DigitsFor = 3
-                Case Else: DigitsFor = 6
-            End Select
-        Case "tf", "tb": DigitsFor = 2
-        Case Else: DigitsFor = 4
-    End Select
+    DigitsFor = EGASP_DisplayDigits(code, UnitSystemCode(mUnitSystem))
 End Function
 
 Private Function ConvertResultFromSI(ByVal code As String, ByVal value As Double) As Double
-    Select Case UnitSystemCode(mUnitSystem)
-        Case "ENG"
-            Select Case LCase$(code)
-                Case "cp", "h", "s": ConvertResultFromSI = value / 1000
-                Case "mu": ConvertResultFromSI = value * 1000
-                Case Else: ConvertResultFromSI = value
-            End Select
-        Case "IP"
-            Select Case LCase$(code)
-                Case "rho": ConvertResultFromSI = value * 0.0624279606
-                Case "cp": ConvertResultFromSI = value / 4186.8
-                Case "s": ConvertResultFromSI = value / 4186.8
-                Case "h": ConvertResultFromSI = value / 2326
-                Case "k": ConvertResultFromSI = value * 0.5777893165
-                Case "mu": ConvertResultFromSI = value * 1000
-                Case "tf", "tb": ConvertResultFromSI = value * 9 / 5 + 32
-                Case Else: ConvertResultFromSI = value
-            End Select
-        Case Else
-            ConvertResultFromSI = value
-    End Select
+    ConvertResultFromSI = EGASP_ConvertFromSI(code, UnitSystemCode(mUnitSystem), value)
 End Function
 
 Private Function CurrentBasis() As String
@@ -736,26 +582,16 @@ Private Function CurrentBasis() As String
 End Function
 
 Private Function NeedsTemperature(ByVal code As String) As Boolean
-    Select Case code
-        Case "tf", "tb", "mf", "vf"
-            NeedsTemperature = False
-        Case Else
-            NeedsTemperature = True
-    End Select
+    NeedsTemperature = EGASP_NeedsTemperature(code)
 End Function
 
 Private Function NeedsUnit(ByVal code As String) As Boolean
-    Select Case code
-        Case "mf", "vf"
-            NeedsUnit = False
-        Case Else
-            NeedsUnit = True
-    End Select
+    NeedsUnit = EGASP_NeedsUnit(code)
 End Function
 
 Private Function SelectionNeedsTemperature() As Boolean
     Dim index As Long
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         If IsSelected(index) Then
             If NeedsTemperature(mCodes(index)) Then
                 SelectionNeedsTemperature = True
@@ -767,7 +603,7 @@ End Function
 
 Private Function SelectionNeedsUnit() As Boolean
     Dim index As Long
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         If IsSelected(index) Then
             If NeedsUnit(mCodes(index)) Then
                 SelectionNeedsUnit = True
@@ -789,7 +625,7 @@ Private Sub ApplyLanguage()
     btnDeleteGroupText.Caption = L("delete_group")
     btnSelectAllText.Caption = L("select_all")
     btnResetText.Caption = L("reset")
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         PropCheckBox(index).Caption = ""
         PropNameLabel(index).Caption = PropName(index)
         PropCodeLabelControl(index).Caption = PropCodeLabel(index)
@@ -856,7 +692,7 @@ Private Sub RebuildBasisCombo()
     cboBasis.Clear
     cboBasis.AddItem L("basis_vf")
     cboBasis.AddItem L("basis_mf")
-    If token = "mf" Then
+    If token = EGASP_BASIS_CODE_MF Then
         cboBasis.ListIndex = 1
     Else
         cboBasis.ListIndex = 0
@@ -944,7 +780,7 @@ Private Sub UpdatePropertyCards()
     Dim selected As Long
     Dim card As Object
     Dim nameLabel As Object
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         If IsSelected(index) Then selected = 1 Else selected = 0
         If mCardState(index) <> selected Then
             On Error Resume Next
@@ -1031,7 +867,7 @@ Private Sub ApplyTheme()
     lblResultValue.TextAlign = 1
     lblResultValue.ForeColor = RGB(11, 59, 66)
     lblResultUnit.TextAlign = 1
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         PropCard(index).BackStyle = 1
         PropCard(index).ZOrder 1
     Next index
@@ -1254,7 +1090,7 @@ Private Function ComputePreviewFor(ByVal code As String, ByRef state As String) 
     result = EGASP(code, basis, concValue, tempValue, tempUnit)
     If IsError(result) Then
         ComputePreviewFor = result
-    ElseIf (code = "tf" Or code = "tb") And CurrentUnit() = "F" And UnitSystemCode(mUnitSystem) <> "IP" Then
+    ElseIf EGASP_PropertyKind(code) = "phase" And CurrentUnit() = "F" And UnitSystemCode(mUnitSystem) <> "IP" Then
         ComputePreviewFor = TempFromCelsius(CDbl(result), "F")
     Else
         ComputePreviewFor = ConvertResultFromSI(code, CDbl(result))
@@ -1368,7 +1204,7 @@ Private Sub RefreshBatchPreview()
     itemCount = SelectedCount()
     ReDim lines(0 To itemCount - 1)
     lineCount = 0
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         If IsSelected(index) Then
             code = mCodes(index)
             formula = BuildFormulaFor(code)
@@ -1403,7 +1239,7 @@ End Sub
 
 Private Sub SetAllSelected(ByVal value As Boolean)
     Dim index As Long
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         PropCheckBox(index).Value = value
     Next index
 End Sub
@@ -1421,7 +1257,7 @@ Private Sub SetSelectionCodes(ByVal codes As String)
         If token <> "" Then
             If IsNumeric(token) Then
                 propertyIndex = CLng(token)
-                If propertyIndex >= 0 And propertyIndex <= PROP_COUNT - 1 Then
+                If propertyIndex >= 0 And propertyIndex <= EGASP_PROPERTY_COUNT - 1 Then
                     PropCheckBox(propertyIndex).Value = True
                 End If
             Else
@@ -1436,15 +1272,15 @@ Private Function MatchSelectionKey() As String
     Dim codes As String
     Dim index As Long
     codes = SelectedCodesString()
-    If codes = "rho,cp,k,mu,h,s,tf,tb,vf,mf" Then
+    If codes = EGASP_GroupCodes(GROUP_ALL) Then
         MatchSelectionKey = GROUP_ALL
         Exit Function
     End If
-    If codes = "rho,cp,k,mu,h,s" Then
+    If codes = EGASP_GroupCodes(GROUP_THERMAL) Then
         MatchSelectionKey = GROUP_THERMAL
         Exit Function
     End If
-    If codes = "tf,tb,vf,mf" Then
+    If codes = EGASP_GroupCodes(GROUP_PHASE) Then
         MatchSelectionKey = GROUP_PHASE
         Exit Function
     End If
@@ -1535,9 +1371,9 @@ Private Sub ApplyGroup(ByVal key As String)
         Case GROUP_ALL
             SetAllSelected True
         Case GROUP_THERMAL
-            SetSelectionCodes "rho,cp,k,mu,h,s"
+            SetSelectionCodes EGASP_GroupCodes(GROUP_THERMAL)
         Case GROUP_PHASE
-            SetSelectionCodes "tf,tb,vf,mf"
+            SetSelectionCodes EGASP_GroupCodes(GROUP_PHASE)
         Case GROUP_SINGLE
             If SelectedCount() <> 1 Then
                 onlyIndex = FirstSelectedIndex()
@@ -1752,7 +1588,7 @@ Private Sub LoadFromActiveCell()
         RebuildUnitSystemCombo
         If UnitSystemCode(mUnitSystem) = "IP" Then unit = "F"
     End If
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         PropCheckBox(index).Value = (mCodes(index) = LCase$(hOut))
     Next index
     basisCode = EGASP_CanonicalBasis(basis)
@@ -1846,7 +1682,7 @@ Private Sub ApplyTabOrder()
     fraFooter.TabIndex = 4
     cboUnitSys.TabIndex = 0
     cboGroup.TabIndex = 0
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         PropCard(index).TabIndex = 5 + index
         PropCheckBox(index).TabIndex = 0
     Next index
@@ -2159,7 +1995,7 @@ Private Sub ApplyLayout()
     cardWidth = Int((groupWidth - 8 - cardGap) / 2)
     For column = 0 To 1
         For row = 0 To 4
-            If row * 2 + column < PROP_COUNT Then
+            If row * 2 + column < EGASP_PROPERTY_COUNT Then
                 Set card = PropCard(row * 2 + column)
                 card.Left = 4 + column * (cardWidth + cardGap)
                 card.Top = 54 + row * 40
@@ -2168,7 +2004,7 @@ Private Sub ApplyLayout()
             End If
         Next row
     Next column
-    For column = 0 To PROP_COUNT - 1
+    For column = 0 To EGASP_PROPERTY_COUNT - 1
         Set card = mPropCards(column)
         Set cardCheck = mPropChecks(column)
         cardX = card.Left
@@ -2463,7 +2299,7 @@ Private Sub ResetDefaultInputs()
     Err.Clear
     On Error GoTo 0
     If txtTarget.Text = "" Then txtTarget.Text = "$A$1"
-    SetSelectionCodes "rho"
+    SetSelectionCodes EGASP_GroupCodes(GROUP_SINGLE)
     mCurrentGroupKey = GROUP_SINGLE
     LoadFromActiveCell
     SyncGroupSelection
@@ -2594,12 +2430,12 @@ Private Sub PropertyToggled()
     BeginUiUpdate
     If SelectedCount() = 1 Then
         code = CurrentCode()
-        If (code = "vf" Or code = "mf") And chkCellBasis.Value <> True Then
+        If EGASP_PropertyKind(code) = "fraction" And chkCellBasis.Value <> True Then
             If BasisToken(cboBasis.Value) = code Then
-                If code = "vf" Then
-                    SetBasisCombo "mf"
+                If EGASP_CanonicalBasis(code) = EGASP_BASIS_CODE_VF Then
+                    SetBasisCombo EGASP_BASIS_CODE_MF
                 Else
-                    SetBasisCombo "vf"
+                    SetBasisCombo EGASP_BASIS_CODE_VF
                 End If
             End If
         End If
@@ -2796,7 +2632,7 @@ End Sub
 Private Sub btnReset_Click()
     BeginUiUpdate
     mLoading = True
-    SetSelectionCodes "rho"
+    SetSelectionCodes EGASP_GroupCodes(GROUP_SINGLE)
     mLoading = False
     SyncGroupSelection
     UpdateControls
@@ -2936,9 +2772,9 @@ End Function
 
 Private Sub CollectSelected(ByRef indices() As Long, ByRef count As Long)
     Dim index As Long
-    ReDim indices(0 To PROP_COUNT - 1)
+    ReDim indices(0 To EGASP_PROPERTY_COUNT - 1)
     count = 0
-    For index = 0 To PROP_COUNT - 1
+    For index = 0 To EGASP_PROPERTY_COUNT - 1
         If IsSelected(index) Then
             indices(count) = index
             count = count + 1

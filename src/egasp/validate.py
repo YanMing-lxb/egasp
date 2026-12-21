@@ -6,7 +6,7 @@ import math
 from numbers import Real
 from typing import Any, Final
 
-from egasp._contract import KELVIN_OFFSET, PROPERTY_INDEX
+from egasp._properties import KELVIN_OFFSET, PROPERTY_INDEX
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError
 
 CONC_MIN: Final[float] = 0.0
@@ -17,7 +17,7 @@ _FRACTION_TYPES: Final[dict[str, str]] = {
     "volume": "volume",
     "mass": "mass",
 }
-_TEMP_UNIT_MAP: Final[dict[str, str]] = {
+_TEMPERATURE_UNIT_MAP: Final[dict[str, str]] = {
     "c": "C",
     "celsius": "C",
     "k": "K",
@@ -57,21 +57,21 @@ def normalize_property_name(name: str) -> str:
     return key
 
 
-def normalize_temp_unit(temp_unit: str) -> str:
+def normalize_temperature_unit(temperature_unit: str) -> str:
     """把温度单位规范化为 ``C`` / ``K``；非法单位抛 ``InvalidInputError``。"""
-    if not isinstance(temp_unit, str):
-        raise InvalidInputError(f"无效温度单位 {temp_unit!r}，支持的值: C/K", value=temp_unit)
-    key = temp_unit.strip().lower()
-    if key not in _TEMP_UNIT_MAP:
-        raise InvalidInputError(f"无效温度单位 {temp_unit!r}，支持的值: C/K", value=temp_unit)
-    return _TEMP_UNIT_MAP[key]
+    if not isinstance(temperature_unit, str):
+        raise InvalidInputError(f"无效温度单位 {temperature_unit!r}，支持的值: C/K", value=temperature_unit)
+    key = temperature_unit.strip().lower()
+    if key not in _TEMPERATURE_UNIT_MAP:
+        raise InvalidInputError(f"无效温度单位 {temperature_unit!r}，支持的值: C/K", value=temperature_unit)
+    return _TEMPERATURE_UNIT_MAP[key]
 
 
 def require_scalar_real(value: object, *, param: str = "value") -> float:
     """要求输入为标量实数（int/float/numpy 标量），返回 float；bool/数组/字符串拒绝。"""
     if not is_scalar_real(value):
         raise InvalidInputError(
-            f"{param}必须是标量实数，得到 {value!r}；数组/批量查询请使用 Mixture.evaluate()/temperature()",
+            f"{param}必须是标量实数，得到 {value!r}；数组/批量查询请使用 Mixture.properties()/temperature()",
             value=value,
         )
     try:
@@ -101,7 +101,7 @@ def validate_concentration(value: float) -> float:
 
 
 def temperature_offset(unit: str) -> float:
-    """返回已规范化温度单位的摄氏偏移量（单位须先经 ``normalize_temp_unit``）。"""
+    """返回已规范化温度单位的摄氏偏移量（单位须先经 ``normalize_temperature_unit``）。"""
     return KELVIN_OFFSET if unit == "K" else 0.0
 
 
@@ -119,7 +119,7 @@ __all__ = [
     "is_scalar_real",
     "normalize_fraction_type",
     "normalize_property_name",
-    "normalize_temp_unit",
+    "normalize_temperature_unit",
     "require_scalar_real",
     "temperature_offset",
     "validate_concentration",

@@ -13,10 +13,13 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(ROOT / "src"))
 
 from shared.config import __version__  # noqa: E402
 from shared.python_runtime import PYTHON_DLL  # noqa: E402
 from shared.utils import ok, step  # noqa: E402
+
+from egasp._abi_contract import PROPERTY_SPECS, render_vba_module  # noqa: E402
 
 ADDIN_SOURCE = ROOT / "addin"
 HELP_SOURCE = ROOT / "docs/EGASP-Spreadsheet-Help.html"
@@ -33,6 +36,7 @@ DC_NS = "http://purl.org/dc/elements/1.1/"
 DCTERMS_NS = "http://purl.org/dc/terms/"
 
 HELPERS_MODULE = "EGASP_QueryHelpers"
+CONTRACT_MODULE = "EGASP_Contract"
 FORM_NAME = "frmEGASPQuery"
 FORM_WIDTH = 480
 FORM_HEIGHT = 520
@@ -41,9 +45,9 @@ FORM_HEIGHT = 520
 FORM_BASE_GUID = "{5B9D6A82-8F91-11CE-9DE3-00AA004BB851}"
 FORM_INSTANCE_GUID = "{7C3F1A20-2B4D-4E6A-9C11-88A1B2C3D4E5}"
 
-# 性质卡片按 2 列 × 5 行排列，每行一对语义相关物性：
+# 性质卡片按 2 列 × 5 行排列，顺序直接来自 ABI 注册表：
 # 密度/比热、导热系数/粘度、比焓/熵、冰点/沸点、体积分数/质量分数。
-PROPERTY_CODES = ("rho", "cp", "k", "mu", "h", "s", "tf", "tb", "vf", "mf")
+PROPERTY_CODES = tuple(spec.code for spec in PROPERTY_SPECS)
 
 # (kind, name, container, left, top, width, height, caption-or-value)
 _GROUP_HEAD_CONTROLS = (
@@ -170,10 +174,10 @@ Private Sub Workbook_Open()
     ' Register formula help so Excel/WPS can show function and argument hints.
     On Error Resume Next
     Application.MacroOptions Macro:="EGASP", _
-        Description:="EGASP aqueous ethylene glycol properties: rho, cp, h, k, mu, s, tf, tb, vf, mf.", _
+        Description:="EGASP aqueous ethylene glycol properties: rho, cp, k, mu, h, s, tf, tb, vf, mf.", _
         Category:="EGASP", _
         ArgumentDescriptions:=Array( _
-            "Output property: rho, cp, h, k, mu, s, tf, tb, vf, mf", _
+            "Output property: rho, cp, k, mu, h, s, tf, tb, vf, mf", _
             "Concentration basis: vf (volume fraction) or mf (mass fraction)", _
             "Concentration as a decimal fraction, e.g. 0.5", _
             "Temperature in the selected unit (default 25 C)", _
@@ -570,6 +574,12 @@ def check_query_panel(workbook) -> None:
         raise ValueError("自检未通过：EGASP_Native 的 Python 运行时 DLL 名未按 .python-version 注入")
     if "EGASP_BuildFormula" in native:
         raise ValueError("自检未通过：公式辅助函数未隔离到 EGASP_QueryHelpers")
+    contract = workbook.get_module(CONTRACT_MODULE)
+    if "Option Private Module" not in contract:
+        raise ValueError("自检未通过：EGASP_Contract 缺少 Option Private Module")
+    for symbol in ("EGASP_ABI_VERSION_CODE", "EGASP_PropertyCode", "EGASP_CanonicalProperty"):
+        if symbol not in contract:
+            raise ValueError(f"自检未通过：EGASP_Contract 缺少 {symbol}")
     helpers = workbook.get_module(HELPERS_MODULE)
     if "Option Private Module" not in helpers:
         raise ValueError("自检未通过：EGASP_QueryHelpers 缺少 Option Private Module")
@@ -645,6 +655,7 @@ def build_xlam(output: Path) -> None:
                 raise ValueError("EGASP_Native.bas 必须只包含一个 __EGASP_PYTHON_DLL__ 占位符")
             native_source = native_source.replace("__EGASP_PYTHON_DLL__", PYTHON_DLL)
             workbook.set_module("EGASP_Native", native_source)
+            workbook.vba_project().add_module(CONTRACT_MODULE, render_vba_module())
             workbook.vba_project().add_module(
                 HELPERS_MODULE, (ADDIN_SOURCE / "EGASP_QueryHelpers.bas").read_text(encoding="ascii")
             )

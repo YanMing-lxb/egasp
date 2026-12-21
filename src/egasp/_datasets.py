@@ -12,8 +12,8 @@ import math
 import threading
 from typing import Any
 
-from egasp._contract import PROPERTY_UNITS, REFERENCE_TEMPERATURE_C
 from egasp._model import Model, decode_module
+from egasp._properties import PROPERTY_UNITS, REFERENCE_TEMPERATURE_C
 from egasp.exceptions import InvalidInputError, PropertyOutOfRangeError, RuntimeDataError
 
 DATASETS = ("tp5", "sr1")
@@ -41,7 +41,7 @@ def normalize_dataset(dataset: str = "tp5") -> str:
     return key
 
 
-class Kernel:
+class Dataset:
     """已校验并编译的数据集内核；``Mixture`` 通过 ``bind(mass)`` 持有求值器。"""
 
     __slots__ = (
@@ -135,34 +135,34 @@ class Kernel:
         return self.model.volume_to_mass(volume)
 
 
-_KERNELS: dict[str, Kernel] = {}
-_KERNEL_LOCK = threading.Lock()
+_DATASETS_CACHE: dict[str, Dataset] = {}
+_DATASET_LOCK = threading.Lock()
 
 
-def get_kernel(dataset: str = "tp5") -> Kernel:
+def get_dataset(dataset: str = "tp5") -> Dataset:
     """加载并缓存指定数据集的已校验内核（并发安全、按需导入模型）。"""
     key = normalize_dataset(dataset)
-    kernel = _KERNELS.get(key)
-    if kernel is not None:
-        return kernel
-    with _KERNEL_LOCK:
-        kernel = _KERNELS.get(key)
-        if kernel is None:
+    cached = _DATASETS_CACHE.get(key)
+    if cached is not None:
+        return cached
+    with _DATASET_LOCK:
+        cached = _DATASETS_CACHE.get(key)
+        if cached is None:
             try:
                 module = importlib.import_module(_MODEL_PATHS[key])
-                kernel = Kernel(key, module)
+                cached = Dataset(key, module)
             except RuntimeDataError:
                 raise
             except Exception as exc:
                 raise RuntimeDataError(f"{key} 内嵌模型加载失败: {exc}") from exc
-            _KERNELS[key] = kernel
-    return kernel
+            _DATASETS_CACHE[key] = cached
+    return cached
 
 
-def clear_kernel_cache() -> None:
-    """清空内核缓存（测试/热重载用）。"""
-    with _KERNEL_LOCK:
-        _KERNELS.clear()
+def clear_dataset_cache() -> None:
+    """清空数据集缓存（测试/热重载用）。"""
+    with _DATASET_LOCK:
+        _DATASETS_CACHE.clear()
 
 
 def check_concentration_bounds(
@@ -176,4 +176,11 @@ def check_concentration_bounds(
         raise PropertyOutOfRangeError(value, bounds[0], bounds[1], param=param)
 
 
-__all__ = ["DATASETS", "Kernel", "clear_kernel_cache", "get_kernel", "normalize_dataset"]
+__all__ = [
+    "DATASETS",
+    "Dataset",
+    "check_concentration_bounds",
+    "clear_dataset_cache",
+    "get_dataset",
+    "normalize_dataset",
+]

@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <wchar.h>
 
+#include "egasp_abi_contract.h"
+
 #ifndef EGASP_PYTHON_DLL
 #error "EGASP_PYTHON_DLL must be defined by the build script from .python-version"
 #endif
@@ -25,7 +27,7 @@ int wmain(int argc, wchar_t **argv)
     }
     version_fn version = (version_fn)GetProcAddress(library, "egasp_abi_version");
     query_fn query = (query_fn)GetProcAddress(library, "egasp_query");
-    if (!version || !query || version() != 3) {
+    if (!version || !query || version() != EGASP_ABI_VERSION_CODE) {
         fputs("ABI unavailable\n", stderr);
         return 3;
     }
@@ -41,25 +43,29 @@ int wmain(int argc, wchar_t **argv)
     }
 
     double value = 0.0;
-    int32_t status = query(1, 1, 0.5, 298.15, 2, &value);
-    if (status != 1 || !isfinite(value) || fabs(value - 1064.7333959645473) > 1e-10) {
+    int32_t status = query(EGASP_PROP_RHO, EGASP_BASIS_VF, 0.5, 298.15, EGASP_UNIT_K, &value);
+    if (status != EGASP_STATUS_SUCCESS || !isfinite(value) || fabs(value - EGASP_GOLDEN_RHO) > 1e-10) {
         fprintf(stderr, "Unexpected density: status=%d value=%.12g\n", status, value);
         return 4;
     }
-    if (query(1, 1, 0.5, 999.0, 1, &value) != 3 || fabs(value - 1064.7333959645473) > 1e-10) {
+    if (query(EGASP_PROP_RHO, EGASP_BASIS_VF, 0.5, 999.0, EGASP_UNIT_C, &value) != EGASP_STATUS_OUT_OF_RANGE ||
+        fabs(value - EGASP_GOLDEN_RHO) > 1e-10) {
         fputs("Invalid input did not preserve output\n", stderr);
         return 5;
     }
-    if (query(8, 1, 0.5, 25.0, 1, &value) != 1 || fabs(value - 0.5272704841435676) > 1e-12) {
+    if (query(EGASP_PROP_MF, EGASP_BASIS_VF, 0.5, 25.0, EGASP_UNIT_C, &value) != EGASP_STATUS_SUCCESS ||
+        fabs(value - EGASP_GOLDEN_MASS_FRACTION) > 1e-12) {
         fputs("Unexpected mass fraction\n", stderr);
         return 7;
     }
     value = 123.0;
-    if (query(1, 1, 0.0, 101.0, 1, &value) != 4 || fabs(value - 123.0) > 1e-12) {
+    if (query(EGASP_PROP_RHO, EGASP_BASIS_VF, 0.0, 101.0, EGASP_UNIT_C, &value) != EGASP_STATUS_NOT_AVAILABLE ||
+        fabs(value - 123.0) > 1e-12) {
         fputs("Phase-invalid cell did not return NOT_AVAILABLE\n", stderr);
         return 8;
     }
-    if (query(10, 1, 0.5, 25.0, 1, &value) != 1 || fabs(value + 289.31945874135585) > 1e-9) {
+    if (query(EGASP_PROP_S, EGASP_BASIS_VF, 0.5, 25.0, EGASP_UNIT_C, &value) != EGASP_STATUS_SUCCESS ||
+        fabs(value - EGASP_GOLDEN_S) > 1e-9) {
         fprintf(stderr, "Unexpected entropy: value=%.12g\n", value);
         return 9;
     }

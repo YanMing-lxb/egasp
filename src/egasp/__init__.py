@@ -1,12 +1,20 @@
 """egasp 乙二醇水溶液物性库 — 轻量公共入口。
 
-公开 API 收敛为 ``Mixture`` / ``State`` 与固定布局常量；不急切导入 numpy、rich
-或内嵌系数模型。命令行入口通过 ``python -m egasp`` 或 ``egasp`` 命令触发。
+公开 API 收敛为 ``Mixture`` / ``State`` / ``Property`` / ``PhaseStatus`` 与
+固定布局常量；不急切导入 numpy、rich 或内嵌系数模型。命令行入口通过
+``python -m egasp`` 或 ``egasp`` 命令触发。
 """
 
 from __future__ import annotations
 
-from egasp._contract import CP, MU, PROPERTY_INDEX, PROPERTY_NAMES, PROPERTY_UNITS, RHO, H, K, S
+from egasp._properties import (
+    PROPERTY_INDEX,
+    PROPERTY_NAMES,
+    PROPERTY_UNITS,
+    PhaseStatus,
+    Property,
+)
+from egasp._state import State
 from egasp.exceptions import (
     EGASPError,
     InvalidInputError,
@@ -14,7 +22,6 @@ from egasp.exceptions import (
     RuntimeDataError,
 )
 from egasp.mixture import Mixture
-from egasp.results import State
 from egasp.version import __version__
 
 
@@ -26,20 +33,16 @@ def main() -> int:
 
 
 __all__ = [
-    "CP",
     "EGASPError",
-    "H",
     "InvalidInputError",
-    "K",
-    "MU",
     "Mixture",
     "PROPERTY_INDEX",
     "PROPERTY_NAMES",
     "PROPERTY_UNITS",
+    "PhaseStatus",
+    "Property",
     "PropertyOutOfRangeError",
-    "RHO",
     "RuntimeDataError",
-    "S",
     "State",
     "__version__",
     "main",

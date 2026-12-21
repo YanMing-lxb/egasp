@@ -41,7 +41,15 @@ def test_preview_build_writes_self_contained_html(tmp_path):
     assert "写入目标" in html
     assert "保存为组" not in html
     assert "cboBasis.parentElement.style.display" in html
-    assert 'const CODES = ["rho", "cp", "k", "mu", "h", "s", "tf", "tb", "vf", "mf"];' in html
+    assert "const CODES = CONTRACT.codes;" in html
+    contract_prefix = "const CONTRACT = "
+    contract_start = html.index(contract_prefix) + len(contract_prefix)
+    contract_end = html.index(";\nconst PX", contract_start)
+    contract = json.loads(html[contract_start:contract_end])
+    assert contract["abiVersion"] == "1.1"
+    assert contract["abiVersionCode"] == 101
+    assert contract["codes"] == ["rho", "cp", "k", "mu", "h", "s", "tf", "tb", "vf", "mf"]
+    assert contract["propertyAliases"]["density"] == "rho"
     # 内置物性组按“单物性 → 热物性 → 相变与浓度 → 全部”排序
     group_keys = ['key: "single"', 'key: "thermal"', 'key: "phase"', 'key: "all"']
     positions = [html.index(key) for key in group_keys]

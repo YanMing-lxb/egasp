@@ -20,8 +20,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from egasp._contract import PROPERTY_NAMES  # noqa: E402
-from egasp.kernel import get_kernel  # noqa: E402
+from egasp._abi_contract import preview_contract  # noqa: E402
+from egasp._datasets import get_dataset  # noqa: E402
+from egasp._properties import PROPERTY_NAMES  # noqa: E402
 from egasp.version import __version__  # noqa: E402
 
 LOGO_SOURCE = ROOT / "addin" / "egasp-logo.bmp"
@@ -35,7 +36,7 @@ def _number(value: float) -> float | None:
 
 def build_preview_data() -> dict[str, object]:
     """从 EGW-TP5 内嵌模型按预览网格现算只读表数据。"""
-    kernel = get_kernel("tp5")
+    kernel = get_dataset("tp5")
     # 预览表固定 5 vol% 步长的 21 行网格；相界由数据契约的相界曲面插值。
     preview_vols = [float(v) for v in np.arange(0.0, 100.0 + 1e-9, 5.0)]
     temperatures = np.arange(-50.0, 126.0, 1.0)
@@ -606,26 +607,22 @@ TEMPLATE = r"""<!doctype html>
 <script>
 const DATA = __DATA__;
 const VERSION = "__VERSION__";
+const CONTRACT = __CONTRACT__;
 const PX = 96 / 72;
 const W = 480, H = 520, DX = 6, DY = 29, CW = 468, CH = 491;
 
-const CODES = ["rho", "cp", "k", "mu", "h", "s", "tf", "tb", "vf", "mf"];
-const PROP_NAMES = {
-  zh: { rho: "密度", cp: "比热容", h: "比焓", k: "导热系数", mu: "动力粘度", tf: "冰点", tb: "沸点", mf: "质量分数", vf: "体积分数", s: "熵值" },
-  en: { rho: "Density", cp: "Specific heat", h: "Enthalpy", k: "Thermal cond.", mu: "Viscosity", tf: "Freezing point", tb: "Boiling point", mf: "Mass fraction", vf: "Volume fraction", s: "Entropy" }
-};
-const UNITS = [
-  { code: "SI", zh: "SI (°C)", en: "SI (°C)", temp: "C" },
-  { code: "SI_K", zh: "SI (K)", en: "SI (K)", temp: "K" },
-  { code: "STARCCM", zh: "STAR-CCM+ (默认)", en: "STAR-CCM+ (Default)", temp: "K" },
-  { code: "ENG", zh: "工程常用 (kJ, mPa·s)", en: "Engineering (kJ, mPa·s)", temp: "C" },
-  { code: "IP", zh: "英制 (IP)", en: "Imperial (IP)", temp: "F" }
-];
+const CODES = CONTRACT.codes;
+const PROP_NAMES = { zh: {}, en: {} };
+CODES.forEach((code) => {
+  PROP_NAMES.zh[code] = CONTRACT.properties[code].zh;
+  PROP_NAMES.en[code] = CONTRACT.properties[code].en;
+});
+const UNITS = CONTRACT.unitSystems;
 const BUILT_GROUPS = [
-  { key: "single", codes: "rho", label: "group_single" },
-  { key: "thermal", codes: "rho,cp,k,mu,h,s", label: "group_thermal" },
-  { key: "phase", codes: "tf,tb,vf,mf", label: "group_phase" },
-  { key: "all", codes: "rho,cp,k,mu,h,s,tf,tb,vf,mf", label: "group_all" }
+  { key: "single", codes: CONTRACT.groups.single, label: "group_single" },
+  { key: "thermal", codes: CONTRACT.groups.thermal, label: "group_thermal" },
+  { key: "phase", codes: CONTRACT.groups.phase, label: "group_phase" },
+  { key: "all", codes: CONTRACT.groups.all, label: "group_all" }
 ];
 const L = {
   zh: {
@@ -699,7 +696,7 @@ const state = {
   keepOpen: false,
   layout: "vertical",
   includeHeader: true,
-  selected: new Set(["rho"]),
+  selected: new Set([CODES[0]]),
   groupKey: "single",
   customGroups: [],
   zoom: 1,
@@ -1044,26 +1041,14 @@ function parseNumber(text) {
 }
 function canonicalBasis(text) {
   const raw = String(text || "").trim().toLowerCase();
-  if (["vf", "v", "volume", "vol", "phi", "volume_fraction", "volume_concentration"].includes(raw)) return "vf";
-  if (["mf", "m", "mass", "wm", "mass_fraction", "mass_concentration"].includes(raw)) return "mf";
-  return "";
+  return CONTRACT.basisAliases[raw] || "";
 }
 function canonicalProperty(text) {
   const raw = String(text || "").trim().toLowerCase();
-  if (raw === "density") return "rho";
-  if (raw === "specific_heat") return "cp";
-  if (raw === "enthalpy") return "h";
-  if (raw === "thermal_conductivity") return "k";
-  if (raw === "viscosity") return "mu";
-  if (raw === "entropy") return "s";
-  if (raw === "freezing" || raw === "freezing_point") return "tf";
-  if (raw === "boiling" || raw === "boiling_point") return "tb";
-  if (raw === "wm" || raw === "mass") return "mf";
-  if (raw === "vol" || raw === "phi" || raw === "volume") return "vf";
-  return CODES.includes(raw) ? raw : "";
+  return CONTRACT.propertyAliases[raw] || "";
 }
 function unitInfo(code) { return UNITS.find((x) => x.code === code) || UNITS[0]; }
-function tempUnitFixed() { return ["SI_K", "STARCCM", "IP"].includes(state.units); }
+function tempUnitFixed() { return Boolean(unitInfo(state.units).fixed); }
 function systemTempUnit(code) {
   const item = unitInfo(code);
   return item.temp;
@@ -1078,47 +1063,29 @@ function toCelsius(value, unit) {
   if (unit === "F") return (value - 32) * 5 / 9;
   return value;
 }
+function propertyInfo(code) { return CONTRACT.properties[code] || null; }
 function displayUnit(code) {
-  if (code === "mf" || code === "vf") return "-";
-  if (code === "tf" || code === "tb") {
+  const info = propertyInfo(code);
+  if (!info) return "";
+  if (info.kind === "fraction") return "-";
+  if (info.kind === "phase") {
     if (state.tempUnit === "K") return "K";
     if (state.tempUnit === "F") return "°F";
     return "°C";
   }
-  if (state.units === "ENG") {
-    return { cp: "kJ/(kg·K)", h: "kJ/kg", s: "kJ/(kg·K)", mu: "mPa·s", rho: "kg/m³", k: "W/(m·K)" }[code] || "";
-  }
-  if (state.units === "IP") {
-    return { rho: "lb/ft³", cp: "BTU/(lb·°F)", s: "BTU/(lb·°F)", h: "BTU/lb", k: "BTU/(h·ft·°F)", mu: "cP" }[code] || "";
-  }
-  return { rho: "kg/m³", cp: "J/(kg·K)", h: "J/kg", s: "J/(kg·K)", k: "W/(m·K)", mu: "Pa·s" }[code] || "";
+  return info.units[state.units] || info.siUnit;
 }
 function digitsFor(code) {
-  if (code === "rho") return 2;
-  if (code === "cp") return state.units === "ENG" ? 3 : (state.units === "IP" ? 4 : 1);
-  if (code === "h" || code === "s") return state.units === "ENG" ? 3 : (state.units === "IP" ? 2 : 0);
-  if (code === "k") return 4;
-  if (code === "mu") return (state.units === "ENG" || state.units === "IP") ? 3 : 6;
-  if (code === "tf" || code === "tb") return 2;
-  return 4;
+  const info = propertyInfo(code);
+  if (!info) return 4;
+  return info.digits[state.units] !== undefined ? info.digits[state.units] : info.digits.SI;
 }
 function convertFromSI(code, value) {
   if (!Number.isFinite(value)) return value;
-  if (state.units === "ENG") {
-    if (["cp", "h", "s"].includes(code)) return value / 1000;
-    if (code === "mu") return value * 1000;
-    return value;
-  }
-  if (state.units === "IP") {
-    if (code === "rho") return value * 0.0624279606;
-    if (code === "cp" || code === "s") return value / 4186.8;
-    if (code === "h") return value / 2326;
-    if (code === "k") return value * 0.5777893165;
-    if (code === "mu") return value * 1000;
-    if (code === "tf" || code === "tb") return value * 9 / 5 + 32;
-    return value;
-  }
-  return value;
+  const info = propertyInfo(code);
+  const conv = info && info.convert ? info.convert[state.units] : null;
+  if (!conv) return value;
+  return value * conv.mul / conv.div + conv.add;
 }
 function formatFixed(value, digits) {
   if (!Number.isFinite(value)) return "NaN";
@@ -1126,7 +1093,8 @@ function formatFixed(value, digits) {
 }
 function propDisplayName(code) { return PROP_NAMES[state.lang][code] || code; }
 function propCodeLabel(code) {
-  if (code === "mf" || code === "vf") return code + " · " + Ls("dimensionless");
+  const info = propertyInfo(code);
+  if (info && info.kind === "fraction") return code + " · " + Ls("dimensionless");
   return code + " · " + displayUnit(code);
 }
 
@@ -1197,8 +1165,14 @@ function selectionInfo() {
   const codes = CODES.filter((c) => state.selected.has(c));
   return { codes, count: codes.length };
 }
-function needsTemperature(code) { return !["tf", "tb", "mf", "vf"].includes(code); }
-function needsUnit(code) { return !["mf", "vf"].includes(code); }
+function needsTemperature(code) {
+  const info = propertyInfo(code);
+  return !!info && info.kind === "thermal";
+}
+function needsUnit(code) {
+  const info = propertyInfo(code);
+  return !!info && info.kind !== "fraction";
+}
 function selectionNeedsTemp() { return selectionInfo().codes.some(needsTemperature); }
 function selectionNeedsUnit() { return selectionInfo().codes.some(needsUnit); }
 
@@ -1244,48 +1218,42 @@ function buildFormulaFor(code) {
   const concText = formulaArgText(state.conc);
   if (concText === "") return "";
   const system = state.units;
+  const systemInfo = unitInfo(system);
   const rawTempUnit = String(state.tempUnit || "C").toUpperCase();
   let unitText = rawTempUnit === "K" ? "K" : "C";
   let tempIsF = rawTempUnit === "F";
-  if (system === "SI_K" || system === "STARCCM") {
-    unitText = "K";
-    tempIsF = false;
-  }
-  if (system === "IP") {
-    unitText = "C";
-    tempIsF = true;
+  if (systemInfo.fixed) {
+    unitText = systemInfo.temp;
+    tempIsF = unitText === "F";
+    if (unitText !== "K") unitText = "C";
   }
   const tempText = formulaArgText(state.temp);
   let tempArg = "";
-  if (system === "IP") {
-    if (tempText !== "") tempArg = "(" + tempText + "-32)*5/9";
-  } else if (tempIsF && tempText !== "") {
+  if (tempIsF && tempText !== "") {
     tempArg = "(" + tempText + "-32)*5/9";
   } else {
     tempArg = tempText;
   }
+  const info = propertyInfo(code);
+  const kind = info ? info.kind : "";
   let native = "";
-  if (code === "tf" || code === "tb") {
+  if (kind === "phase") {
     native = unitText === "K" ? "=EGASP(\"" + code + "\"," + basisText + "," + concText + ",,\"K\")" : "=EGASP(\"" + code + "\"," + basisText + "," + concText + ")";
-  } else if (code === "mf" || code === "vf") {
+  } else if (kind === "fraction") {
     native = "=EGASP(\"" + code + "\"," + basisText + "," + concText + ")";
   } else {
     if (tempArg === "") return "";
     native = unitText === "K" ? "=EGASP(\"" + code + "\"," + basisText + "," + concText + "," + tempArg + ",\"K\")" : "=EGASP(\"" + code + "\"," + basisText + "," + concText + "," + tempArg + ")";
   }
-  if (system === "ENG") {
-    if (["cp", "h", "s"].includes(code)) native += "/1000";
-    else if (code === "mu") native += "*1000";
-  } else if (system === "IP") {
-    if (code === "rho") native += "*0.0624279606";
-    else if (code === "cp") native += "/4186.8";
-    else if (code === "s") native += "/4186.8";
-    else if (code === "h") native += "/2326";
-    else if (code === "k") native += "*0.5777893165";
-    else if (code === "mu") native += "*1000";
-  }
-  if ((code === "tf" || code === "tb") && tempIsF) native += "*9/5+32";
+  if (kind === "thermal" && info) native += conversionSuffix(info.convert[system]);
+  if (kind === "phase" && tempIsF) native += "*9/5+32";
   return native;
+}
+function conversionSuffix(conv) {
+  if (!conv) return "";
+  if (conv.mul === 1 && conv.add === 0) return "/" + String(conv.div);
+  if (conv.div === 1 && conv.add === 0) return "*" + String(conv.mul);
+  return "*" + String(conv.mul) + "/" + String(conv.div) + "+" + String(conv.add);
 }
 
 function computeFor(code) {
@@ -1308,11 +1276,16 @@ function computeFor(code) {
     if (!Number.isFinite(raw)) return { state: "ok", error: "#N/A" };
     return { state: "ok", value: convertFromSI(code, raw) };
   }
-  if (code === "mf") return { state: "ok", value: massFractionFromVol(volPct) };
-  if (code === "vf") return { state: "ok", value: volPct / 100 };
-  if (code === "tf" || code === "tb") {
+  const info = propertyInfo(code);
+  const kind = info ? info.kind : "";
+  if (kind === "fraction") {
+    return info && info.source === "volume_fraction"
+      ? { state: "ok", value: volPct / 100 }
+      : { state: "ok", value: massFractionFromVol(volPct) };
+  }
+  if (kind === "phase") {
     const limits = phaseLimits(volPct);
-    const base = code === "tf" ? limits.freezing : limits.boiling;
+    const base = info && info.source === "freezing_point" ? limits.freezing : limits.boiling;
     if (!Number.isFinite(base)) return { state: "ok", error: "#N/A" };
     let out = base;
     if (state.tempUnit === "K") out = base + 273.15;
@@ -1536,8 +1509,8 @@ function setPropSelected(index, selected) {
   const code = CODES[index];
   if (selected) state.selected.add(code); else state.selected.delete(code);
   const info = selectionInfo();
-  if (info.count === 1 && !state.cellBasis && (info.codes[0] === "vf" || info.codes[0] === "mf")) {
-    if (state.basis === info.codes[0]) state.basis = info.codes[0] === "vf" ? "mf" : "vf";
+  if (info.count === 1 && !state.cellBasis && propertyInfo(info.codes[0]).kind === "fraction") {
+    if (state.basis === info.codes[0]) state.basis = canonicalBasis(info.codes[0]) === "vf" ? "mf" : "vf";
   }
   refresh();
 }
@@ -1555,7 +1528,7 @@ function applyGroupKey(key) {
 
 function selectAll() { state.selected = new Set(CODES); refresh(); }
 function resetSelection() {
-  state.selected = new Set(["rho"]);
+  state.selected = new Set([CODES[0]]);
   state.groupKey = "single";
   refresh();
 }
@@ -1563,7 +1536,7 @@ function resetInputs() {
   state.basis = "vf"; state.cellBasis = false; state.basisRef = "";
   state.conc = "0.5"; state.temp = "25";
   state.units = "SI"; state.tempUnit = "C";
-  state.selected = new Set(["rho"]); state.groupKey = "single";
+  state.selected = new Set([CODES[0]]); state.groupKey = "single";
   state.target = "$A$1"; state.absolute = true; state.keepOpen = false;
   state.layout = "vertical"; state.includeHeader = true;
   refresh();
@@ -1783,7 +1756,7 @@ function bindEvents() {
     const name = key.slice(7);
     if (!window.confirm(Ls("group_delete_confirm"))) return;
     state.customGroups = state.customGroups.filter((g) => g.name !== name);
-    state.groupKey = "single"; codesToSelected("rho");
+    state.groupKey = "single"; codesToSelected(CONTRACT.groups.single);
     saveGroups(); refresh(); setStatus(Ls("group_deleted"));
   });
   refs.btnPickBasis.addEventListener("click", () => pickValue("basis"));
@@ -1812,10 +1785,11 @@ buildDom();
 
 
 def render_html(data: dict[str, object]) -> str:
-    """把只读运行时数据嵌入单文件交互预览 HTML。"""
+    """把只读运行时数据与 ABI 契约嵌入单文件交互预览 HTML。"""
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    contract = json.dumps(preview_contract(), ensure_ascii=False, separators=(",", ":"))
     version = str(data["version"])
-    return TEMPLATE.replace("__DATA__", payload).replace("__VERSION__", version)
+    return TEMPLATE.replace("__DATA__", payload).replace("__CONTRACT__", contract).replace("__VERSION__", version)
 
 
 def build_preview(output: Path | None = None, *, open_browser: bool = False) -> Path:
