@@ -25,21 +25,12 @@ def staged(tmp_path):
     installer = directory / manifest.installer_name(version)
     installer.write_bytes(b"exact installer bytes")
     manifest.make_candidate(directory, records, IDENTITY)
-    profiles = {
-        name: {
-            "hosts": dict.fromkeys(hosts, "x64 12.34.56"),
-            "checks": dict.fromkeys(manifest.CHECKS | {"rollback", "roundtrip"}, True),
-        }
-        for name, hosts in manifest.PROFILES.items()
-    }
-    report = {**IDENTITY, "installer_sha256": manifest.digest(installer), "profiles": profiles}
-    manifest.write_json(records / "office-acceptance.json", report)
-    return directory, records, installer, report
+    return directory, records, installer
 
 
 def test_release_accepts_complete_candidate(staged):
-    directory, records, installer, _ = staged
-    files = manifest.verify_release(directory, records, IDENTITY)
+    directory, records, installer = staged
+    files = manifest.verify_candidate(directory, records, IDENTITY)
     assert set(files) == {
         "egasp-0.3.4-py3-none-any.whl",
         "egasp-0.3.4.tar.gz",
@@ -49,7 +40,7 @@ def test_release_accepts_complete_candidate(staged):
 
 
 def test_release_rejects_wrong_tag(staged, monkeypatch, capsys):
-    directory, records, _, _ = staged
+    directory, records, _ = staged
     monkeypatch.setattr(manifest, "identity", lambda: IDENTITY)
     monkeypatch.setattr(
         manifest.sys,
@@ -68,24 +59,21 @@ def test_release_rejects_wrong_tag(staged, monkeypatch, capsys):
     assert "Git tag 与源码版本不一致" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("mutation", ["missing", "tampered", "unverified", "commit", "installer-hash", "old-7z"])
+@pytest.mark.parametrize("mutation", ["missing", "tampered", "commit", "old-7z"])
 def test_release_rejects_incomplete_or_mismatched_candidate(staged, mutation):
-    directory, records, installer, report = staged
+    directory, records, installer = staged
     if mutation == "missing":
         installer.unlink()
     elif mutation == "tampered":
         installer.write_bytes(b"changed")
-    elif mutation == "unverified":
-        report["profiles"]["wps-only"]["checks"]["restart"] = False
     elif mutation == "commit":
-        report["commit"] = "b" * 40
-    elif mutation == "installer-hash":
-        report["installer_sha256"] = "c" * 64
+        candidate = manifest.read_json(records / "candidate.json")
+        candidate["commit"] = "b" * 40
+        manifest.write_json(records / "candidate.json", candidate)
     elif mutation == "old-7z":
         (directory / "egasp-v0.3.4.7z").write_bytes(b"old package")
-    manifest.write_json(records / "office-acceptance.json", report)
     with pytest.raises((ValueError, FileNotFoundError)):
-        manifest.verify_release(directory, records, IDENTITY)
+        manifest.verify_candidate(directory, records, IDENTITY)
 
 
 def test_asset_hash_error_lists_missing_and_extra(tmp_path):
@@ -102,7 +90,7 @@ def test_asset_hash_error_lists_missing_and_extra(tmp_path):
 
 
 def test_pypi_retry_only_uploads_missing_files(staged, monkeypatch):
-    directory, _, _, _ = staged
+    directory, _, _ = staged
     wheel = directory / "egasp-0.3.4-py3-none-any.whl"
     data = {"urls": [{"filename": wheel.name, "digests": {"sha256": manifest.digest(wheel)}}]}
     monkeypatch.setattr(manifest, "urlopen", lambda *_, **__: io.StringIO(json.dumps(data)))

@@ -73,7 +73,7 @@ def test_find_candidate_run_selects_latest_matching_run(monkeypatch: pytest.Monk
 def test_fetch_release_refuses_nonempty_records(tmp_path: Path) -> None:
     records = tmp_path / "records"
     records.mkdir()
-    (records / "office-acceptance.json").write_text("{}", encoding="utf-8")
+    (records / "candidate.json").write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="已有文件"):
         fetch_release._ensure_empty_target(records)
 

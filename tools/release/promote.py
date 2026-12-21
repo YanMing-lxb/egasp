@@ -1,4 +1,4 @@
-"""校验本地候选资产与 Office 验收记录，并触发 Release.yml 手动晋升发布。"""
+"""校验本地候选资产，并触发 Release.yml 手动晋升发布。"""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from release.github_release import (  # noqa: E402
     gh_api,
     repo_slug,
 )
-from release.manifest import identity, read_json, verify_release  # noqa: E402
+from release.manifest import identity, read_json, verify_candidate  # noqa: E402
 
 
 def find_release(slug: str, tag: str) -> dict:
@@ -82,13 +82,8 @@ def _report_jobs(jobs: list[dict]) -> bool:
 def promote(tag: str, slug: str, expected: dict, *, interval: int, watch: bool) -> dict:
     records = ROOT_DIR / "records"
     assets = ROOT_DIR / "assets"
-    acceptance_path = records / "office-acceptance.json"
     meta_path = records / "candidate-run.json"
 
-    if not acceptance_path.is_file():
-        raise ValueError(
-            "缺少 records/office-acceptance.json；请先运行 just download，并完成 Excel/WPS 真机验收后再晋升"
-        )
     if not meta_path.is_file():
         raise ValueError("缺少 records/candidate-run.json；请先运行 just download 获取候选运行记录")
 
@@ -102,9 +97,9 @@ def promote(tag: str, slug: str, expected: dict, *, interval: int, watch: bool) 
         raise ValueError("records/candidate-run.json 与当前版本/提交不一致；请重新运行 just download")
 
     try:
-        verify_release(assets, records, expected)
+        verify_candidate(assets, records, expected)
     except (ValueError, KeyError, OSError, TypeError) as exc:
-        raise ValueError(f"本地候选资产或验收记录未通过校验：{exc}") from exc
+        raise ValueError(f"本地候选资产未通过校验：{exc}") from exc
 
     run = find_candidate_run(slug, tag, expected["commit"], run_id=meta["run_id"])
     try:
@@ -116,7 +111,6 @@ def promote(tag: str, slug: str, expected: dict, *, interval: int, watch: bool) 
     if release.get("draft") is not True:
         print(f"提示：Release {tag} 已公开，将复核候选并补齐缺失的 PyPI 文件。")
 
-    acceptance_text = acceptance_path.read_text(encoding="utf-8")
     known_ids: set[int] = set()
     if watch:
         known_ids = {int(item.get("id", 0)) for item in _dispatch_runs(slug)}
@@ -127,7 +121,6 @@ def promote(tag: str, slug: str, expected: dict, *, interval: int, watch: bool) 
             "dry_run": "false",
             "spreadsheet": "true",
             "candidate_run_id": str(run["id"]),
-            "office_acceptance": acceptance_text,
         },
     }
     try:

@@ -25,9 +25,6 @@ on:
       candidate_run_id:
         description: Successful tag build run ID (promotion only).
         type: string
-      office_acceptance:
-        description: Office acceptance JSON (promotion only).
-        type: string
 
 permissions:
   contents: read
@@ -141,13 +138,11 @@ jobs:
           path: records/
           github-token: ${{ github.token }}
           run-id: ${{ inputs.candidate_run_id }}
-      - name: Promote the verified draft
+      - name: Verify candidate assets and promote draft
         env:
           GH_TOKEN: ${{ github.token }}
-          OFFICE_ACCEPTANCE: ${{ inputs.office_acceptance }}
         run: |
           set -euo pipefail
-          printf '%s\n' "$OFFICE_ACCEPTANCE" | jq -e . > records/office-acceptance.json
           gh release download "$GITHUB_REF_NAME" --dir assets
           uv run --no-project python tools/release/manifest.py verify assets --records records --tag "$GITHUB_REF_NAME"
           if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" == true ]]; then

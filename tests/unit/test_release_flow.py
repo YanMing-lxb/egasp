@@ -107,7 +107,6 @@ def _stage_promotion(
 ) -> list[tuple[str, str | None]]:
     records = tmp_path / "records"
     records.mkdir()
-    (records / "office-acceptance.json").write_text("{}", encoding="utf-8")
     (records / "candidate-run.json").write_text(
         json.dumps({"schema": 2, "version": "0.3.4", "commit": SHA, "run_id": 7}), encoding="utf-8"
     )
@@ -127,7 +126,7 @@ def _stage_promotion(
         raise AssertionError(f"未预期的 API 调用：{path}")
 
     monkeypatch.setattr(promote, "ROOT_DIR", tmp_path)
-    monkeypatch.setattr(promote, "verify_release", lambda *_args: {})
+    monkeypatch.setattr(promote, "verify_candidate", lambda *_args: {})
     monkeypatch.setattr(
         promote,
         "find_candidate_run",

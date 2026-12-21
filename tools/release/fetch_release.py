@@ -1,4 +1,4 @@
-"""自动下载候选工件与草稿资产，校验哈希并生成 Office 真机验收模板。"""
+"""自动下载候选工件与草稿资产，并校验哈希。"""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from release.github_release import (  # noqa: E402
     resolve_candidate_run,
     run_gh,
 )
-from release.manifest import identity, make_office_template, verify_candidate, write_json  # noqa: E402
+from release.manifest import identity, verify_candidate, write_json  # noqa: E402
 
 
 def _ensure_empty_target(path: Path) -> None:
@@ -29,7 +29,7 @@ def _ensure_empty_target(path: Path) -> None:
             raise ValueError(f"{path.name} 不是目录：{path}")
         if any(path.iterdir()):
             raise ValueError(
-                f"{path.name}/ 已有文件（上次发布遗留的候选或验收记录）；确认放弃旧记录可运行 just clean，"
+                f"{path.name}/ 已有文件（上次发布遗留的候选记录或资产）；确认放弃旧记录可运行 just clean，"
                 "否则请先手动移走后重试"
             )
 
@@ -93,7 +93,6 @@ def download(
                 "run_url": run.get("html_url", ""),
             },
         )
-        make_office_template(temp_assets, temp_records, expected)
 
         for target in (records, assets):
             if target.exists():
@@ -133,11 +132,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(f"✓ 已下载 {tag} 候选工件与草稿资产（运行 #{run['id']}：{run.get('html_url', '')}）")
-    print("  records/：candidate.json、candidate-run.json、office-acceptance.json")
+    print("  records/：candidate.json、candidate-run.json、SHA256SUMS")
     print("  assets/：wheel、sdist、Windows 安装器（哈希已按候选清单校验）")
-    print("下一步：用 assets/ 中的同一份 EXE 完成 Excel 单装、WPS 单装和双宿主真机验收，")
-    print("        填写 records/office-acceptance.json 中的宿主版本和各项 checks，然后运行 just promote。")
-    print("        若验收未通过需放弃本次发布，运行 just rollback 可撤销本地/远端标签并删除草稿 Release。")
+    print("下一步：确认无误后运行 just promote 触发晋升发布。")
+    print("        若决定放弃本次发布，运行 just rollback 可撤销本地/远端标签并删除草稿 Release。")
     return 0
 
 

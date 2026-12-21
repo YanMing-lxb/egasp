@@ -14,18 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from shared.config import __version__  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-PROFILES = {"excel-only": {"excel"}, "wps-only": {"wps"}, "both": {"excel", "wps"}}
-CHECKS = {
-    "download",
-    "install",
-    "restart",
-    "formula",
-    "cli",
-    "upgrade",
-    "uninstall",
-    "reinstall",
-    "other_addins",
-}
 
 
 def digest(path: Path) -> str:
@@ -102,45 +90,6 @@ def verify_candidate(directory: Path, records: Path, expected: dict) -> dict[str
     return actual
 
 
-def make_office_template(directory: Path, records: Path, expected: dict) -> None:
-    files = verify_candidate(directory, records, expected)
-    report = records / "office-acceptance.json"
-    if report.exists():
-        raise ValueError("已存在 Office 验收记录")
-    profiles = {
-        name: {
-            "hosts": dict.fromkeys(sorted(hosts), ""),
-            "checks": dict.fromkeys(sorted(CHECKS | ({"rollback", "roundtrip"} if name == "both" else set())), False),
-        }
-        for name, hosts in PROFILES.items()
-    }
-    write_json(
-        report,
-        {**expected, "installer_sha256": files[installer_name(expected["version"])], "profiles": profiles},
-    )
-
-
-def verify_release(directory: Path, records: Path, expected: dict) -> dict[str, str]:
-    version = expected["version"]
-    files = verify_candidate(directory, records, expected)
-    report = read_json(records / "office-acceptance.json")
-    check_identity(report, expected)
-    if report.get("installer_sha256") != files[installer_name(version)]:
-        raise ValueError("Office 验收使用了不同的安装器")
-    profiles = report["profiles"]
-    if set(profiles) != PROFILES.keys():
-        raise ValueError("需要 Excel 单装、WPS 单装和双宿主验收")
-    for name, required_hosts in PROFILES.items():
-        result = profiles[name]
-        hosts = result["hosts"]
-        if set(hosts) != required_hosts or any(not isinstance(v, str) or not v.strip() for v in hosts.values()):
-            raise ValueError(f"{name} 缺少宿主具体版本")
-        checks = CHECKS | ({"rollback", "roundtrip"} if name == "both" else set())
-        if any(result["checks"].get(check) is not True for check in checks):
-            raise ValueError(f"{name} 验收未全部通过")
-    return files
-
-
 def check_pypi(directory: Path, version: str, upload: Path) -> None:
     published = {}
     try:
@@ -161,7 +110,7 @@ def check_pypi(directory: Path, version: str, upload: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["candidate", "verify-candidate", "office-template", "verify", "pypi"])
+    parser.add_argument("mode", choices=["candidate", "verify-candidate", "verify", "pypi"])
     parser.add_argument("directory", type=Path)
     parser.add_argument("--records", required=True, type=Path)
     parser.add_argument("--tag", required=True)
@@ -175,10 +124,8 @@ def main() -> int:
             make_candidate(args.directory, args.records, expected)
         elif args.mode == "verify-candidate":
             verify_candidate(args.directory, args.records, expected)
-        elif args.mode == "office-template":
-            make_office_template(args.directory, args.records, expected)
         else:
-            verify_release(args.directory, args.records, expected)
+            verify_candidate(args.directory, args.records, expected)
             if args.mode == "pypi":
                 if args.upload is None:
                     raise ValueError("pypi 需要指定 --upload")
