@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import sys
 import types
@@ -179,3 +180,35 @@ def test_stdlib_archive_pruning_keeps_runtime_modules(tmp_path) -> None:
         "asyncio/__init__.pyc",
         "ssl.pyc",
     }.isdisjoint(remaining)
+
+
+def _runtime_stdlib_imports() -> set[str]:
+    """收集私有运行时源码（src/egasp）直接导入的标准库顶层模块名。"""
+    modules: set[str] = set()
+    for path in sorted((ROOT / "src/egasp").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            else:
+                continue
+            for name in names:
+                top = name.split(".", 1)[0]
+                if top in sys.stdlib_module_names:
+                    modules.add(top)
+    return modules
+
+
+def test_private_runtime_keeps_stdlib_modules_used_by_egasp() -> None:
+    """egasp 源码导入的标准库不得被私有运行时裁剪掉（例如 CLI 排版依赖 unicodedata）。"""
+    missing = []
+    for module in sorted(_runtime_stdlib_imports()):
+        if (
+            module in build._STDLIB_SKIP_DIRS
+            or f"{module}.pyc" in build._STDLIB_SKIP_MODULES
+            or f"{module}.pyd" in build.RUNTIME_SKIP_FILES
+        ):
+            missing.append(module)
+    assert not missing, f"私有运行时裁剪列表移除了 egasp 依赖的标准库模块：{missing}"

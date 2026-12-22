@@ -105,7 +105,6 @@ RUNTIME_SKIP_FILES = RUNTIME_BUILD_FILES | {
     "_zstd.pyd",
     "pyexpat.pyd",
     "_elementtree.pyd",
-    "unicodedata.pyd",
     "sqlite3.dll",
     "_sqlite3.pyd",
     "libcrypto-3.dll",
